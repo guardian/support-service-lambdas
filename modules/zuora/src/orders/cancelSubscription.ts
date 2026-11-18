@@ -10,7 +10,10 @@ import type {
 	OrderAction,
 } from './orderActions';
 import { singleTriggerDate } from './orderActions';
-import type { CreateOrderRequest } from './orderRequests';
+import type {
+	CancellationReasonCustomFields,
+	CreateOrderRequest,
+} from './orderRequests';
 import { executeOrderRequest } from './orderRequests';
 
 export type CancellationOrderInput = {
@@ -18,6 +21,8 @@ export type CancellationOrderInput = {
 	subscriptionNumber: string;
 	orderDate: Dayjs;
 	cancellationEffectiveDate: Dayjs;
+	// set on the cancelled subscription version by the same order
+	cancellationReasons?: CancellationReasonCustomFields;
 };
 
 const cancellationAction = (
@@ -48,6 +53,9 @@ export const buildCancellationOrderRequest = (
 		{
 			subscriptionNumber: input.subscriptionNumber,
 			orderActions: [cancellationAction(input.cancellationEffectiveDate)],
+			...(input.cancellationReasons && {
+				customFields: input.cancellationReasons,
+			}),
 		},
 	],
 	processingOptions: {
