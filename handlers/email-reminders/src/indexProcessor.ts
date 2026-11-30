@@ -9,18 +9,19 @@ import {
 	processBillingDate,
 	reminderSubscriptionSchema,
 } from './processor/processBillingDate';
+import type { Outcome } from './stepData';
 import { processorInputSchema } from './stepData';
 
 // Invoked by the state machine's map state, once per subscription
 export const handler = LambdaHandlerWithServices(
 	z.void(),
-	async (event: unknown, services: ProcessorServices): Promise<void> => {
+	async (event: unknown, services: ProcessorServices): Promise<Outcome> => {
 		const input = processorInputSchema.parse(event);
 		logger.mutableAddContext(input.subscriptionNumber);
 		const subscription = await services.getSubscription(
 			input.subscriptionNumber,
 		);
-		processBillingDate(subscription, input);
+		return processBillingDate(subscription, input);
 	},
 	async ({ stage }): Promise<ProcessorServices> => {
 		const zuoraClient = await ZuoraClient.create(stage);

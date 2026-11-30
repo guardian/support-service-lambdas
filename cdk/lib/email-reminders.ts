@@ -17,7 +17,6 @@ import { BlockPublicAccess, Bucket } from 'aws-cdk-lib/aws-s3';
 import {
 	Choice,
 	Condition,
-	CustomState,
 	DefinitionBody,
 	DistributedMap,
 	Fail,
@@ -30,6 +29,7 @@ import {
 	StateMachine,
 	StateMachineType,
 	Succeed,
+	TaskInput,
 	Wait,
 	WaitTime,
 } from 'aws-cdk-lib/aws-stepfunctions';
@@ -100,6 +100,17 @@ export class EmailReminders extends SrStack {
 		});
 		processorLambda.addPolicies(zuoraOAuthPolicy);
 
+		const summariseLambda = new SrLambda(this, 'SummariseLambda', {
+			nameSuffix: 'summarise',
+			lambdaOverrides: {
+				description:
+					'Counts the emails that would be sent, from the map results in S3',
+				timeout: Duration.minutes(5),
+				environment: { BUCKET_NAME: bucket.bucketName },
+			},
+		});
+		bucket.grantReadWrite(summariseLambda);
+
 		const query = new LambdaInvoke(this, 'QueryZuora', {
 			lambdaFunction: queryLambda,
 			payloadResponseOnly: true,
@@ -107,6 +118,11 @@ export class EmailReminders extends SrStack {
 
 		const fetchResults = new LambdaInvoke(this, 'FetchResults', {
 			lambdaFunction: fetchLambda,
+			payload: TaskInput.fromObject({
+				jobId: JsonPath.stringAt('$.jobId'),
+				billingDate: JsonPath.stringAt('$.billingDate'),
+				executionName: JsonPath.executionName,
+			}),
 			payloadResponseOnly: true,
 		}).addRetry({
 			errors: ['QueryNotCompleteError'],
@@ -136,10 +152,7 @@ export class EmailReminders extends SrStack {
 				},
 				resultWriterV2: new ResultWriterV2({
 					bucket,
-					prefix: JsonPath.format(
-						'{}/results',
-						JsonPath.stringAt('$.billingDate'),
-					),
+					prefix: JsonPath.format('{}/results', JsonPath.stringAt('$.folder')),
 				}),
 				resultPath: '$.map',
 			},
@@ -159,24 +172,20 @@ export class EmailReminders extends SrStack {
 			},
 		);
 
-		const getMapResult = new CustomState(this, 'GetMapResult', {
-			stateJson: {
-				Type: 'Task',
-				Resource: 'arn:aws:states:::aws-sdk:s3:getObject',
-				Parameters: {
-					'Bucket.$': JsonPath.stringAt('$.map.ResultWriterDetails.Bucket'),
-					'Key.$': JsonPath.stringAt('$.map.ResultWriterDetails.Key'),
-				},
-				ResultSelector: {
-					'Payload.$': JsonPath.stringToJson(JsonPath.stringAt('$.Body')),
-				},
-				OutputPath: '$.Payload',
-			},
+		// counts the outcomes into {folder}/summary.json, which is also the execution output
+		const summariseResults = new LambdaInvoke(this, 'SummariseResults', {
+			lambdaFunction: summariseLambda,
+			payload: TaskInput.fromObject({
+				billingDate: JsonPath.stringAt('$.billingDate'),
+				folder: JsonPath.stringAt('$.folder'),
+				manifestKey: JsonPath.stringAt('$.map.ResultWriterDetails.Key'),
+			}),
+			payloadResponseOnly: true,
 		});
 
 		const checkForFailures = new Choice(this, 'CheckForFailures')
 			.when(
-				Condition.isPresent('$.ResultFiles.FAILED[0]'),
+				Condition.numberGreaterThan('$.failed', 0),
 				new Fail(this, 'SomeSubscriptionsFailed', {
 					cause:
 						'Some subscriptions could not be processed, see the FAILED results file in S3',
@@ -193,7 +202,7 @@ export class EmailReminders extends SrStack {
 				}),
 			)
 			.otherwise(
-				processSubscriptions.next(getMapResult).next(checkForFailures),
+				processSubscriptions.next(summariseResults).next(checkForFailures),
 			);
 
 		const stateMachine = new StateMachine(this, 'StateMachine', {
@@ -231,6 +240,7 @@ export class EmailReminders extends SrStack {
 			queryLambda.functionName,
 			fetchLambda.functionName,
 			processorLambda.functionName,
+			summariseLambda.functionName,
 		];
 
 		new SrLambdaAlarm(this, 'StateMachineFailureAlarm', {

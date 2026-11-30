@@ -3,7 +3,8 @@ import { logger } from '@modules/logger/logger';
 import { type ProductKey } from '@modules/product-catalog/productCatalog';
 import { zuoraCatalogToProductKey } from '@modules/product-catalog/zuoraToProductNameMappings';
 import { zuoraSubscriptionSchema } from '@modules/zuora/types';
-import type { ProcessorInput } from '../stepData';
+import type { Outcome, ProcessorInput } from '../stepData';
+import type { Classification } from './classifyNotice';
 import { classifyNotice } from './classifyNotice';
 
 export const reminderSubscriptionSchema = zuoraSubscriptionSchema.extend({
@@ -37,7 +38,7 @@ export const outcomeMessage = 'EMAIL_REMINDER_OUTCOME';
 export function processBillingDate(
 	subscription: ReminderSubscription,
 	message: ProcessorInput,
-): void {
+): Outcome {
 	const billsOnDate = subscription.ratePlans
 		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
 		.some(
@@ -47,7 +48,7 @@ export function processBillingDate(
 		);
 	if (!billsOnDate) {
 		logger.error(chargeNotBillingMessage, message);
-		return;
+		return { outcome: 'chargeNotBilling' };
 	}
 
 	const classification = classifyNotice(subscription, message.billingDate);
@@ -62,6 +63,7 @@ export function processBillingDate(
 		subscription.status === 'Active' &&
 		subscription.autoRenew &&
 		inScopeProduct;
+	const outcome = toOutcome(eligible, classification);
 
 	logger.log(outcomeMessage, {
 		...message,
@@ -73,11 +75,20 @@ export function processBillingDate(
 		contractEffectiveDate: subscription.contractEffectiveDate,
 		termEndDate: subscription.termEndDate,
 		classification,
-		wouldSend:
-			eligible &&
-			classification.status === 'classified' &&
-			classification.notice !== 'none'
-				? classification.notice
-				: undefined,
+		outcome,
 	});
+	return outcome;
+}
+
+function toOutcome(eligible: boolean, classification: Classification): Outcome {
+	if (!eligible) {
+		return { outcome: 'ineligible' };
+	}
+	if (classification.status === 'unsupported') {
+		return { outcome: 'unsupported', reason: classification.reason };
+	}
+	return {
+		outcome:
+			classification.notice === 'none' ? 'notDue' : classification.notice,
+	};
 }

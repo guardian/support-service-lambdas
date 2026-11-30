@@ -10,12 +10,12 @@ import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import type { FetchServices } from './fetchResults';
 import { fetchResults } from './fetchResults';
 import type { FetchOutput } from './stepData';
-import { queryOutputSchema } from './stepData';
+import { fetchInputSchema } from './stepData';
 
 export const handler = LambdaHandlerWithServices(
 	z.void(),
 	async (event: unknown, services: FetchServices): Promise<FetchOutput> =>
-		fetchResults(queryOutputSchema.parse(event), services),
+		fetchResults(fetchInputSchema.parse(event), services),
 	async ({ stage }): Promise<FetchServices> => {
 		const zuoraClient = await ZuoraClient.create(stage);
 		const bucketName = getEnv('BUCKET_NAME');

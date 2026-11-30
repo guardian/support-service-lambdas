@@ -1,6 +1,6 @@
 import { logger } from '@modules/logger/logger';
 import type { BatchQueryJob } from '@modules/zuora/batchQuery';
-import type { FetchOutput, QueryOutput, SubscriptionItem } from './stepData';
+import type { FetchInput, FetchOutput, SubscriptionItem } from './stepData';
 import { subscriptionItemSchema } from './stepData';
 
 export type FetchServices = {
@@ -20,7 +20,7 @@ export class QueryNotCompleteError extends Error {
 const inProgressStatuses = ['submitted', 'pending', 'executing'];
 
 export async function fetchResults(
-	{ jobId, billingDate }: QueryOutput,
+	{ jobId, billingDate, executionName }: FetchInput,
 	services: FetchServices,
 ): Promise<FetchOutput> {
 	const job = await services.getJob(jobId);
@@ -32,12 +32,13 @@ export async function fetchResults(
 		throw new Error(`query ${jobId} failed: ${JSON.stringify(job)}`);
 	}
 	const items = parseSubscriptions(await services.getFile(batch.fileId));
-	const key = `${billingDate}/${jobId}.json`;
+	const folder = `${billingDate}/${executionName}`;
+	const key = `${folder}/subscriptions.json`;
 	await services.putFile(key, JSON.stringify(items));
 	logger.log(
 		`wrote ${items.length} subscriptions (${batch.recordCount} charges) to ${key}`,
 	);
-	return { billingDate, key, count: items.length };
+	return { billingDate, folder, key, count: items.length };
 }
 
 const unquote = (value: string) => value.trim().replace(/^"(.*)"$/, '$1');

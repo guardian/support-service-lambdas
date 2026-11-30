@@ -24,5 +24,6 @@ deployments:
         - email-reminders-query-
         - email-reminders-fetch-
         - email-reminders-processor-
+        - email-reminders-summarise-
     dependencies:
       - email-reminders-cloudformation

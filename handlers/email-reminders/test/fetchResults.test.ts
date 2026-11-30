@@ -46,7 +46,11 @@ describe('fetchResults', () => {
 		putFile: jest.fn(() => Promise.resolve()),
 	});
 
-	const input = { jobId: 'job1', billingDate: '2026-12-11' };
+	const input = {
+		jobId: 'job1',
+		billingDate: '2026-12-11',
+		executionName: 'exec1',
+	};
 
 	it('writes the subscriptions to S3 once the query completes', async () => {
 		const deps = services({
@@ -56,11 +60,12 @@ describe('fetchResults', () => {
 
 		await expect(fetchResults(input, deps)).resolves.toEqual({
 			billingDate: '2026-12-11',
-			key: '2026-12-11/job1.json',
+			folder: '2026-12-11/exec1',
+			key: '2026-12-11/exec1/subscriptions.json',
 			count: 1,
 		});
 		expect(deps.putFile).toHaveBeenCalledWith(
-			'2026-12-11/job1.json',
+			'2026-12-11/exec1/subscriptions.json',
 			JSON.stringify([
 				{ subscriptionNumber: 'A-S00000001', accountNumber: 'A00000001' },
 			]),

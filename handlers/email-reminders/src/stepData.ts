@@ -36,8 +36,15 @@ export const queryOutputSchema = z.object({
 });
 export type QueryOutput = z.infer<typeof queryOutputSchema>;
 
+// The state machine adds the execution name so each run's files are kept together in S3
+export const fetchInputSchema = queryOutputSchema.extend({
+	executionName: z.string().min(1),
+});
+export type FetchInput = z.infer<typeof fetchInputSchema>;
+
 export type FetchOutput = {
 	billingDate: string;
+	folder: string;
 	key: string;
 	count: number;
 };
@@ -48,6 +55,27 @@ export const subscriptionItemSchema = z.object({
 	accountNumber: accountNumberSchema,
 });
 export type SubscriptionItem = z.infer<typeof subscriptionItemSchema>;
+
+// What the processor decided for a subscription, returned to the map state and counted by the summarise step
+export const outcomeSchema = z.object({
+	outcome: z.enum([
+		'renewalReminder',
+		'endOfOffer',
+		'notDue',
+		'ineligible',
+		'unsupported',
+		'chargeNotBilling',
+	]),
+	reason: z.string().optional(),
+});
+export type Outcome = z.infer<typeof outcomeSchema>;
+
+export const summariseInputSchema = z.object({
+	billingDate: isoDateSchema,
+	folder: z.string().min(1),
+	manifestKey: z.string().min(1),
+});
+export type SummariseInput = z.infer<typeof summariseInputSchema>;
 
 export const processorInputSchema = subscriptionItemSchema.extend({
 	billingDate: isoDateSchema,

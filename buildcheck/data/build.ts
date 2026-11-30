@@ -1069,11 +1069,13 @@ const emailReminders: HandlerDefinition = {
 		'email-reminders-query-',
 		'email-reminders-fetch-',
 		'email-reminders-processor-',
+		'email-reminders-summarise-',
 	],
 	entryPoints: [
 		'src/indexQuery.ts',
 		'src/indexFetch.ts',
 		'src/indexProcessor.ts',
+		'src/indexSummarise.ts',
 	],
 	dependencies: {
 		...dep.dayjs,

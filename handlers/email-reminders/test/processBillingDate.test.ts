@@ -63,20 +63,23 @@ describe('processBillingDate', () => {
 	afterEach(() => jest.restoreAllMocks());
 
 	it('logs the notice that would be sent', () => {
-		processBillingDate(subscription, message('2026-12-09'));
-
+		expect(processBillingDate(subscription, message('2026-12-09'))).toEqual({
+			outcome: 'renewalReminder',
+		});
 		expect(logSpy).toHaveBeenCalledWith(
 			outcomeMessage,
 			expect.objectContaining({
 				productKeys: ['SupporterPlus'],
 				eligible: true,
-				wouldSend: 'renewalReminder',
+				outcome: { outcome: 'renewalReminder' },
 			}),
 		);
 	});
 
 	it('reports when no charge bills on the date any more', () => {
-		processBillingDate(subscription, message('2026-12-10'));
+		expect(processBillingDate(subscription, message('2026-12-10'))).toEqual({
+			outcome: 'chargeNotBilling',
+		});
 
 		expect(errorSpy).toHaveBeenCalledWith(
 			chargeNotBillingMessage,
