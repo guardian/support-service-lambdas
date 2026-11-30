@@ -41,7 +41,6 @@ const subscription = (
 	discountCharge?: ClassifiableCharge,
 ): ClassifiableSubscription => ({
 	contractEffectiveDate: date(startDate),
-	serviceActivationDate: date(startDate),
 	customerAcceptanceDate: date(startDate),
 	ratePlans: [
 		{
@@ -80,7 +79,6 @@ describe('classifyNotice', () => {
 	it('anchors renewals to when billing starts, not the contract date', () => {
 		const sub: ClassifiableSubscription = {
 			contractEffectiveDate: date('2022-05-14'),
-			serviceActivationDate: date('2022-05-14'),
 			customerAcceptanceDate: date('2022-05-30'),
 			ratePlans: [
 				{
@@ -121,7 +119,6 @@ describe('classifyNotice', () => {
 	it('treats discounts under the legacy Promotions product as discounts', () => {
 		const sub: ClassifiableSubscription = {
 			contractEffectiveDate: date('2026-06-10'),
-			serviceActivationDate: date('2026-06-10'),
 			customerAcceptanceDate: date('2026-06-10'),
 			ratePlans: [
 				{

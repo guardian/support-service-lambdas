@@ -12,12 +12,10 @@ export type ClassifiableCharge = {
 	upToPeriods: number | null;
 	upToPeriodsType: string | null;
 	triggerEvent?: string;
-	triggerDate?: Date | null;
 };
 
 export type ClassifiableSubscription = {
 	contractEffectiveDate: Date;
-	serviceActivationDate: Date;
 	customerAcceptanceDate: Date;
 	ratePlans: Array<{
 		productName: string;
@@ -99,23 +97,16 @@ export function discountEndDate(
 	}
 }
 
-// Billing starts on the date matching the charge's trigger, which can be weeks after the contract date,
-// e.g. after a trial or when delivery starts. These dates are fixed, so amendments such as price rises don't move the anchor.
+// Billing starts on the customer acceptance date for almost all charges, which can be weeks after the contract date,
+// e.g. after a trial or when delivery starts; some older charges are triggered on the contract date instead.
+// These dates are fixed, so amendments such as price rises don't move the anchor.
 function billingStartDate(
 	subscription: ClassifiableSubscription,
 	charge: ClassifiableCharge | undefined,
 ): Date {
-	switch (charge?.triggerEvent) {
-		case 'ServiceActivation':
-			return subscription.serviceActivationDate;
-		case 'CustomerAcceptance':
-			return subscription.customerAcceptanceDate;
-		case 'SpecificDate':
-			return charge.triggerDate ?? subscription.contractEffectiveDate;
-		case undefined:
-		default:
-			return subscription.contractEffectiveDate;
-	}
+	return charge?.triggerEvent === 'CustomerAcceptance'
+		? subscription.customerAcceptanceDate
+		: subscription.contractEffectiveDate;
 }
 
 // A product or billing frequency switch removes the old product rate plan, ending its charges on the switch date.
