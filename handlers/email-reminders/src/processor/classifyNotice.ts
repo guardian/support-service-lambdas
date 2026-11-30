@@ -81,7 +81,6 @@ export function discountEndDate(
 		case 'Months':
 			return utc(effectiveStartDate).add(upToPeriods, 'month').toDate();
 		case 'Billing_Periods':
-		case 'Billing Periods':
 			return utc(effectiveStartDate)
 				.add(upToPeriods * periodMonths, 'month')
 				.toDate();
