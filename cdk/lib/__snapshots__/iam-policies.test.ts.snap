@@ -187,6 +187,7 @@ exports[`The IamPolicies stack matches the snapshot 1`] = `
               "Resource": [
                 "arn:aws:s3:::gu-reader-revenue-private/*/DEV/*",
                 "arn:aws:s3:::gu-reader-revenue-private/*/CODE/*",
+                "arn:aws:s3:::gu-reader-revenue-private/stripe/test-stripe-regular.private.conf",
               ],
             },
             {
@@ -859,6 +860,7 @@ exports[`The IamPolicies stack matches the snapshot 2`] = `
               "Resource": [
                 "arn:aws:s3:::gu-reader-revenue-private/*/DEV/*",
                 "arn:aws:s3:::gu-reader-revenue-private/*/CODE/*",
+                "arn:aws:s3:::gu-reader-revenue-private/stripe/test-stripe-regular.private.conf",
               ],
             },
             {
