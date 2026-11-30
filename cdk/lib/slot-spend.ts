@@ -1,7 +1,7 @@
 import type { GuStackProps } from '@guardian/cdk/lib/constructs/core';
 import { GuStack } from '@guardian/cdk/lib/constructs/core';
 import { GuLambdaFunction } from '@guardian/cdk/lib/constructs/lambda';
-import { type App, RemovalPolicy } from 'aws-cdk-lib';
+import { type App, Duration, RemovalPolicy } from 'aws-cdk-lib';
 import {
 	AttributeType,
 	BillingMode,
@@ -9,7 +9,11 @@ import {
 	TableEncryption,
 } from 'aws-cdk-lib/aws-dynamodb';
 import { Architecture, LoggingFormat } from 'aws-cdk-lib/aws-lambda';
-import { DefinitionBody, StateMachine } from 'aws-cdk-lib/aws-stepfunctions';
+import {
+	DefinitionBody,
+	Errors,
+	StateMachine,
+} from 'aws-cdk-lib/aws-stepfunctions';
 import { LambdaInvoke } from 'aws-cdk-lib/aws-stepfunctions-tasks';
 import { nodeVersion } from './node-version';
 
@@ -60,7 +64,14 @@ export class SlotSpend extends GuStack {
 
 		new StateMachine(this, `slot-spend-state-machine-${this.stage}`, {
 			definitionBody: DefinitionBody.fromChainable(
-				queryLambdaTask.next(updateLambdaTask),
+				queryLambdaTask
+					.addRetry({
+						errors: [Errors.ALL],
+						interval: Duration.minutes(2),
+						maxAttempts: 5,
+						backoffRate: 2,
+					})
+					.next(updateLambdaTask),
 			),
 		});
 	}
