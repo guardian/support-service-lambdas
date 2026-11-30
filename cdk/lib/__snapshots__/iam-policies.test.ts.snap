@@ -17,10 +17,7 @@ exports[`The IamPolicies stack matches the snapshot 1`] = `
         "PolicyDocument": {
           "Statement": [
             {
-              "Action": [
-                "states:ListStateMachines",
-                "logs:GetQueryResults",
-              ],
+              "Action": "states:ListStateMachines",
               "Effect": "Allow",
               "Resource": "*",
             },
@@ -80,6 +77,38 @@ exports[`The IamPolicies stack matches the snapshot 1`] = `
                       {
                         "Ref": "AWS::AccountId",
                       },
+                      ":execution:email-reminders-CODE/*:*",
+                    ],
+                  ],
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:aws:states:",
+                      {
+                        "Ref": "AWS::Region",
+                      },
+                      ":",
+                      {
+                        "Ref": "AWS::AccountId",
+                      },
+                      ":express:email-reminders-CODE/*:*",
+                    ],
+                  ],
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:aws:states:",
+                      {
+                        "Ref": "AWS::Region",
+                      },
+                      ":",
+                      {
+                        "Ref": "AWS::AccountId",
+                      },
                       ":mapRun:email-reminders-CODE/*",
                     ],
                   ],
@@ -92,6 +121,7 @@ exports[`The IamPolicies stack matches the snapshot 1`] = `
                 "logs:GetLogEvents",
                 "logs:FilterLogEvents",
                 "logs:StartQuery",
+                "logs:GetQueryResults",
               ],
               "Effect": "Allow",
               "Resource": [
@@ -659,10 +689,7 @@ exports[`The IamPolicies stack matches the snapshot 2`] = `
         "PolicyDocument": {
           "Statement": [
             {
-              "Action": [
-                "states:ListStateMachines",
-                "logs:GetQueryResults",
-              ],
+              "Action": "states:ListStateMachines",
               "Effect": "Allow",
               "Resource": "*",
             },
@@ -722,6 +749,38 @@ exports[`The IamPolicies stack matches the snapshot 2`] = `
                       {
                         "Ref": "AWS::AccountId",
                       },
+                      ":execution:email-reminders-CODE/*:*",
+                    ],
+                  ],
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:aws:states:",
+                      {
+                        "Ref": "AWS::Region",
+                      },
+                      ":",
+                      {
+                        "Ref": "AWS::AccountId",
+                      },
+                      ":express:email-reminders-CODE/*:*",
+                    ],
+                  ],
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:aws:states:",
+                      {
+                        "Ref": "AWS::Region",
+                      },
+                      ":",
+                      {
+                        "Ref": "AWS::AccountId",
+                      },
                       ":mapRun:email-reminders-CODE/*",
                     ],
                   ],
@@ -734,6 +793,7 @@ exports[`The IamPolicies stack matches the snapshot 2`] = `
                 "logs:GetLogEvents",
                 "logs:FilterLogEvents",
                 "logs:StartQuery",
+                "logs:GetQueryResults",
               ],
               "Effect": "Allow",
               "Resource": [

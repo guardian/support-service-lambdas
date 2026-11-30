@@ -67,7 +67,7 @@ function getEmailRemindersCodeReadPolicies(
 	const bucket = 'support-code-email-reminders-bucket83908e77-wbpyibtmlipm';
 	return [
 		new PolicyStatement({
-			actions: ['states:ListStateMachines', 'logs:GetQueryResults'],
+			actions: ['states:ListStateMachines'],
 			resources: ['*'],
 		}),
 		new PolicyStatement({
@@ -83,6 +83,9 @@ function getEmailRemindersCodeReadPolicies(
 			resources: [
 				`arn:aws:states:${region}:${account}:stateMachine:${stateMachine}`,
 				`arn:aws:states:${region}:${account}:execution:${stateMachine}:*`,
+				// the distributed map's child executions
+				`arn:aws:states:${region}:${account}:execution:${stateMachine}/*:*`,
+				`arn:aws:states:${region}:${account}:express:${stateMachine}/*:*`,
 				`arn:aws:states:${region}:${account}:mapRun:${stateMachine}/*`,
 			],
 		}),
@@ -92,6 +95,7 @@ function getEmailRemindersCodeReadPolicies(
 				'logs:GetLogEvents',
 				'logs:FilterLogEvents',
 				'logs:StartQuery',
+				'logs:GetQueryResults',
 			],
 			resources: [
 				`arn:aws:logs:${region}:${account}:log-group:/aws/lambda/email-reminders-*-CODE:*`,
