@@ -45,10 +45,17 @@ const subscription = (
 	ratePlans: [
 		{
 			productName: 'Supporter Plus',
+			productRatePlanId: 'Supporter Plus',
 			ratePlanCharges: [recurring(billingPeriod, startDate)],
 		},
 		...(discountCharge
-			? [{ productName: 'Discounts', ratePlanCharges: [discountCharge] }]
+			? [
+					{
+						productName: 'Discounts',
+						productRatePlanId: 'Discounts',
+						ratePlanCharges: [discountCharge],
+					},
+				]
 			: []),
 	],
 });
@@ -83,6 +90,7 @@ describe('classifyNotice', () => {
 			ratePlans: [
 				{
 					productName: 'Digital Pack',
+					productRatePlanId: 'Digital Pack',
 					ratePlanCharges: [
 						{
 							...recurring('Annual', '2022-05-30'),
@@ -100,6 +108,7 @@ describe('classifyNotice', () => {
 		const sub = subscription('Month', '2026-06-01');
 		sub.ratePlans.push({
 			productName: 'Discounts',
+			productRatePlanId: 'Discounts',
 			ratePlanCharges: [recurring('Month', '2026-08-01')],
 		});
 
@@ -123,10 +132,12 @@ describe('classifyNotice', () => {
 			ratePlans: [
 				{
 					productName: 'Promotions',
+					productRatePlanId: 'Promotions',
 					ratePlanCharges: [discount('Month', '2026-06-10', 3, 'Months')],
 				},
 				{
 					productName: 'Digital Pack',
+					productRatePlanId: 'Digital Pack',
 					ratePlanCharges: [recurring('Month', '2026-06-10')],
 				},
 			],
@@ -253,6 +264,7 @@ describe('classifyNotice', () => {
 		const sub = subscription('Month', '2026-06-01');
 		sub.ratePlans.push({
 			productName: 'Digital Pack',
+			productRatePlanId: 'Digital Pack',
 			lastChangeType: 'Remove',
 			ratePlanCharges: [recurring('Annual', '2025-06-01', '2026-06-01')],
 		});
@@ -265,6 +277,7 @@ describe('classifyNotice', () => {
 		const sub = subscription(billingPeriod, '2026-01-01');
 		sub.ratePlans.push({
 			productName: 'Contributor',
+			productRatePlanId: 'Contributor',
 			lastChangeType: 'Remove',
 			ratePlanCharges: [recurring('Month', '2026-01-01', switchDate)],
 		});
@@ -289,10 +302,25 @@ describe('classifyNotice', () => {
 		expect(noticeFor(sub, '2027-05-01', 0).notice).toBe('coolingOff');
 	});
 
+	it('does not treat re-adding the same product rate plan as a switch', () => {
+		const sub = subscription('Month', '2026-01-01');
+		sub.ratePlans.push({
+			productName: 'Supporter Plus',
+			productRatePlanId: 'Supporter Plus',
+			lastChangeType: 'Remove',
+			ratePlanCharges: [recurring('Month', '2026-01-01', '2026-05-01')],
+		});
+
+		const reminder = noticeFor(sub, '2026-07-01');
+		expect(reminder.notice).toBe('renewalReminder');
+		expect(reminder.productSwitchDate).toBeUndefined();
+	});
+
 	it('does not classify subscriptions it does not understand', () => {
 		const twoProducts = subscription('Month', '2026-06-01');
 		twoProducts.ratePlans.push({
 			productName: 'Digital Pack',
+			productRatePlanId: 'Digital Pack',
 			ratePlanCharges: [recurring('Month', '2026-06-01')],
 		});
 
