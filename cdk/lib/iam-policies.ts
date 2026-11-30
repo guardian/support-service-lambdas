@@ -49,7 +49,7 @@ export class IamPolicies extends SrStack {
 
 		new GuDeveloperPolicyExperimental(this, 'EmailRemindersCodeReadPolicy', {
 			friendlyName:
-				'Email reminders CODE run and read' +
+				'Email reminders CODE' +
 				(stage === 'PROD' ? '' : ` ${stage} (for testing the policy itself)`),
 			grantId: 'membership-email-reminders-code-read',
 			withoutPolicyChecks: true,

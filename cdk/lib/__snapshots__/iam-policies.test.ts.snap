@@ -12,7 +12,7 @@ exports[`The IamPolicies stack matches the snapshot 1`] = `
   "Resources": {
     "EmailRemindersCodeReadPolicy3B9402F7": {
       "Properties": {
-        "Description": "Email reminders CODE run and read CODE (for testing the policy itself)",
+        "Description": "Email reminders CODE CODE (for testing the policy itself)",
         "Path": "/developer-policy/guardian/support-service-lambdas/support/CODE/membership-email-reminders-code-read/",
         "PolicyDocument": {
           "Statement": [
@@ -654,7 +654,7 @@ exports[`The IamPolicies stack matches the snapshot 2`] = `
   "Resources": {
     "EmailRemindersCodeReadPolicy3B9402F7": {
       "Properties": {
-        "Description": "Email reminders CODE run and read",
+        "Description": "Email reminders CODE",
         "Path": "/developer-policy/guardian/support-service-lambdas/support/PROD/membership-email-reminders-code-read/",
         "PolicyDocument": {
           "Statement": [
