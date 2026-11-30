@@ -78,14 +78,8 @@ export function discountEndDate(
 		return undefined;
 	}
 	switch (upToPeriodsType) {
-		case 'Days':
-			return utc(effectiveStartDate).add(upToPeriods, 'day').toDate();
-		case 'Weeks':
-			return utc(effectiveStartDate).add(upToPeriods, 'week').toDate();
 		case 'Months':
 			return utc(effectiveStartDate).add(upToPeriods, 'month').toDate();
-		case 'Years':
-			return utc(effectiveStartDate).add(upToPeriods, 'year').toDate();
 		case 'Billing_Periods':
 		case 'Billing Periods':
 			return utc(effectiveStartDate)

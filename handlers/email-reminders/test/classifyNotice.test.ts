@@ -179,7 +179,7 @@ describe('classifyNotice', () => {
 		const sub = subscription(
 			'Annual',
 			'2026-01-15',
-			discount('Annual', '2026-01-15', 1, 'Years'),
+			discount('Annual', '2026-01-15', 12, 'Months'),
 		);
 
 		expect(noticeFor(sub, '2027-01-15').notice).toBe('endOfOffer');
@@ -222,7 +222,7 @@ describe('classifyNotice', () => {
 		const sub = subscription(
 			'Annual',
 			'2026-01-15',
-			discount('Annual', '2026-01-15', 1, 'Years'),
+			discount('Annual', '2026-01-15', 12, 'Months'),
 		);
 
 		expect(noticeFor(sub, '2027-01-15', 14).notice).toBe('endOfOffer');
