@@ -8,6 +8,7 @@ export type ClassifiableCharge = {
 	model: string;
 	billingPeriod: string | null;
 	effectiveStartDate: Date;
+	effectiveEndDate: Date;
 	upToPeriods: number | null;
 	upToPeriodsType: string | null;
 	triggerEvent?: string;
@@ -35,6 +36,7 @@ export type Classification =
 			productName: string;
 			billingPeriod: string;
 			billingStartDate: string;
+			productSwitchDate: string | undefined;
 			anchorDate: string;
 			monthsSinceAnchor: number;
 			discountEndDates: string[];
@@ -98,7 +100,7 @@ export function discountEndDate(
 }
 
 // Billing starts on the date matching the charge's trigger, which can be weeks after the contract date,
-// e.g. after a trial or when delivery starts. These dates are fixed, so amendments don't move the anchor.
+// e.g. after a trial or when delivery starts. These dates are fixed, so amendments such as price rises don't move the anchor.
 function billingStartDate(
 	subscription: ClassifiableSubscription,
 	charge: ClassifiableCharge | undefined,
@@ -115,6 +117,24 @@ function billingStartDate(
 			return subscription.contractEffectiveDate;
 	}
 }
+
+// A product or billing frequency switch removes the old product rate plan, ending its charges on the switch date.
+// The added rate plan's own dates aren't reliable: its trigger dates are the subscription's, and later amendments add charge segments.
+function productSwitchDates(subscription: ClassifiableSubscription): Date[] {
+	return subscription.ratePlans
+		.filter(
+			(ratePlan) =>
+				ratePlan.lastChangeType === 'Remove' && isProductRatePlan(ratePlan),
+		)
+		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
+		.map((charge) => charge.effectiveEndDate);
+}
+
+const latestUpTo = (billing: Date, dates: Date[]) =>
+	dates
+		.filter((date) => date.getTime() <= billing.getTime())
+		.sort((a, b) => a.getTime() - b.getTime())
+		.at(-1);
 
 // Monthly and quarterly subscriptions get a renewal reminder every 6 months after the anchor
 const reminderIntervalMonths = 6;
@@ -188,15 +208,19 @@ export function classifyNotice(
 	);
 
 	const billingStart = billingStartDate(subscription, productCharge);
-	// The anchor is the latest of when billing started and the end of the last offer, i.e. its first full-price payment
-	const lastOfferEnd = discountEnds
-		.filter((date) => date.getTime() < billing.getTime())
-		.at(-1);
-	const anchor =
-		lastOfferEnd !== undefined &&
-		lastOfferEnd.getTime() > billingStart.getTime()
-			? lastOfferEnd
-			: billingStart;
+	// Including a switch on the billing date, which starts the new product's billing rather than renewing
+	const lastProductSwitch = latestUpTo(
+		billing,
+		productSwitchDates(subscription),
+	);
+	// An offer ending on the billing date gives its own notices, see noticeFor
+	const lastOfferEnd = latestUpTo(billing, discountEnds);
+	// The anchor is the latest of when billing started, the last product switch and the end of the last offer, i.e. its first full-price payment
+	const anchor = [lastProductSwitch, lastOfferEnd].reduce<Date>(
+		(latest, date) =>
+			date !== undefined && date.getTime() > latest.getTime() ? date : latest,
+		billingStart,
+	);
 	const monthsSinceAnchor = monthsBetween(anchor, billing);
 
 	return {
@@ -210,6 +234,8 @@ export function classifyNotice(
 		productName: productRatePlan.productName,
 		billingPeriod,
 		billingStartDate: utc(billingStart).format('YYYY-MM-DD'),
+		productSwitchDate:
+			lastProductSwitch && utc(lastProductSwitch).format('YYYY-MM-DD'),
 		anchorDate: utc(anchor).format('YYYY-MM-DD'),
 		monthsSinceAnchor,
 		discountEndDates,

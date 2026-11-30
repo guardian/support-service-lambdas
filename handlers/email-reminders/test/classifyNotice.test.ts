@@ -9,11 +9,13 @@ const date = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const recurring = (
 	billingPeriod: string,
 	startDate: string,
+	endDate = '2099-01-01',
 ): ClassifiableCharge => ({
 	type: 'Recurring',
 	model: 'FlatFee',
 	billingPeriod,
 	effectiveStartDate: date(startDate),
+	effectiveEndDate: date(endDate),
 	upToPeriods: null,
 	upToPeriodsType: null,
 });
@@ -28,6 +30,7 @@ const discount = (
 	model: 'DiscountPercentage',
 	billingPeriod,
 	effectiveStartDate: date(startDate),
+	effectiveEndDate: date('2099-01-01'),
 	upToPeriods,
 	upToPeriodsType,
 });
@@ -254,10 +257,39 @@ describe('classifyNotice', () => {
 		sub.ratePlans.push({
 			productName: 'Digital Pack',
 			lastChangeType: 'Remove',
-			ratePlanCharges: [recurring('Annual', '2025-06-01')],
+			ratePlanCharges: [recurring('Annual', '2025-06-01', '2026-06-01')],
 		});
 
 		expect(noticeFor(sub, '2026-12-01').notice).toBe('renewalReminder');
+	});
+
+	// The added rate plan's charges are triggered by customer acceptance, so billing appears to start with the subscription
+	const switched = (billingPeriod: string, switchDate: string) => {
+		const sub = subscription(billingPeriod, '2026-01-01');
+		sub.ratePlans.push({
+			productName: 'Contributor',
+			lastChangeType: 'Remove',
+			ratePlanCharges: [recurring('Month', '2026-01-01', switchDate)],
+		});
+		return sub;
+	};
+
+	it('anchors monthly reminders to the last product switch', () => {
+		const sub = switched('Month', '2026-05-01');
+
+		expect(noticeFor(sub, '2026-07-01').notice).toBe('none');
+		const reminder = noticeFor(sub, '2026-11-01');
+		expect(reminder.notice).toBe('renewalReminder');
+		expect(reminder.productSwitchDate).toBe('2026-05-01');
+		expect(reminder.anchorDate).toBe('2026-05-01');
+	});
+
+	it('applies annual rules from a switch to annual billing, with no cooling-off on the day of the switch', () => {
+		const sub = switched('Annual', '2026-05-01');
+
+		expect(noticeFor(sub, '2026-05-01', 0).notice).toBe('none');
+		expect(noticeFor(sub, '2027-05-01', 14).notice).toBe('renewalReminder');
+		expect(noticeFor(sub, '2027-05-01', 0).notice).toBe('coolingOff');
 	});
 
 	it('does not classify subscriptions it does not understand', () => {
