@@ -1,7 +1,7 @@
 import type { Handler } from 'aws-lambda';
 
 interface SpendPayload {
-	spend: number;
+	rows: [];
 }
 
 export const handler: Handler<SpendPayload, SpendPayload> = (event) => {

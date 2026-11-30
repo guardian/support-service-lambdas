@@ -677,7 +677,7 @@ const slotSpend: HandlerDefinition = {
 	devDependencies: {
 		...devDeps['@types/aws-lambda'],
 	},
-	moduleDependencies: [],
+	moduleDependencies: [moduleAws, moduleBigquery],
 };
 
 const stripeDisputes: HandlerDefinition = {

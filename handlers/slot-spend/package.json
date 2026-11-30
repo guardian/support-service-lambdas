@@ -19,7 +19,9 @@
   "NOTICE2": "all dependencies are defined in buildcheck/data/build.ts",
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.940.0",
-    "@aws-sdk/util-dynamodb": "^3.940.0"
+    "@aws-sdk/util-dynamodb": "^3.940.0",
+    "aws": "workspace:*",
+    "bigquery": "workspace:*"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.147"
