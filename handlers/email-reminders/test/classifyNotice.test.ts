@@ -51,8 +51,12 @@ const subscription = (
 	],
 });
 
-const noticeFor = (sub: ClassifiableSubscription, billingDate: string) => {
-	const result = classifyNotice(sub, billingDate);
+const noticeFor = (
+	sub: ClassifiableSubscription,
+	billingDate: string,
+	daysBefore = 7,
+) => {
+	const result = classifyNotice(sub, billingDate, daysBefore);
 	if (result.status !== 'classified') {
 		throw new Error(result.reason);
 	}
@@ -192,7 +196,7 @@ describe('classifyNotice', () => {
 		expect(noticeFor(sub, '2026-07-01').notice).toBe('endOfOffer');
 	});
 
-	it('logs the alternative anchoring to the end of the offer', () => {
+	it('anchors monthly and quarterly reminders to the end of the last offer', () => {
 		const sub = subscription(
 			'Quarter',
 			'2026-01-01',
@@ -200,12 +204,49 @@ describe('classifyNotice', () => {
 		);
 
 		expect(noticeFor(sub, '2026-04-01').notice).toBe('endOfOffer');
-		const secondRenewal = noticeFor(sub, '2026-07-01');
-		expect(secondRenewal.notice).toBe('renewalReminder');
-		expect(secondRenewal.renewalReminderAnchoredToOfferEnd).toBe(false);
-		const thirdRenewal = noticeFor(sub, '2026-10-01');
-		expect(thirdRenewal.notice).toBe('none');
-		expect(thirdRenewal.renewalReminderAnchoredToOfferEnd).toBe(true);
+		expect(noticeFor(sub, '2026-07-01').notice).toBe('none');
+		const reminder = noticeFor(sub, '2026-10-01');
+		expect(reminder.notice).toBe('renewalReminder');
+		expect(reminder.anchorDate).toBe('2026-04-01');
+	});
+
+	it('sends annual notices 14 and 7 days before a renewal, and cooling-off on the day', () => {
+		const sub = subscription('Annual', '2026-02-28');
+
+		expect(noticeFor(sub, '2027-02-28', 14).notice).toBe('renewalReminder');
+		expect(noticeFor(sub, '2027-02-28', 7).notice).toBe('renewalReminder');
+		expect(noticeFor(sub, '2027-02-28', 0).notice).toBe('coolingOff');
+	});
+
+	it('sends annual end-of-offer notices 14 and 7 days before, and cooling-off on the day', () => {
+		const sub = subscription(
+			'Annual',
+			'2026-01-15',
+			discount('Annual', '2026-01-15', 1, 'Years'),
+		);
+
+		expect(noticeFor(sub, '2027-01-15', 14).notice).toBe('endOfOffer');
+		expect(noticeFor(sub, '2027-01-15', 7).notice).toBe('endOfOffer');
+		expect(noticeFor(sub, '2027-01-15', 0).notice).toBe('coolingOff');
+	});
+
+	it('sends monthly cooling-off notices only at the first full-price payment after an offer', () => {
+		const sub = subscription(
+			'Month',
+			'2026-06-01',
+			discount('Month', '2026-06-01', 3, 'Months'),
+		);
+
+		expect(noticeFor(sub, '2026-09-01', 0).notice).toBe('coolingOff');
+		expect(noticeFor(sub, '2027-03-01', 7).notice).toBe('renewalReminder');
+		expect(noticeFor(sub, '2027-03-01', 0).notice).toBe('none');
+	});
+
+	it('sends monthly notices only 7 days before', () => {
+		const sub = subscription('Month', '2026-06-01');
+
+		expect(noticeFor(sub, '2026-12-01', 7).notice).toBe('renewalReminder');
+		expect(noticeFor(sub, '2026-12-01', 14).notice).toBe('none');
 	});
 
 	it('ignores removed rate plans', () => {
@@ -226,11 +267,11 @@ describe('classifyNotice', () => {
 			ratePlanCharges: [recurring('Month', '2026-06-01')],
 		});
 
-		expect(classifyNotice(twoProducts, '2026-12-01').status).toBe(
+		expect(classifyNotice(twoProducts, '2026-12-01', 7).status).toBe(
 			'unsupported',
 		);
 		expect(
-			classifyNotice(subscription('Semi_Annual', '2026-06-01'), '2026-12-01')
+			classifyNotice(subscription('Semi_Annual', '2026-06-01'), '2026-12-01', 7)
 				.status,
 		).toBe('unsupported');
 	});

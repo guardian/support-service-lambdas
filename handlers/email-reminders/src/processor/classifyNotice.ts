@@ -25,7 +25,7 @@ export type ClassifiableSubscription = {
 	}>;
 };
 
-export type Notice = 'endOfOffer' | 'renewalReminder' | 'none';
+export type Notice = 'endOfOffer' | 'renewalReminder' | 'coolingOff' | 'none';
 
 export type Classification =
 	| { status: 'unsupported'; reason: string }
@@ -35,10 +35,9 @@ export type Classification =
 			productName: string;
 			billingPeriod: string;
 			billingStartDate: string;
-			monthsSinceStart: number;
+			anchorDate: string;
+			monthsSinceAnchor: number;
 			discountEndDates: string[];
-			// Reminders could instead be anchored to the end of the last offer; logged for comparison
-			renewalReminderAnchoredToOfferEnd: boolean;
 	  };
 
 const isDiscountCharge = (charge: ClassifiableCharge) =>
@@ -57,9 +56,6 @@ const billingPeriodMonths: Record<string, number> = {
 	Quarter: 3,
 	Annual: 12,
 };
-
-const reminderIntervalMonths = (periodMonths: number) =>
-	periodMonths === 12 ? 12 : 6;
 
 const utc = (date: Date) => dayjs.utc(date);
 
@@ -120,12 +116,38 @@ function billingStartDate(
 	}
 }
 
-const isReminderMonth = (months: number, intervalMonths: number) =>
-	months > 0 && months % intervalMonths === 0;
+// Monthly and quarterly subscriptions get a renewal reminder every 6 months after the anchor
+const reminderIntervalMonths = 6;
+
+// Which notice is due a number of days before a billing date; an offer ending takes priority over a renewal reminder
+function noticeFor({
+	daysBefore,
+	isAnnual,
+	isOfferEnd,
+	monthsSinceAnchor,
+}: {
+	daysBefore: number;
+	isAnnual: boolean;
+	isOfferEnd: boolean;
+	monthsSinceAnchor: number;
+}): Notice {
+	// every annual payment after the first is a renewal
+	const isRenewal = isAnnual
+		? monthsSinceAnchor > 0
+		: monthsSinceAnchor > 0 && monthsSinceAnchor % reminderIntervalMonths === 0;
+	if (daysBefore === 0) {
+		return isOfferEnd || (isAnnual && isRenewal) ? 'coolingOff' : 'none';
+	}
+	if (daysBefore === 7 || (isAnnual && daysBefore === 14)) {
+		return isOfferEnd ? 'endOfOffer' : isRenewal ? 'renewalReminder' : 'none';
+	}
+	return 'none';
+}
 
 export function classifyNotice(
 	subscription: ClassifiableSubscription,
 	billingDate: string,
+	daysBefore: number,
 ): Classification {
 	const currentRatePlans = subscription.ratePlans.filter(
 		(ratePlan) => ratePlan.lastChangeType !== 'Remove',
@@ -154,7 +176,6 @@ export function classifyNotice(
 	}
 
 	const billing = dayjs.utc(billingDate).toDate();
-	const intervalMonths = reminderIntervalMonths(periodMonths);
 
 	const discountEnds = currentRatePlans
 		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
@@ -166,33 +187,31 @@ export function classifyNotice(
 		utc(date).format('YYYY-MM-DD'),
 	);
 
-	const isEndOfOffer = discountEndDates.includes(billingDate);
-
 	const billingStart = billingStartDate(subscription, productCharge);
-	const monthsSinceStart = monthsBetween(billingStart, billing);
-	const isRenewalReminder = isReminderMonth(monthsSinceStart, intervalMonths);
-
+	// The anchor is the latest of when billing started and the end of the last offer, i.e. its first full-price payment
 	const lastOfferEnd = discountEnds
 		.filter((date) => date.getTime() < billing.getTime())
 		.at(-1);
-	const renewalReminderAnchoredToOfferEnd =
-		!isEndOfOffer &&
-		(lastOfferEnd === undefined
-			? isRenewalReminder
-			: isReminderMonth(monthsBetween(lastOfferEnd, billing), intervalMonths));
+	const anchor =
+		lastOfferEnd !== undefined &&
+		lastOfferEnd.getTime() > billingStart.getTime()
+			? lastOfferEnd
+			: billingStart;
+	const monthsSinceAnchor = monthsBetween(anchor, billing);
 
 	return {
 		status: 'classified',
-		notice: isEndOfOffer
-			? 'endOfOffer'
-			: isRenewalReminder
-				? 'renewalReminder'
-				: 'none',
+		notice: noticeFor({
+			daysBefore,
+			isAnnual: periodMonths === 12,
+			isOfferEnd: discountEndDates.includes(billingDate),
+			monthsSinceAnchor,
+		}),
 		productName: productRatePlan.productName,
 		billingPeriod,
 		billingStartDate: utc(billingStart).format('YYYY-MM-DD'),
-		monthsSinceStart,
+		anchorDate: utc(anchor).format('YYYY-MM-DD'),
+		monthsSinceAnchor,
 		discountEndDates,
-		renewalReminderAnchoredToOfferEnd,
 	};
 }

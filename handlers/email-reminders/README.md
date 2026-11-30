@@ -25,9 +25,9 @@ flowchart TB
     summarise -- "summary.json" --> s3
 ```
 
-1. The query lambda (`email-reminders-query-STAGE`) submits a Zuora AQuA job with a query for each billing date, for charges with that charged through date on active, auto-renewing subscriptions whose Sold To contact is in the UK. The billing dates are 14 days (annual charges only), 7 days and 0 days after the date being processed: today (London time) unless given in the input. The run is before the 04:00 bill run, so the day 0 query still finds the subscriptions billing today.
+1. The query lambda (`email-reminders-query-STAGE`) submits a Zuora AQuA job with a query for each billing date, for charges with that charged through date on active, auto-renewing subscriptions whose Sold To contact is in the UK. The billing dates are 14 days (annual charges only), 7 days and 0 days after the date being processed: today (London time) unless given in the input. The day 0 query also matches a processed through date of today, so it finds today's subscriptions whether or not the bill run has already billed them, which moves the charged through date on to the end of the new period.
 2. The fetch lambda (`email-reminders-fetch-STAGE`) is retried every minute until the query completes. It then writes one item per subscription and billing date to S3, with its `billingDate` and `daysBefore`; the queries return a row per charge. If there are no subscriptions, the execution fails.
-3. A distributed map runs the processor lambda (`email-reminders-processor-STAGE`) for each subscription, at most 10 at a time to limit Zuora requests. The processor fetches the subscription, checks that a charge still bills on the date, classifies the billing date, logs an `EMAIL_REMINDER_OUTCOME` line and returns the outcome.
+3. A distributed map runs the processor lambda (`email-reminders-processor-STAGE`) for each subscription, at most 10 at a time to limit Zuora requests. The processor fetches the subscription, checks that a charge still bills on the date, works out which notice is due (see [Notices](#notices)), logs an `EMAIL_REMINDER_OUTCOME` line and returns the outcome.
 4. The summarise lambda (`email-reminders-summarise-STAGE`) counts the outcomes from the map results for each `daysBefore` and writes them to `date/executionName/summary.json`. The summary is also the execution output in the Step Functions console. For each `daysBefore`:
    - `emails`: the emails that would be sent, by type
    - `notDue`: bills on the date, but no email is due
@@ -44,6 +44,15 @@ Alarms (PROD only):
 
 Files in the bucket, the processor logs and the step function logs contain subscription and account numbers, so they are kept for 14 days.
 
+## Notices
+
+The anchor is the later of when billing started and the end of the last offer, i.e. its first full-price payment. An offer ending takes priority over a renewal reminder.
+
+| Billing              | 14 days before                                               | 7 days before                                                                                | On the day                      |
+| -------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------- |
+| Monthly or quarterly | -                                                            | `endOfOffer` when an offer ends, otherwise `renewalReminder` every 6 months after the anchor | `coolingOff` when an offer ends |
+| Annual               | `endOfOffer` when an offer ends, otherwise `renewalReminder` | as 14 days before                                                                            | `coolingOff` at every renewal   |
+
 ## Re-running a day
 
 Start an execution of `email-reminders-STAGE` in the Step Functions console with the date to process. Subscriptions billing 14, 7 and 0 days later are processed:
@@ -52,7 +61,7 @@ Start an execution of `email-reminders-STAGE` in the Step Functions console with
 { "date": "2026-11-27" }
 ```
 
-The schedule is only enabled in PROD, so this is also how to run it in CODE.
+The schedule is only enabled in PROD, so this is also how to run it in CODE. Re-running a past date doesn't work, since the bill run has moved on its charged through dates; re-running today, including later in the day, finds the same subscriptions.
 
 ## Testing
 

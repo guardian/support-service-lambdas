@@ -72,6 +72,7 @@ export const outcomeSchema = z.object({
 	outcome: z.enum([
 		'renewalReminder',
 		'endOfOffer',
+		'coolingOff',
 		'notDue',
 		'ineligible',
 		'unsupported',

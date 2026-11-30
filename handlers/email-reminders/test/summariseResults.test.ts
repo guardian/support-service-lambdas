@@ -49,7 +49,7 @@ describe('summariseResults', () => {
 
 	const empty = {
 		subscriptions: 0,
-		emails: { renewalReminder: 0, endOfOffer: 0 },
+		emails: { renewalReminder: 0, endOfOffer: 0, coolingOff: 0 },
 		notDue: 0,
 		ineligible: 0,
 		unsupported: {},
@@ -82,14 +82,14 @@ describe('summariseResults', () => {
 					daysBefore: 14,
 					billingDate: '2026-12-25',
 					subscriptions: 1,
-					emails: { renewalReminder: 1, endOfOffer: 0 },
+					emails: { renewalReminder: 1, endOfOffer: 0, coolingOff: 0 },
 				},
 				{
 					...empty,
 					daysBefore: 7,
 					billingDate: '2026-12-18',
 					subscriptions: 6,
-					emails: { renewalReminder: 1, endOfOffer: 1 },
+					emails: { renewalReminder: 1, endOfOffer: 1, coolingOff: 0 },
 					notDue: 1,
 					ineligible: 1,
 					unsupported: { 'two rate plans': 2 },

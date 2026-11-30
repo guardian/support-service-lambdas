@@ -17,7 +17,7 @@ export type OffsetSummary = {
 	daysBefore: number;
 	billingDate: string;
 	subscriptions: number;
-	emails: { renewalReminder: number; endOfOffer: number };
+	emails: { renewalReminder: number; endOfOffer: number; coolingOff: number };
 	notDue: number;
 	ineligible: number;
 	unsupported: Record<string, number>;
@@ -79,6 +79,7 @@ function summariseOffset(
 		emails: {
 			renewalReminder: count('renewalReminder'),
 			endOfOffer: count('endOfOffer'),
+			coolingOff: count('coolingOff'),
 		},
 		notDue: count('notDue'),
 		ineligible: count('ineligible'),

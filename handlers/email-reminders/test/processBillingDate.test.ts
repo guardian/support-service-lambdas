@@ -44,12 +44,12 @@ const subscription = {
 	],
 } as unknown as ReminderSubscription;
 
-const message = (billingDate: string) =>
+const message = (billingDate: string, daysBefore = 7) =>
 	processorInputSchema.parse({
 		subscriptionNumber: 'A-S00123456',
 		accountNumber: 'A00123456',
 		billingDate,
-		daysBefore: 7,
+		daysBefore,
 	});
 
 describe('processBillingDate', () => {
@@ -87,5 +87,15 @@ describe('processBillingDate', () => {
 			expect.anything(),
 		);
 		expect(logSpy).not.toHaveBeenCalledWith(outcomeMessage, expect.anything());
+	});
+
+	it('on the billing date, accepts a charge the bill run has already billed', () => {
+		// processedThroughDate is 2026-11-09 and chargedThroughDate has moved on to 2026-12-09
+		expect(
+			processBillingDate(subscription, message('2026-11-09', 0)).outcome,
+		).not.toBe('chargeNotBilling');
+		expect(
+			processBillingDate(subscription, message('2026-11-09')).outcome,
+		).toBe('chargeNotBilling');
 	});
 });

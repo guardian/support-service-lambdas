@@ -36,7 +36,7 @@ describe('queryZuora', () => {
 			"ChargedThroughDate = '2026-07-08' AND Subscription",
 		);
 		expect(queries?.[2]?.query).toContain(
-			"ChargedThroughDate = '2026-07-01' AND Subscription",
+			"(ChargedThroughDate = '2026-07-01' OR ProcessedThroughDate = '2026-07-01') AND Subscription",
 		);
 	});
 

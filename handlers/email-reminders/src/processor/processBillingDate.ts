@@ -39,19 +39,27 @@ export function processBillingDate(
 	subscription: ReminderSubscription,
 	message: ProcessorInput,
 ): Outcome {
+	const isBillingDate = (date: Date | null) =>
+		date?.toISOString().slice(0, 10) === message.billingDate;
+	// On the billing date the bill run may already have billed the charge, see queryZuora
 	const billsOnDate = subscription.ratePlans
 		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
 		.some(
 			(charge) =>
-				charge.chargedThroughDate?.toISOString().slice(0, 10) ===
-				message.billingDate,
+				isBillingDate(charge.chargedThroughDate) ||
+				(message.daysBefore === 0 &&
+					isBillingDate(charge.processedThroughDate)),
 		);
 	if (!billsOnDate) {
 		logger.error(chargeNotBillingMessage, message);
 		return { outcome: 'chargeNotBilling' };
 	}
 
-	const classification = classifyNotice(subscription, message.billingDate);
+	const classification = classifyNotice(
+		subscription,
+		message.billingDate,
+		message.daysBefore,
+	);
 	const productKeys = subscription.ratePlans
 		.filter((ratePlan) => ratePlan.lastChangeType !== 'Remove')
 		.map((ratePlan) => zuoraCatalogToProductKey[ratePlan.productName])

@@ -11,9 +11,19 @@ export type QueryServices = {
 // Names the query, and so its results batch, for each offset
 export const queryName = (daysBefore: number) => `days-before-${daysBefore}`;
 
+// Once the bill run has billed a charge, its charged-through date moves on to the end of the new period and its
+// processed-through date becomes the billing date, so on the billing date itself either may match
+const billsOn = (billingDate: string, daysBefore: number) =>
+	daysBefore === 0
+		? `(ChargedThroughDate = '${billingDate}' OR ProcessedThroughDate = '${billingDate}')`
+		: `ChargedThroughDate = '${billingDate}'`;
+
 // Every charge billing on the date; a subscription has a row per charge, so the results are deduplicated afterwards
-export const reminderQuery = (billingDate: string, annualOnly: boolean) =>
-	`SELECT Subscription.Name, Account.AccountNumber FROM RatePlanCharge WHERE ChargedThroughDate = '${billingDate}'${annualOnly ? " AND BillingPeriod = 'Annual'" : ''} AND Subscription.Status = 'Active' AND Subscription.AutoRenew = true AND SoldToContact.Country = 'United Kingdom'`;
+export const reminderQuery = (
+	billingDate: string,
+	{ daysBefore, annualOnly }: { daysBefore: number; annualOnly: boolean },
+) =>
+	`SELECT Subscription.Name, Account.AccountNumber FROM RatePlanCharge WHERE ${billsOn(billingDate, daysBefore)}${annualOnly ? " AND BillingPeriod = 'Annual'" : ''} AND Subscription.Status = 'Active' AND Subscription.AutoRenew = true AND SoldToContact.Country = 'United Kingdom'`;
 
 export async function queryZuora(
 	input: QueryInput,
@@ -23,9 +33,9 @@ export async function queryZuora(
 	const date = input.date ?? today(now);
 	const job = await services.submitQuery(
 		`email-reminders-${date}`,
-		billingOffsets.map(({ daysBefore, annualOnly }) => ({
-			name: queryName(daysBefore),
-			query: reminderQuery(billingDateFor(date, daysBefore), annualOnly),
+		billingOffsets.map((offset) => ({
+			name: queryName(offset.daysBefore),
+			query: reminderQuery(billingDateFor(date, offset.daysBefore), offset),
 		})),
 	);
 	logger.log(`submitted query ${job.id} for ${date}`);
