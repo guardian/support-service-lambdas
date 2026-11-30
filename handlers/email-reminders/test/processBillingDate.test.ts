@@ -49,6 +49,7 @@ const message = (billingDate: string) =>
 		subscriptionNumber: 'A-S00123456',
 		accountNumber: 'A00123456',
 		billingDate,
+		daysBefore: 7,
 	});
 
 describe('processBillingDate', () => {

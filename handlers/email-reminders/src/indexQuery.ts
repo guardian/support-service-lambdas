@@ -20,8 +20,8 @@ export const handler = LambdaHandlerWithServices(
 		const zuoraClient = await ZuoraClient.create(stage);
 		return {
 			now,
-			submitQuery: (name: string, query: string) =>
-				submitZoqlExport(zuoraClient, name, query),
+			submitQuery: (name, queries) =>
+				submitZoqlExport(zuoraClient, name, queries),
 		};
 	},
 	getCallerInfo(),

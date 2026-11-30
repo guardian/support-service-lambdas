@@ -26,18 +26,20 @@ const batchQueryJobSchema = z.object({
 
 export type BatchQueryJob = z.infer<typeof batchQueryJobSchema>;
 
+export type NamedQuery = { name: string; query: string };
+
 /**
- * Submits a stateless ZOQL export query, returning a job whose results are fetched once it completes
- * (see getBatchQueryJob and getBatchQueryFile).
+ * Submits stateless ZOQL export queries as one job, returning a job whose results are fetched once it completes
+ * (see getBatchQueryJob and getBatchQueryFile). Each query's results are in the batch with the same name.
  */
 export async function submitZoqlExport(
 	zuoraClient: ZuoraClient,
 	name: string,
-	query: string,
+	queries: NamedQuery[],
 ): Promise<BatchQueryJob> {
 	const request = {
 		name,
-		queries: [{ name, query, type: 'zoqlexport' }],
+		queries: queries.map((query) => ({ ...query, type: 'zoqlexport' })),
 		format: 'csv',
 		version: '1.1',
 		encrypted: 'none',

@@ -14,17 +14,22 @@ export const isoDateSchema = z
 	.string()
 	.regex(/^\d{4}-\d{2}-\d{2}$/, 'expected an ISO date (YYYY-MM-DD)');
 
-export const daysBeforeBilling = 14;
+// Each run processes the subscriptions billing this many days after the date; only annual subscriptions get notices 14 days before
+export const billingOffsets = [
+	{ daysBefore: 14, annualOnly: true },
+	{ daysBefore: 7, annualOnly: false },
+	{ daysBefore: 0, annualOnly: false },
+];
 
 export const today = (now: dayjs.Dayjs): string =>
 	now.tz('Europe/London').format('YYYY-MM-DD');
 
-export const billingDateFor = (date: string): string =>
-	dayjs.utc(date).add(daysBeforeBilling, 'day').format('YYYY-MM-DD');
+export const billingDateFor = (date: string, daysBefore: number): string =>
+	dayjs.utc(date).add(daysBefore, 'day').format('YYYY-MM-DD');
 
 // Data passed between the state machine steps, see cdk/lib/email-reminders.ts
 
-// The date to process, defaulting to today; set it to re-run a day. Subscriptions billing daysBeforeBilling later are processed
+// The date to process, defaulting to today; set it to re-run a day. Subscriptions billing each of billingOffsets later are processed
 export const queryInputSchema = z.object({
 	date: isoDateSchema.optional(),
 });
@@ -32,7 +37,7 @@ export type QueryInput = z.infer<typeof queryInputSchema>;
 
 export const queryOutputSchema = z.object({
 	jobId: z.string().min(1),
-	billingDate: isoDateSchema,
+	date: isoDateSchema,
 });
 export type QueryOutput = z.infer<typeof queryOutputSchema>;
 
@@ -43,18 +48,24 @@ export const fetchInputSchema = queryOutputSchema.extend({
 export type FetchInput = z.infer<typeof fetchInputSchema>;
 
 export type FetchOutput = {
-	billingDate: string;
+	date: string;
 	folder: string;
 	key: string;
 	count: number;
 };
 
-// One item per subscription, read from S3 by the map state
-export const subscriptionItemSchema = z.object({
+export const queryRowSchema = z.object({
 	subscriptionNumber: subscriptionNumberSchema,
 	accountNumber: accountNumberSchema,
 });
-export type SubscriptionItem = z.infer<typeof subscriptionItemSchema>;
+export type QueryRow = z.infer<typeof queryRowSchema>;
+
+// One item per subscription and billing date, read from S3 by the map state and passed to the processor
+export const processorInputSchema = queryRowSchema.extend({
+	billingDate: isoDateSchema,
+	daysBefore: z.number().int(),
+});
+export type ProcessorInput = z.infer<typeof processorInputSchema>;
 
 // What the processor decided for a subscription, returned to the map state and counted by the summarise step
 export const outcomeSchema = z.object({
@@ -71,13 +82,8 @@ export const outcomeSchema = z.object({
 export type Outcome = z.infer<typeof outcomeSchema>;
 
 export const summariseInputSchema = z.object({
-	billingDate: isoDateSchema,
+	date: isoDateSchema,
 	folder: z.string().min(1),
 	manifestKey: z.string().min(1),
 });
 export type SummariseInput = z.infer<typeof summariseInputSchema>;
-
-export const processorInputSchema = subscriptionItemSchema.extend({
-	billingDate: isoDateSchema,
-});
-export type ProcessorInput = z.infer<typeof processorInputSchema>;

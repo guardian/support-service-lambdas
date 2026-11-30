@@ -1,7 +1,13 @@
 import { logger } from '@modules/logger/logger';
 import type { BatchQueryJob } from '@modules/zuora/batchQuery';
-import type { FetchInput, FetchOutput, SubscriptionItem } from './stepData';
-import { subscriptionItemSchema } from './stepData';
+import { queryName } from './queryZuora';
+import type {
+	FetchInput,
+	FetchOutput,
+	ProcessorInput,
+	QueryRow,
+} from './stepData';
+import { billingDateFor, billingOffsets, queryRowSchema } from './stepData';
 
 export type FetchServices = {
 	getJob: (jobId: string) => Promise<BatchQueryJob>;
@@ -20,31 +26,42 @@ export class QueryNotCompleteError extends Error {
 const inProgressStatuses = ['submitted', 'pending', 'executing'];
 
 export async function fetchResults(
-	{ jobId, billingDate, executionName }: FetchInput,
+	{ jobId, date, executionName }: FetchInput,
 	services: FetchServices,
 ): Promise<FetchOutput> {
 	const job = await services.getJob(jobId);
 	if (inProgressStatuses.includes(job.status)) {
 		throw new QueryNotCompleteError(`query ${jobId} is ${job.status}`);
 	}
-	const batch = job.batches[0];
-	if (job.status !== 'completed' || batch?.fileId === undefined) {
+	if (job.status !== 'completed') {
 		throw new Error(`query ${jobId} failed: ${JSON.stringify(job)}`);
 	}
-	const items = parseSubscriptions(await services.getFile(batch.fileId));
-	const folder = `${billingDate}/${executionName}`;
+	const items: ProcessorInput[] = [];
+	for (const { daysBefore } of billingOffsets) {
+		const batch = job.batches.find((b) => b.name === queryName(daysBefore));
+		if (batch?.fileId === undefined) {
+			throw new Error(
+				`query ${jobId} has no results for ${queryName(daysBefore)}: ${JSON.stringify(job)}`,
+			);
+		}
+		const billingDate = billingDateFor(date, daysBefore);
+		const rows = parseSubscriptions(await services.getFile(batch.fileId));
+		logger.log(
+			`${rows.length} subscriptions (${batch.recordCount} charges) billing on ${billingDate}, ${daysBefore} days before`,
+		);
+		items.push(...rows.map((row) => ({ ...row, billingDate, daysBefore })));
+	}
+	const folder = `${date}/${executionName}`;
 	const key = `${folder}/subscriptions.json`;
 	await services.putFile(key, JSON.stringify(items));
-	logger.log(
-		`wrote ${items.length} subscriptions (${batch.recordCount} charges) to ${key}`,
-	);
-	return { billingDate, folder, key, count: items.length };
+	logger.log(`wrote ${items.length} items to ${key}`);
+	return { date, folder, key, count: items.length };
 }
 
 const unquote = (value: string) => value.trim().replace(/^"(.*)"$/, '$1');
 
 // The query returns a row per charge, so a subscription can appear several times
-export function parseSubscriptions(csv: string): SubscriptionItem[] {
+export function parseSubscriptions(csv: string): QueryRow[] {
 	const [header, ...rows] = csv
 		.split(/\r?\n/)
 		.filter((line) => line.trim() !== '');
@@ -54,10 +71,10 @@ export function parseSubscriptions(csv: string): SubscriptionItem[] {
 	if (subscriptionColumn === -1 || accountColumn === -1) {
 		throw new Error(`unexpected query result columns: ${header}`);
 	}
-	const bySubscription = new Map<string, SubscriptionItem>();
+	const bySubscription = new Map<string, QueryRow>();
 	for (const row of rows) {
 		const values = row.split(',').map(unquote);
-		const item = subscriptionItemSchema.parse({
+		const item = queryRowSchema.parse({
 			subscriptionNumber: values[subscriptionColumn],
 			accountNumber: values[accountColumn],
 		});

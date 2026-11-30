@@ -120,7 +120,7 @@ export class EmailReminders extends SrStack {
 			lambdaFunction: fetchLambda,
 			payload: TaskInput.fromObject({
 				jobId: JsonPath.stringAt('$.jobId'),
-				billingDate: JsonPath.stringAt('$.billingDate'),
+				date: JsonPath.stringAt('$.date'),
 				executionName: JsonPath.executionName,
 			}),
 			payloadResponseOnly: true,
@@ -145,11 +145,7 @@ export class EmailReminders extends SrStack {
 					bucket,
 					key: JsonPath.stringAt('$.key'),
 				}),
-				itemSelector: {
-					'subscriptionNumber.$': '$$.Map.Item.Value.subscriptionNumber',
-					'accountNumber.$': '$$.Map.Item.Value.accountNumber',
-					'billingDate.$': '$.billingDate',
-				},
+				// each item is the processor input, including its billing date and days before
 				resultWriterV2: new ResultWriterV2({
 					bucket,
 					prefix: JsonPath.format('{}/results', JsonPath.stringAt('$.folder')),
@@ -176,7 +172,7 @@ export class EmailReminders extends SrStack {
 		const summariseResults = new LambdaInvoke(this, 'SummariseResults', {
 			lambdaFunction: summariseLambda,
 			payload: TaskInput.fromObject({
-				billingDate: JsonPath.stringAt('$.billingDate'),
+				date: JsonPath.stringAt('$.date'),
 				folder: JsonPath.stringAt('$.folder'),
 				manifestKey: JsonPath.stringAt('$.map.ResultWriterDetails.Key'),
 			}),

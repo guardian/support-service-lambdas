@@ -1,10 +1,19 @@
 import type { SummariseServices } from '../src/summariseResults';
 import { summariseResults } from '../src/summariseResults';
 
-const succeeded = (...outputs: object[]) =>
+const input = (daysBefore: number) =>
+	JSON.stringify({
+		subscriptionNumber: 'A-S00000001',
+		accountNumber: 'A00000001',
+		billingDate: '2026-12-11',
+		daysBefore,
+	});
+
+const succeeded = (...results: Array<[number, object]>) =>
 	JSON.stringify(
-		outputs.map((output) => ({
+		results.map(([daysBefore, output]) => ({
 			Status: 'SUCCEEDED',
+			Input: input(daysBefore),
 			Output: JSON.stringify(output),
 		})),
 	);
@@ -22,21 +31,33 @@ describe('summariseResults', () => {
 			},
 		}),
 		succeeded0: succeeded(
-			{ outcome: 'renewalReminder' },
-			{ outcome: 'renewalReminder' },
-			{ outcome: 'notDue' },
-			{ outcome: 'unsupported', reason: 'two rate plans' },
+			[14, { outcome: 'renewalReminder' }],
+			[7, { outcome: 'renewalReminder' }],
+			[7, { outcome: 'notDue' }],
+			[7, { outcome: 'unsupported', reason: 'two rate plans' }],
 		),
 		succeeded1: succeeded(
-			{ outcome: 'endOfOffer' },
-			{ outcome: 'ineligible' },
-			{ outcome: 'chargeNotBilling' },
-			{ outcome: 'unsupported', reason: 'two rate plans' },
+			[7, { outcome: 'endOfOffer' }],
+			[7, { outcome: 'ineligible' }],
+			[0, { outcome: 'chargeNotBilling' }],
+			[7, { outcome: 'unsupported', reason: 'two rate plans' }],
 		),
-		failed0: JSON.stringify([{ Status: 'FAILED', Error: 'Error' }]),
+		failed0: JSON.stringify([
+			{ Status: 'FAILED', Input: input(0), Error: 'Error' },
+		]),
 	};
 
-	it('counts the outcomes across the result files and writes the summary', async () => {
+	const empty = {
+		subscriptions: 0,
+		emails: { renewalReminder: 0, endOfOffer: 0 },
+		notDue: 0,
+		ineligible: 0,
+		unsupported: {},
+		chargeNotBilling: 0,
+		failed: 0,
+	};
+
+	it('counts the outcomes for each offset across the result files and writes the summary', async () => {
 		const services: SummariseServices = {
 			getFile: (key) => Promise.resolve(files[key] ?? ''),
 			putFile: jest.fn(() => Promise.resolve()),
@@ -44,7 +65,7 @@ describe('summariseResults', () => {
 
 		const summary = await summariseResults(
 			{
-				billingDate: '2026-12-11',
+				date: '2026-12-11',
 				folder: '2026-12-11/exec1',
 				manifestKey: '2026-12-11/exec1/results/run1/manifest.json',
 			},
@@ -52,14 +73,36 @@ describe('summariseResults', () => {
 		);
 
 		expect(summary).toEqual({
-			billingDate: '2026-12-11',
+			date: '2026-12-11',
 			subscriptions: 9,
-			emails: { renewalReminder: 2, endOfOffer: 1 },
-			notDue: 1,
-			ineligible: 1,
-			unsupported: { 'two rate plans': 2 },
-			chargeNotBilling: 1,
 			failed: 1,
+			byDaysBefore: [
+				{
+					...empty,
+					daysBefore: 14,
+					billingDate: '2026-12-25',
+					subscriptions: 1,
+					emails: { renewalReminder: 1, endOfOffer: 0 },
+				},
+				{
+					...empty,
+					daysBefore: 7,
+					billingDate: '2026-12-18',
+					subscriptions: 6,
+					emails: { renewalReminder: 1, endOfOffer: 1 },
+					notDue: 1,
+					ineligible: 1,
+					unsupported: { 'two rate plans': 2 },
+				},
+				{
+					...empty,
+					daysBefore: 0,
+					billingDate: '2026-12-11',
+					subscriptions: 2,
+					chargeNotBilling: 1,
+					failed: 1,
+				},
+			],
 		});
 		expect(services.putFile).toHaveBeenCalledWith(
 			'2026-12-11/exec1/summary.json',
