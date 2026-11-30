@@ -46,7 +46,68 @@ export class IamPolicies extends SrStack {
 				]),
 			],
 		});
+
+		new GuDeveloperPolicyExperimental(this, 'EmailRemindersCodeReadPolicy', {
+			friendlyName:
+				'Email reminders CODE' +
+				(stage === 'PROD' ? '' : ` ${stage} (for testing the policy itself)`),
+			grantId: 'membership-email-reminders-code-read',
+			withoutPolicyChecks: true,
+			statements: getEmailRemindersCodeReadPolicies(this.region, this.account),
+		});
 	}
+}
+
+// Start and read the CODE email-reminders executions, and read their logs and S3 files, e.g. to re-run a day and check its summary
+function getEmailRemindersCodeReadPolicies(
+	region: string,
+	account: string,
+): [PolicyStatement, ...PolicyStatement[]] {
+	const stateMachine = 'email-reminders-CODE';
+	const bucket = 'support-code-email-reminders-bucket83908e77-wbpyibtmlipm';
+	return [
+		new PolicyStatement({
+			actions: ['states:ListStateMachines'],
+			resources: ['*'],
+		}),
+		new PolicyStatement({
+			actions: [
+				'states:StartExecution',
+				'states:DescribeStateMachine',
+				'states:ListExecutions',
+				'states:DescribeExecution',
+				'states:GetExecutionHistory',
+				'states:ListMapRuns',
+				'states:DescribeMapRun',
+			],
+			resources: [
+				`arn:aws:states:${region}:${account}:stateMachine:${stateMachine}`,
+				`arn:aws:states:${region}:${account}:execution:${stateMachine}:*`,
+				// the distributed map's child executions
+				`arn:aws:states:${region}:${account}:execution:${stateMachine}/*:*`,
+				`arn:aws:states:${region}:${account}:express:${stateMachine}/*:*`,
+				`arn:aws:states:${region}:${account}:mapRun:${stateMachine}/*`,
+			],
+		}),
+		new PolicyStatement({
+			actions: [
+				'logs:DescribeLogStreams',
+				'logs:GetLogEvents',
+				'logs:FilterLogEvents',
+				'logs:StartQuery',
+				'logs:GetQueryResults',
+			],
+			resources: [
+				`arn:aws:logs:${region}:${account}:log-group:/aws/lambda/email-reminders-*-CODE:*`,
+				`arn:aws:logs:${region}:${account}:log-group:support-CODE-email-reminders-*:*`,
+			],
+		}),
+		new PolicyStatement({
+			actions: ['s3:ListBucket'],
+			resources: [`arn:aws:s3:::${bucket}`],
+		}),
+		new AllowS3GetPolicy(bucket, ['*']),
+	];
 }
 
 class AllowSqsSendPolicy extends PolicyStatement {
