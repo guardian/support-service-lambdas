@@ -46,12 +46,12 @@ const isDiscountCharge = (charge: ClassifiableCharge) =>
 	charge.model.startsWith('Discount');
 
 // The Discounts product also holds credits such as holiday stops, and legacy discounts sit under a Promotions product
-const isProductRatePlan = (ratePlan: {
+const isDiscountRatePlan = (ratePlan: {
 	productName: string;
 	ratePlanCharges: ClassifiableCharge[];
 }) =>
-	ratePlan.productName !== 'Discounts' &&
-	!ratePlan.ratePlanCharges.every(isDiscountCharge);
+	ratePlan.productName === 'Discounts' ||
+	ratePlan.ratePlanCharges.every(isDiscountCharge);
 
 const billingPeriodMonths: Record<string, number> = {
 	Month: 1,
@@ -124,7 +124,7 @@ function productSwitchDates(subscription: ClassifiableSubscription): Date[] {
 	return subscription.ratePlans
 		.filter(
 			(ratePlan) =>
-				ratePlan.lastChangeType === 'Remove' && isProductRatePlan(ratePlan),
+				ratePlan.lastChangeType === 'Remove' && !isDiscountRatePlan(ratePlan),
 		)
 		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
 		.map((charge) => charge.effectiveEndDate);
@@ -172,7 +172,9 @@ export function classifyNotice(
 	const currentRatePlans = subscription.ratePlans.filter(
 		(ratePlan) => ratePlan.lastChangeType !== 'Remove',
 	);
-	const productRatePlans = currentRatePlans.filter(isProductRatePlan);
+	const productRatePlans = currentRatePlans.filter(
+		(ratePlan) => !isDiscountRatePlan(ratePlan),
+	);
 	const [productRatePlan, ...otherRatePlans] = productRatePlans;
 	if (productRatePlan === undefined || otherRatePlans.length > 0) {
 		return {
