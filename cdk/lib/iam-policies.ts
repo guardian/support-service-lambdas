@@ -58,7 +58,8 @@ export class IamPolicies extends SrStack {
 	}
 }
 
-// Start and read the CODE email-reminders executions, and read their logs and S3 files, e.g. to re-run a day and check its summary
+// Start and read the CODE email-reminders executions, and read their logs and S3 files, e.g. to re-run a day and check its summary.
+// Also read the CODE Zuora credentials it uses, to query CODE Zuora directly when checking its data
 function getEmailRemindersCodeReadPolicies(
 	region: string,
 	account: string,
@@ -107,6 +108,13 @@ function getEmailRemindersCodeReadPolicies(
 			resources: [`arn:aws:s3:::${bucket}`],
 		}),
 		new AllowS3GetPolicy(bucket, ['*']),
+		new PolicyStatement({
+			actions: ['secretsmanager:GetSecretValue'],
+			resources: [
+				// Secrets Manager appends a random suffix to the ARN
+				`arn:aws:secretsmanager:${region}:${account}:secret:CODE/Zuora-OAuth/SupportServiceLambdas-*`,
+			],
+		}),
 	];
 }
 
