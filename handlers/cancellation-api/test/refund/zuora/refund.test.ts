@@ -8,7 +8,10 @@ import {
 	getRefundsByComment,
 } from '../../../src/refund/zuora/refund';
 
-jest.mock('@modules/zuora/query');
+jest.mock('@modules/zuora/query', () => ({
+	...jest.requireActual<object>('@modules/zuora/query'),
+	doQuery: jest.fn(),
+}));
 jest.mock('@modules/zuora/refund');
 
 const get = jest.fn();

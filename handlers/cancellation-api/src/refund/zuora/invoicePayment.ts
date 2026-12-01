@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { maxBy } from '@modules/arrayFunctions';
-import { doQuery } from '@modules/zuora/query';
+import { doQuery, zoql } from '@modules/zuora/query';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import type { SettlementPayment } from '../paymentSettlement';
 import { PermanentError } from '../permanentError';
@@ -43,7 +43,7 @@ export async function getLatestInvoicePayment(
 ): Promise<InvoicePayment | undefined> {
 	const { done, records } = await doQuery(
 		zuoraClient,
-		`select PaymentId, Amount, CreatedDate from InvoicePayment where InvoiceId = '${invoiceId}'`,
+		zoql`select PaymentId, Amount, CreatedDate from InvoicePayment where InvoiceId = ${invoiceId}`,
 		invoicePaymentQueryResponseSchema,
 	);
 	if (!done) {

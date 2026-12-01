@@ -3,7 +3,10 @@ import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { PermanentError } from '../../../src/refund/permanentError';
 import { getLatestInvoicePayment } from '../../../src/refund/zuora/invoicePayment';
 
-jest.mock('@modules/zuora/query');
+jest.mock('@modules/zuora/query', () => ({
+	...jest.requireActual<object>('@modules/zuora/query'),
+	doQuery: jest.fn(),
+}));
 
 const get = jest.fn();
 const zuoraClient = { get } as unknown as ZuoraClient;

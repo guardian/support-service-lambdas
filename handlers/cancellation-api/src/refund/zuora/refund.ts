@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { doQuery } from '@modules/zuora/query';
+import { doQuery, zoql } from '@modules/zuora/query';
 import { doRefund } from '@modules/zuora/refund';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { PermanentError } from '../permanentError';
@@ -80,7 +80,7 @@ export async function getRefundsByComment(
 ): Promise<Refund[]> {
 	const { done, records } = await doQuery(
 		zuoraClient,
-		`select Id, Amount, Status from Refund where Comment = '${comment}'`,
+		zoql`select Id, Amount, Status from Refund where Comment = ${comment}`,
 		refundQueryResponseSchema,
 	);
 	if (!done) {
