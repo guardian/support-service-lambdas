@@ -56,7 +56,7 @@ async function getZeroInvoiceAdjustments(
 	zuoraClient: ZuoraClient,
 	invoiceId: string,
 ): Promise<InvoiceAdjustment[]> {
-	const { balance } = await getInvoice(zuoraClient, invoiceId);
+	const { amount, balance } = await getInvoice(zuoraClient, invoiceId);
 	const { invoiceItems } = await getInvoiceItems(zuoraClient, invoiceId);
 	logger.log(`Checking invoice ${invoiceId} with balance ${balance}`);
 	// parsed outside the client, so a fraction of a penny is a PermanentError rather than a retryable error
@@ -64,6 +64,7 @@ async function getZeroInvoiceAdjustments(
 		invoiceItems: invoiceItems.map((item) =>
 			creditableInvoiceItemSchema.parse(item),
 		),
-		expectedTotal: penceSchema.parse(balance),
+		invoiceAmount: penceSchema.parse(amount),
+		balance: penceSchema.parse(balance),
 	});
 }
