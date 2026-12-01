@@ -56,13 +56,17 @@ export function processBillingDate(
 		logger.error(chargeNotBillingMessage, message);
 		return { outcome: 'chargeNotBilling' };
 	}
-	// The query matches any charge, but the classifier assumes the product itself bills on the date
+	// The query matches any charge, but the classifier assumes the product itself bills on the date.
+	// A replacement plan, e.g. after a price rise, has no charged-through date until it starts, so the removed plan it replaces carries the date.
 	const productBillsOnDate = subscription.ratePlans
-		.filter(
-			(ratePlan) =>
-				ratePlan.lastChangeType !== 'Remove' && !isDiscountRatePlan(ratePlan),
+		.filter((ratePlan) => !isDiscountRatePlan(ratePlan))
+		.flatMap((ratePlan) =>
+			ratePlan.lastChangeType === 'Remove'
+				? ratePlan.ratePlanCharges.filter((charge) =>
+						isBillingDate(charge.effectiveEndDate),
+					)
+				: ratePlan.ratePlanCharges,
 		)
-		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
 		.some(billsOnDate);
 	if (!productBillsOnDate) {
 		const outcome: Outcome = {

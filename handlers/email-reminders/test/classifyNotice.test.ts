@@ -298,6 +298,9 @@ describe('classifyNotice', () => {
 		const reminder = noticeFor(sub, '2026-08-12');
 		expect(reminder.notice).toBe('renewalReminder');
 		expect(reminder.anchorDate).toBe('2026-02-12');
+		const handover = noticeFor(sub, '2026-02-12');
+		expect(handover.billingPeriod).toBe('Quarter');
+		expect(handover.notice).toBe('none');
 	});
 
 	it('still counts a product plan ending at the term end on that billing date', () => {

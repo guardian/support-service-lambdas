@@ -104,11 +104,23 @@ function billingStartDate(
 		: subscription.contractEffectiveDate;
 }
 
-// Current product charges end at the term end, which can be the billing date itself
-const hasEnded = (ratePlan: RatePlan, billing: Date) =>
+const endsBefore = (ratePlan: RatePlan, date: Date) =>
 	ratePlan.ratePlanCharges.every(
-		(charge) => charge.effectiveEndDate.getTime() < billing.getTime(),
+		(charge) => charge.effectiveEndDate.getTime() < date.getTime(),
 	);
+
+// A sole product plan ends at the term end, which is its annual renewal date, so it is still current then.
+// An introductory plan such as Guardian Weekly's 6 for 6 also ends on a billing date, when the main plan takes over.
+function currentProductRatePlans(ratePlans: RatePlan[], billing: Date) {
+	const notEnded = ratePlans.filter(
+		(ratePlan) =>
+			!isDiscountRatePlan(ratePlan) && !endsBefore(ratePlan, billing),
+	);
+	const continuing = notEnded.filter(
+		(ratePlan) => !endsBefore(ratePlan, utc(billing).add(1, 'day').toDate()),
+	);
+	return continuing.length > 0 ? continuing : notEnded;
+}
 
 // A product or billing frequency switch removes the old product rate plan, ending its charges on the switch date.
 // Introductory plans such as Guardian Weekly's 6 for 6 aren't removed, but end when the main plan starts billing, so count the same way.
@@ -175,9 +187,7 @@ export function classifyNotice(
 	const currentRatePlans = subscription.ratePlans.filter(
 		(ratePlan) => ratePlan.lastChangeType !== 'Remove',
 	);
-	const productRatePlans = currentRatePlans.filter(
-		(ratePlan) => !isDiscountRatePlan(ratePlan) && !hasEnded(ratePlan, billing),
-	);
+	const productRatePlans = currentProductRatePlans(currentRatePlans, billing);
 	const [productRatePlan, ...otherRatePlans] = productRatePlans;
 	if (productRatePlan === undefined || otherRatePlans.length > 0) {
 		return {

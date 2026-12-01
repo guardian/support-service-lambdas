@@ -99,6 +99,40 @@ describe('processBillingDate', () => {
 		).toBe('chargeNotBilling');
 	});
 
+	it('classifies a date when a replacement product plan starts, before it has been billed', () => {
+		const [ratePlan] = subscription.ratePlans;
+		const replaced = {
+			...subscription,
+			ratePlans: [
+				{
+					...ratePlan,
+					lastChangeType: 'Remove',
+					ratePlanCharges: [
+						{
+							...charge('C-00000001', 'Subscription', '2026-12-09'),
+							effectiveEndDate: new Date('2026-12-09'),
+						},
+					],
+				},
+				{
+					...ratePlan,
+					ratePlanCharges: [
+						{
+							...charge('C-00000003', 'Subscription', '2026-12-09'),
+							effectiveStartDate: new Date('2026-12-09'),
+							chargedThroughDate: null,
+							processedThroughDate: null,
+						},
+					],
+				},
+			],
+		} as unknown as ReminderSubscription;
+
+		expect(processBillingDate(replaced, message('2026-12-09'))).toEqual({
+			outcome: 'renewalReminder',
+		});
+	});
+
 	it('is not due when only a discount bills on the date', () => {
 		const withDiscount = {
 			...subscription,
