@@ -48,7 +48,7 @@ jobs:
           cache: 'sbt'
 
       - name: Setup SBT
-        uses: sbt/setup-sbt@v1.5.12
+        uses: sbt/setup-sbt@v1.5.16
 
       - name: Run tests and build subproject JAR
         run: sbt "project ${{ matrix.subproject }}" test assembly
@@ -119,7 +119,7 @@ jobs:
           cache: 'sbt'
 
       - name: Setup SBT
-        uses: sbt/setup-sbt@v1.5.12
+        uses: sbt/setup-sbt@v1.5.16
 
       - name: run tests and Build jar
         run: sbt "project ${{ matrix.subproject }}" test assembly
