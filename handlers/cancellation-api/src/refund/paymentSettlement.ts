@@ -5,9 +5,6 @@ import { PermanentError } from './permanentError';
  *
  * Direct Debit payments stay Processed while the bank collects them: only GatewayState shows whether they have
  * settled or failed. Card payments are settled once Processed.
- *
- * The invoice's AutoPay is turned off before checking, so the payment run won't take a payment for an unpaid
- * invoice: an owed invoice with no payment is failed.
  */
 
 export type PaymentSettlementStatus = 'Settled' | 'Pending' | 'Failed';
@@ -33,6 +30,7 @@ export function getPaymentSettlementStatus({
 		return 'Settled';
 	}
 	if (latestPayment === undefined) {
+		// the caller turns off the invoice's AutoPay first, so a payment run won't pay an owed invoice later
 		return invoiceBalance > 0 ? 'Failed' : 'Settled';
 	}
 	const { status, gatewayState, paymentMethodType } = latestPayment;
