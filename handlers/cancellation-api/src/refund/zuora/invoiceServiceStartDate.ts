@@ -3,7 +3,7 @@ import dayjs from 'dayjs';
 import { z } from 'zod';
 import { sortBy } from '@modules/arrayFunctions';
 import type { SubscriptionNumber } from '@modules/zuora/identifiers';
-import { doQuery } from '@modules/zuora/query';
+import { doQuery, zoql } from '@modules/zuora/query';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { PermanentError } from '../permanentError';
 
@@ -22,7 +22,7 @@ export async function getInvoiceServiceStartDate(
 ): Promise<Dayjs> {
 	const { done, records } = await doQuery(
 		zuoraClient,
-		`select ServiceStartDate from InvoiceItem where InvoiceId = '${invoiceId}' and SubscriptionNumber = '${subscriptionNumber}'`,
+		zoql`select ServiceStartDate from InvoiceItem where InvoiceId = ${invoiceId} and SubscriptionNumber = ${subscriptionNumber}`,
 		serviceStartDateQueryResponseSchema,
 	);
 	if (!done) {
