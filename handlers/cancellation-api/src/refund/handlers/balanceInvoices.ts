@@ -10,7 +10,7 @@ import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getRefundKey } from '../refundKey';
 import { checkInvoicesOnlyForSubscription } from '../zuora/singleSubscriptionInvoices';
 import { getSubscriptionInvoiceItems } from '../zuora/subscriptionInvoiceItems';
-import { zeroInvoice } from '../zuora/zeroInvoice';
+import { zeroInvoices } from '../zuora/zeroInvoices';
 import { parseStepInput } from './stepInput';
 
 const balanceInvoicesInputSchema = z.object({
@@ -25,7 +25,7 @@ const balanceInvoicesInputSchema = z.object({
 type BalanceInvoicesInput = z.infer<typeof balanceInvoicesInputSchema>;
 
 /**
- * Brings the paid and negative invoice balances to zero. A retry skips an invoice that is already zero.
+ * Brings the paid and negative invoice balances to zero. A retry only makes the adjustments that are still needed.
  */
 export const handler = async (
 	event: unknown,
@@ -54,12 +54,10 @@ export async function balanceInvoices(
 		invoiceIds,
 		subscriptionInvoiceItems,
 	);
-	for (const invoiceId of invoiceIds) {
-		await zeroInvoice({
-			zuoraClient,
-			invoiceId,
-			adjustmentDate: today,
-			comment: getRefundKey(input),
-		});
-	}
+	await zeroInvoices({
+		zuoraClient,
+		invoiceIds,
+		adjustmentDate: today,
+		comment: getRefundKey(input),
+	});
 }

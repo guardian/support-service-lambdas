@@ -10,11 +10,11 @@ import { balanceInvoices } from '../../../src/refund/handlers/balanceInvoices';
 import { PermanentError } from '../../../src/refund/permanentError';
 import { subscriptionInvoiceItemSchema } from '../../../src/refund/subscriptionInvoiceItem';
 import { getSubscriptionInvoiceItems } from '../../../src/refund/zuora/subscriptionInvoiceItems';
-import { zeroInvoice } from '../../../src/refund/zuora/zeroInvoice';
+import { zeroInvoices } from '../../../src/refund/zuora/zeroInvoices';
 
 jest.mock('@modules/zuora/invoice');
 jest.mock('../../../src/refund/zuora/subscriptionInvoiceItems');
-jest.mock('../../../src/refund/zuora/zeroInvoice');
+jest.mock('../../../src/refund/zuora/zeroInvoices');
 
 const zuoraClient = {} as ZuoraClient;
 const today = dayjs('2026-11-23');
@@ -57,19 +57,11 @@ describe('balanceInvoices', () => {
 
 		await balanceInvoices(zuoraClient, input, today);
 
-		expect(jest.mocked(zeroInvoice).mock.calls).toEqual([
+		expect(jest.mocked(zeroInvoices).mock.calls).toEqual([
 			[
 				{
 					zuoraClient,
-					invoiceId: 'paid',
-					adjustmentDate: today,
-					comment: 'A-S00123456-O-00012345',
-				},
-			],
-			[
-				{
-					zuoraClient,
-					invoiceId: 'negative',
+					invoiceIds: ['paid', 'negative'],
 					adjustmentDate: today,
 					comment: 'A-S00123456-O-00012345',
 				},
@@ -93,7 +85,7 @@ describe('balanceInvoices', () => {
 			await expect(
 				balanceInvoices(zuoraClient, input, today),
 			).rejects.toBeInstanceOf(PermanentError);
-			expect(zeroInvoice).not.toHaveBeenCalled();
+			expect(zeroInvoices).not.toHaveBeenCalled();
 		},
 	);
 });
