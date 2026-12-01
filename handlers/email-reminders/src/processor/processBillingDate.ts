@@ -5,7 +5,7 @@ import { zuoraCatalogToProductKey } from '@modules/product-catalog/zuoraToProduc
 import { zuoraSubscriptionSchema } from '@modules/zuora/types';
 import type { Outcome, ProcessorInput } from '../stepData';
 import type { Classification } from './classifyNotice';
-import { classifyNotice } from './classifyNotice';
+import { classifyNotice, isDiscountRatePlan } from './classifyNotice';
 
 export const reminderSubscriptionSchema = zuoraSubscriptionSchema.extend({
 	autoRenew: z.boolean(),
@@ -42,17 +42,35 @@ export function processBillingDate(
 	const isBillingDate = (date: Date | null) =>
 		date?.toISOString().slice(0, 10) === message.billingDate;
 	// On the billing date the bill run may already have billed the charge, see queryZuora
-	const billsOnDate = subscription.ratePlans
-		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
-		.some(
-			(charge) =>
-				isBillingDate(charge.chargedThroughDate) ||
-				(message.daysBefore === 0 &&
-					isBillingDate(charge.processedThroughDate)),
-		);
-	if (!billsOnDate) {
+	const billsOnDate = (charge: {
+		chargedThroughDate: Date | null;
+		processedThroughDate: Date | null;
+	}) =>
+		isBillingDate(charge.chargedThroughDate) ||
+		(message.daysBefore === 0 && isBillingDate(charge.processedThroughDate));
+	if (
+		!subscription.ratePlans
+			.flatMap((ratePlan) => ratePlan.ratePlanCharges)
+			.some(billsOnDate)
+	) {
 		logger.error(chargeNotBillingMessage, message);
 		return { outcome: 'chargeNotBilling' };
+	}
+	// The query matches any charge, but the classifier assumes the product itself bills on the date
+	const productBillsOnDate = subscription.ratePlans
+		.filter(
+			(ratePlan) =>
+				ratePlan.lastChangeType !== 'Remove' && !isDiscountRatePlan(ratePlan),
+		)
+		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
+		.some(billsOnDate);
+	if (!productBillsOnDate) {
+		const outcome: Outcome = {
+			outcome: 'notDue',
+			reason: 'only a discount or credit bills on this date',
+		};
+		logger.log(outcomeMessage, { ...message, outcome });
+		return outcome;
 	}
 
 	const classification = classifyNotice(

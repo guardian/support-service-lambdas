@@ -30,7 +30,7 @@ flowchart TB
 3. A distributed map runs the processor lambda (`email-reminders-processor-STAGE`) for each subscription, at most 10 at a time to limit Zuora requests. The processor fetches the subscription, checks that a charge still bills on the date, works out which notice is due (see [Notices](#notices)), logs an `EMAIL_REMINDER_OUTCOME` line and returns the outcome.
 4. The summarise lambda (`email-reminders-summarise-STAGE`) counts the outcomes from the map results for each `daysBefore` and writes them to `date/executionName/summary.json`. The summary is also the execution output in the Step Functions console. For each `daysBefore`:
    - `emails`: the emails that would be sent, by type
-   - `notDue`: bills on the date, but no email is due
+   - `notDue`: bills on the date, but no email is due, or only a discount or credit bills on it
    - `ineligible`: excluded, e.g. a product that is out of scope
    - `unsupported`: could not be classified, by reason
    - `chargeNotBilling`: no charge bills on the date any more
@@ -46,7 +46,7 @@ Files in the bucket, the processor logs and the step function logs contain subsc
 
 ## Notices
 
-The anchor is the latest of when billing started, the last product or billing frequency switch (when the old product rate plan ends, ignoring a price change that removes and re-adds the same one), and the end of the last offer, i.e. its first full-price payment. So there is no notice on the day of a switch, and a switch to annual billing gets the annual notices from then on. An offer ending takes priority over a renewal reminder.
+The anchor is the latest of when billing started, the last product or billing frequency switch (when the old product rate plan ends, ignoring a price change that removes and re-adds the same one), and the end of the last offer, i.e. its first full-price payment. An offer only ends when no other discount carries on. So there is no notice on the day of a switch, and a switch to annual billing gets the annual notices from then on. An offer ending takes priority over a renewal reminder.
 
 | Billing              | 14 days before                                               | 7 days before                                                                                | On the day                      |
 | -------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------- |

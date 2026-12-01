@@ -190,11 +190,29 @@ describe('classifyNotice', () => {
 		const sub = subscription(
 			'Annual',
 			'2026-01-15',
-			discount('Annual', '2026-01-15', 12, 'Months'),
+			discount('Annual', '2026-01-15', 1, 'Years'),
 		);
 
 		expect(noticeFor(sub, '2027-01-15').notice).toBe('endOfOffer');
 		expect(noticeFor(sub, '2028-01-15').notice).toBe('renewalReminder');
+	});
+
+	it('only ends an offer when no other discount carries on', () => {
+		const sub = subscription(
+			'Month',
+			'2026-01-18',
+			discount('Month', '2026-01-18', 4, 'Months'),
+		);
+		sub.ratePlans.push({
+			productName: 'Discounts',
+			productRatePlanId: 'Discounts',
+			ratePlanCharges: [discount('Month', '2026-05-18', 2, 'Months')],
+		});
+
+		expect(noticeFor(sub, '2026-05-18').notice).toBe('none');
+		const atOfferEnd = noticeFor(sub, '2026-07-18');
+		expect(atOfferEnd.notice).toBe('endOfOffer');
+		expect(atOfferEnd.discountEndDates).toEqual(['2026-07-18']);
 	});
 
 	it('works out discount ends given in billing periods', () => {

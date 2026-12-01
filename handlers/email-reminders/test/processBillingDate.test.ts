@@ -98,4 +98,28 @@ describe('processBillingDate', () => {
 			processBillingDate(subscription, message('2026-11-09')).outcome,
 		).toBe('chargeNotBilling');
 	});
+
+	it('is not due when only a discount bills on the date', () => {
+		const withDiscount = {
+			...subscription,
+			ratePlans: [
+				...subscription.ratePlans,
+				{
+					productName: 'Discounts',
+					ratePlanCharges: [
+						{
+							...charge('C-00000003', 'Discount', '2026-11-20'),
+							model: 'DiscountPercentage',
+						},
+					],
+				},
+			],
+		} as unknown as ReminderSubscription;
+
+		expect(processBillingDate(withDiscount, message('2026-11-20'))).toEqual({
+			outcome: 'notDue',
+			reason: 'only a discount or credit bills on this date',
+		});
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
 });

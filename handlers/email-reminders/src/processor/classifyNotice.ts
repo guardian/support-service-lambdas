@@ -45,7 +45,7 @@ const isDiscountCharge = (charge: ClassifiableCharge) =>
 	charge.model.startsWith('Discount');
 
 // The Discounts product also holds credits such as holiday stops, and legacy discounts sit under a Promotions product
-const isDiscountRatePlan = (ratePlan: {
+export const isDiscountRatePlan = (ratePlan: {
 	productName: string;
 	ratePlanCharges: ClassifiableCharge[];
 }) =>
@@ -84,6 +84,10 @@ export function discountEndDate(
 		case 'Billing_Periods':
 			return utc(effectiveStartDate)
 				.add(upToPeriods * periodMonths, 'month')
+				.toDate();
+		case 'Years':
+			return utc(effectiveStartDate)
+				.add(upToPeriods * 12, 'month')
 				.toDate();
 		case null:
 		default:
@@ -192,11 +196,24 @@ export function classifyNotice(
 
 	const billing = dayjs.utc(billingDate).toDate();
 
-	const discountEnds = currentRatePlans
+	const discountPeriods = currentRatePlans
 		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
 		.filter(isDiscountCharge)
-		.map((charge) => discountEndDate(charge, periodMonths))
+		.map((charge) => ({
+			start: charge.effectiveStartDate,
+			end: discountEndDate(charge, periodMonths),
+		}));
+	// An offer only ends when no other discount carries on, e.g. a free period followed by an ongoing discount
+	const isStillDiscounted = (date: Date) =>
+		discountPeriods.some(
+			({ start, end }) =>
+				start.getTime() <= date.getTime() &&
+				(end === undefined || end.getTime() > date.getTime()),
+		);
+	const discountEnds = discountPeriods
+		.map(({ end }) => end)
 		.filter((date): date is Date => date !== undefined)
+		.filter((date) => !isStillDiscounted(date))
 		.sort((a, b) => a.getTime() - b.getTime());
 	const discountEndDates = discountEnds.map((date) =>
 		utc(date).format('YYYY-MM-DD'),
