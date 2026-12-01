@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { SubscriptionNumber } from '@modules/zuora/identifiers';
-import { doQuery } from '@modules/zuora/query';
+import { doQuery, zoql } from '@modules/zuora/query';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import type {
 	PaymentFailedEmailData,
@@ -76,28 +76,28 @@ export async function getPaymentFailedEmailData(
 ): Promise<PaymentFailedEmailData> {
 	const account = await queryOne(
 		zuoraClient,
-		`select sfContactId__c, BillToId from Account where AccountNumber = '${accountNumber}'`,
+		zoql`select sfContactId__c, BillToId from Account where AccountNumber = ${accountNumber}`,
 		accountSchema,
 	);
 	const contact = await queryOne(
 		zuoraClient,
-		`select WorkEmail, FirstName, LastName from Contact where Id = '${account.BillToId}'`,
+		zoql`select WorkEmail, FirstName, LastName from Contact where Id = ${account.BillToId}`,
 		contactSchema,
 	);
 	// the failed payment's method, as the customer may have changed their default since
 	const { PaymentMethodId } = await queryOne(
 		zuoraClient,
-		`select PaymentMethodId from Payment where Id = '${failedPaymentId}'`,
+		zoql`select PaymentMethodId from Payment where Id = ${failedPaymentId}`,
 		paymentSchema,
 	);
 	const paymentMethod = await queryOne(
 		zuoraClient,
-		`select Type, CreditCardType, CreditCardExpirationMonth, CreditCardExpirationYear from PaymentMethod where Id = '${PaymentMethodId}'`,
+		zoql`select Type, CreditCardType, CreditCardExpirationMonth, CreditCardExpirationYear from PaymentMethod where Id = ${PaymentMethodId}`,
 		paymentMethodSchema,
 	);
 	const { records: invoiceItems } = await doQuery(
 		zuoraClient,
-		`select ProductName, ChargeAmount, ServiceStartDate, ServiceEndDate from InvoiceItem where InvoiceId = '${unpaidInvoiceId}' and SubscriptionNumber = '${subscriptionNumber}'`,
+		zoql`select ProductName, ChargeAmount, ServiceStartDate, ServiceEndDate from InvoiceItem where InvoiceId = ${unpaidInvoiceId} and SubscriptionNumber = ${subscriptionNumber}`,
 		queryResponseSchema(invoiceItemSchema),
 	);
 
