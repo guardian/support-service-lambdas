@@ -10,6 +10,7 @@ export function toPence(amount: number): number {
 	if (Math.abs(amount * 100 - pence) > 1e-6) {
 		throw new PermanentError(`${amount} is not a whole number of pence`);
 	}
+	// turns -0 (e.g. Zuora returning -0.0) into 0
 	return pence || 0;
 }
 
