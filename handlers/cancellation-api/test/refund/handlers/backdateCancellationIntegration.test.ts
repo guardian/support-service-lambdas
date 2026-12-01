@@ -58,7 +58,7 @@ const failedDirectDebitCancelledOn = async (
 	);
 	createdAccountNumbers.push(accountNumber);
 	const unpaidInvoiceId = getLatestPositiveInvoiceId(
-		await getSubscriptionInvoiceItems(zuoraClient, subscriptionNumber),
+		await getSubscriptionInvoiceItems(zuoraClient, subscriptionNumber, today),
 	);
 
 	const { orderNumber } = await executeOrderRequest(
