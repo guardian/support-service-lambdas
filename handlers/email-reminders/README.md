@@ -32,7 +32,7 @@ flowchart TB
    - `emails`: the emails that would be sent, by type
    - `notDue`: bills on the date, but no email is due, or only a discount or credit bills on it
    - `ineligible`: excluded, e.g. a product that is out of scope
-   - `unsupported`: could not be classified, by reason
+   - `unsupported`: could not be classified, e.g. two product rate plans or semi-annual billing, by reason
    - `chargeNotBilling`: no charge bills on the date any more
    - `failed`: the processor failed
 5. Failed subscriptions don't stop the others, but they fail the execution afterwards. They are listed in the map's `FAILED` results file in S3, under `date/executionName/results/`.
@@ -61,7 +61,7 @@ Start an execution of `email-reminders-STAGE` in the Step Functions console with
 { "date": "2026-11-27" }
 ```
 
-The schedule is only enabled in PROD, so this is also how to run it in CODE. Re-running a past date doesn't work, since the bill run has moved on its charged through dates; re-running today, including later in the day, finds the same subscriptions.
+An invalid date, e.g. `2026-02-30`, fails the run rather than rolling over to another day. The schedule is only enabled in PROD, so this is also how to run it in CODE. Re-running a past date doesn't work, since the bill run has moved on its charged through dates; re-running today, including later in the day, finds the same subscriptions.
 
 ## Testing
 

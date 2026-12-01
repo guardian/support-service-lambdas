@@ -10,9 +10,7 @@ import {
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
-export const isoDateSchema = z
-	.string()
-	.regex(/^\d{4}-\d{2}-\d{2}$/, 'expected an ISO date (YYYY-MM-DD)');
+export const isoDateSchema = z.iso.date();
 
 // Each run processes the subscriptions billing this many days after the date; only annual subscriptions get notices 14 days before
 export const billingOffsets = [

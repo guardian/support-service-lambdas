@@ -2,6 +2,7 @@ import dayjs from 'dayjs';
 import { logger } from '@modules/logger/logger';
 import type { NamedQuery } from '@modules/zuora/batchQuery';
 import { queryZuora } from '../src/queryZuora';
+import { queryInputSchema } from '../src/stepData';
 
 describe('queryZuora', () => {
 	beforeEach(() => {
@@ -44,5 +45,16 @@ describe('queryZuora', () => {
 		await expect(
 			queryZuora({ date: '2026-11-27' }, dayjs(), { submitQuery }),
 		).resolves.toEqual({ jobId: 'job1', date: '2026-11-27' });
+	});
+});
+
+describe('queryInputSchema', () => {
+	it('rejects dates that do not exist rather than rolling them over', () => {
+		expect(queryInputSchema.safeParse({ date: '2026-02-30' }).success).toBe(
+			false,
+		);
+		expect(queryInputSchema.safeParse({ date: '2026-02-28' }).success).toBe(
+			true,
+		);
 	});
 });
