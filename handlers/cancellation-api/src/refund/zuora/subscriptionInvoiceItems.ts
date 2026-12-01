@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { SubscriptionNumber } from '@modules/zuora/identifiers';
-import { doQuery } from '@modules/zuora/query';
+import { doQuery, zoql } from '@modules/zuora/query';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { PermanentError } from '../permanentError';
 import type { SubscriptionInvoiceItem } from '../subscriptionInvoiceItem';
@@ -27,7 +27,7 @@ export async function getSubscriptionInvoiceItems(
 ): Promise<SubscriptionInvoiceItem[]> {
 	const { done, records } = await doQuery(
 		zuoraClient,
-		`select Id, InvoiceId, ChargeDate, ChargeAmount, TaxAmount from InvoiceItem where SubscriptionNumber = '${subscriptionNumber}'`,
+		zoql`select Id, InvoiceId, ChargeDate, ChargeAmount, TaxAmount from InvoiceItem where SubscriptionNumber = ${subscriptionNumber}`,
 		invoiceItemQueryResponseSchema,
 	);
 	if (!done) {

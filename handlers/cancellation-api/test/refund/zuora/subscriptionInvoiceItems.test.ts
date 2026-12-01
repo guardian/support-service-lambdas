@@ -4,7 +4,10 @@ import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { PermanentError } from '../../../src/refund/permanentError';
 import { getSubscriptionInvoiceItems } from '../../../src/refund/zuora/subscriptionInvoiceItems';
 
-jest.mock('@modules/zuora/query');
+jest.mock('@modules/zuora/query', () => ({
+	...jest.requireActual<object>('@modules/zuora/query'),
+	doQuery: jest.fn(),
+}));
 
 const zuoraClient = {} as ZuoraClient;
 const subscriptionNumber = subscriptionNumberSchema.parse('A-S00123456');

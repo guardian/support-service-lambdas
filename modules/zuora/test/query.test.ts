@@ -11,28 +11,6 @@ describe('doQuery', () => {
 		Name: z.string(),
 	});
 
-	// taken from unmerged PR #3955
-	describe('zoql', () => {
-		it('quotes interpolated values', () => {
-			const accountNumber = 'A00123456';
-			expect(
-				zoql`select Id from Account where AccountNumber = ${accountNumber}`,
-			).toBe("select Id from Account where AccountNumber = 'A00123456'");
-		});
-
-		it('escapes quotes and backslashes so a value cannot change the query', () => {
-			const injected = `x' or Id != 'y\\`;
-			expect(zoql`select Id from Account where Name = ${injected}`).toBe(
-				`select Id from Account where Name = 'x\\' or Id != \\'y\\\\'`,
-			);
-			expect(zoqlString('say "hi"')).toBe(`'say \\"hi\\"'`);
-		});
-
-		it('rejects control characters', () => {
-			expect(() => zoqlString('a\nb')).toThrow('control characters');
-		});
-	});
-
 	describe('doQueryWithPageLimit', () => {
 		const query = 'SELECT Id FROM Account';
 		const recordSchema = z.object({ Id: z.string() });
@@ -194,5 +172,26 @@ describe('doQuery', () => {
 		await expect(
 			doQuery(mockZuoraClient, mockQuery, mockSchema),
 		).rejects.toThrow('Schema validation failed');
+	});
+});
+
+describe('zoql', () => {
+	it('quotes interpolated values', () => {
+		const accountNumber = 'A00123456';
+		expect(
+			zoql`select Id from Account where AccountNumber = ${accountNumber}`,
+		).toBe("select Id from Account where AccountNumber = 'A00123456'");
+	});
+
+	it('escapes quotes and backslashes so a value cannot change the query', () => {
+		const injected = `x' or Id != 'y\\`;
+		expect(zoql`select Id from Account where Name = ${injected}`).toBe(
+			`select Id from Account where Name = 'x\\' or Id != \\'y\\\\'`,
+		);
+		expect(zoqlString('say "hi"')).toBe(`'say \\"hi\\"'`);
+	});
+
+	it('rejects control characters', () => {
+		expect(() => zoqlString('a\nb')).toThrow('control characters');
 	});
 });

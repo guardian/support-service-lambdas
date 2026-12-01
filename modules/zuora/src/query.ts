@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { logger } from '@modules/logger/logger';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 
-// taken from unmerged PR #3955
+// Escapes a value for use as a ZOQL string literal, including the surrounding quotes.
+// ZOQL escapes quotes and backslashes with a backslash.
 export const zoqlString = (untrusted: string): string => {
 	if (/\p{Cc}/u.test(untrusted)) {
 		throw new Error(
@@ -12,7 +13,8 @@ export const zoqlString = (untrusted: string): string => {
 	return `'${untrusted.replace(/[\\'"]/g, (c) => `\\${c}`)}'`;
 };
 
-// taken from unmerged PR #3955
+// Tagged template that escapes and quotes every interpolated value, e.g.
+// zoql`select Id from Account where AccountNumber = ${accountNumber}`
 export const zoql = (
 	strings: TemplateStringsArray,
 	...values: string[]
