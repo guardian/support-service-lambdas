@@ -1,16 +1,21 @@
-import type { InvoiceItem } from '@modules/zuora/types';
+import type { CreditableInvoiceItem } from '../../src/refund/creditableInvoiceItem';
+import { creditableInvoiceItemSchema } from '../../src/refund/creditableInvoiceItem';
+import type { Pence } from '../../src/refund/money';
+import { penceSchema } from '../../src/refund/money';
 import { zeroInvoiceAdjustments } from '../../src/refund/zeroInvoiceAdjustments';
 
 const item = (
 	id: string,
 	availableToCreditAmount: number,
 	tax?: { id: string; availableToCreditAmount: number },
-): InvoiceItem => ({
-	id,
-	productRatePlanChargeId: `charge-${id}`,
-	availableToCreditAmount,
-	taxationItems: { data: tax ? [tax] : [] },
-});
+): CreditableInvoiceItem =>
+	creditableInvoiceItemSchema.parse({
+		id,
+		availableToCreditAmount,
+		taxationItems: { data: tax ? [tax] : [] },
+	});
+
+const pounds = (amount: number): Pence => penceSchema.parse(amount);
 
 describe('zeroInvoiceAdjustments', () => {
 	it('credits each item and its tax separately', () => {
@@ -19,7 +24,7 @@ describe('zeroInvoiceAdjustments', () => {
 				invoiceItems: [
 					item('item-1', 10, { id: 'tax-1', availableToCreditAmount: 2 }),
 				],
-				expectedTotal: 12,
+				expectedTotal: pounds(12),
 			}),
 		).toEqual([
 			{
@@ -40,7 +45,7 @@ describe('zeroInvoiceAdjustments', () => {
 					item('discount', -2.4),
 					item('used', 0),
 				],
-				expectedTotal: 9.6,
+				expectedTotal: pounds(9.6),
 			}),
 		).toEqual([
 			{
@@ -64,7 +69,7 @@ describe('zeroInvoiceAdjustments', () => {
 				invoiceItems: [
 					item('item-1', -10, { id: 'tax-1', availableToCreditAmount: -2 }),
 				],
-				expectedTotal: -12,
+				expectedTotal: pounds(-12),
 			}),
 		).toEqual([
 			{
@@ -81,7 +86,7 @@ describe('zeroInvoiceAdjustments', () => {
 		expect(() =>
 			zeroInvoiceAdjustments({
 				invoiceItems: [item('item-1', 10.1), item('item-2', 0.2)],
-				expectedTotal: 10.31,
+				expectedTotal: pounds(10.31),
 			}),
 		).toThrow('Invoice items have 10.3 available to credit, expected 10.31');
 	});

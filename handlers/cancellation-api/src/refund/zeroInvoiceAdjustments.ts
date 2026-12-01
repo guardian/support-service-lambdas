@@ -1,10 +1,11 @@
 import { sum } from '@modules/arrayFunctions';
 import type {
-	InvoiceItem,
 	InvoiceItemAdjustmentSourceType,
 	InvoiceItemAdjustmentType,
 } from '@modules/zuora/types';
-import { fromPence, toPence } from './money';
+import type { CreditableInvoiceItem } from './creditableInvoiceItem';
+import type { Pence } from './money';
+import { fromPence } from './money';
 import { PermanentError } from './permanentError';
 
 /**
@@ -26,8 +27,8 @@ export function zeroInvoiceAdjustments({
 	invoiceItems,
 	expectedTotal,
 }: {
-	invoiceItems: InvoiceItem[];
-	expectedTotal: number;
+	invoiceItems: CreditableInvoiceItem[];
+	expectedTotal: Pence;
 }): InvoiceAdjustment[] {
 	const adjustments = invoiceItems.flatMap((item) => [
 		adjustment('InvoiceDetail', item.id, item.availableToCreditAmount),
@@ -37,9 +38,9 @@ export function zeroInvoiceAdjustments({
 	]);
 
 	const totalPence = sum(adjustments, ({ pence }) => pence);
-	if (totalPence !== toPence(expectedTotal)) {
+	if (totalPence !== expectedTotal) {
 		throw new PermanentError(
-			`Invoice items have ${fromPence(totalPence)} available to credit, expected ${expectedTotal}`,
+			`Invoice items have ${fromPence(totalPence)} available to credit, expected ${fromPence(expectedTotal)}`,
 		);
 	}
 
@@ -55,5 +56,5 @@ export function zeroInvoiceAdjustments({
 const adjustment = (
 	SourceType: InvoiceItemAdjustmentSourceType,
 	SourceId: string,
-	availableToCreditAmount: number,
-) => ({ SourceType, SourceId, pence: toPence(availableToCreditAmount) });
+	pence: Pence,
+) => ({ SourceType, SourceId, pence });
