@@ -5,6 +5,7 @@
  *
  * @group integration
  */
+import dayjs from 'dayjs';
 import { z } from 'zod';
 import { deleteAccount } from '@modules/zuora/account';
 import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
@@ -43,7 +44,11 @@ describe('getPaymentFailedEmailData', () => {
 			);
 			createdAccountNumbers.push(accountNumber);
 			const unpaidInvoiceId = getLatestPositiveInvoiceId(
-				await getSubscriptionInvoiceItems(zuoraClient, subscriptionNumber),
+				await getSubscriptionInvoiceItems(
+					zuoraClient,
+					subscriptionNumber,
+					dayjs(),
+				),
 			);
 
 			const payment = await getLatestInvoicePayment(
