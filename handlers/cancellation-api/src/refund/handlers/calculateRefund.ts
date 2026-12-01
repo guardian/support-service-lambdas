@@ -1,3 +1,4 @@
+import dayjs from 'dayjs';
 import { z } from 'zod';
 import { logger } from '@modules/logger/logger';
 import { stageFromEnvironment } from '@modules/stage';
@@ -20,16 +21,18 @@ export const handler = async (event: unknown): Promise<RefundAmount> => {
 	logger.resetContext();
 	logger.mutableAddContext(input.subscriptionNumber);
 	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());
-	return calculateRefund(zuoraClient, input);
+	return calculateRefund(zuoraClient, input, dayjs());
 };
 
 export async function calculateRefund(
 	zuoraClient: ZuoraClient,
 	{ subscriptionNumber, negativeInvoiceId }: CalculateRefundInput,
+	today: dayjs.Dayjs,
 ): Promise<RefundAmount> {
 	const invoiceItems = await getSubscriptionInvoiceItems(
 		zuoraClient,
 		subscriptionNumber,
+		today,
 	);
 	const refund = calculateRefundAmount({ negativeInvoiceId, invoiceItems });
 	logger.log('Calculated refund', refund);

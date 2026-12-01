@@ -1,3 +1,4 @@
+import dayjs from 'dayjs';
 import { z } from 'zod';
 import { logger } from '@modules/logger/logger';
 import { stageFromEnvironment } from '@modules/stage';
@@ -38,7 +39,7 @@ export const handler = async (
 	logger.resetContext();
 	logger.mutableAddContext(input.subscriptionNumber);
 	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());
-	return checkPaymentSettlement(zuoraClient, input);
+	return checkPaymentSettlement(zuoraClient, input, dayjs());
 };
 
 export async function checkPaymentSettlement(
@@ -48,10 +49,12 @@ export async function checkPaymentSettlement(
 		paidInvoiceId,
 		negativeInvoiceId,
 	}: CheckPaymentSettlementInput,
+	today: dayjs.Dayjs,
 ): Promise<CheckPaymentSettlementOutput> {
 	const subscriptionInvoiceItems = await getSubscriptionInvoiceItems(
 		zuoraClient,
 		subscriptionNumber,
+		today,
 	);
 	const invoiceId =
 		paidInvoiceId ?? getLatestPositiveInvoiceId(subscriptionInvoiceItems);

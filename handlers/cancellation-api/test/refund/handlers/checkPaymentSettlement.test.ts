@@ -1,3 +1,4 @@
+import dayjs from 'dayjs';
 import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
 import {
 	disableInvoiceAutoPay,
@@ -18,6 +19,7 @@ jest.mock('../../../src/refund/zuora/subscriptionInvoiceItems');
 
 const zuoraClient = {} as ZuoraClient;
 const subscriptionNumber = subscriptionNumberSchema.parse('A-S00123456');
+const today = dayjs('2026-12-01');
 
 const subscriptionItem = (InvoiceId: string, ChargeAmount: number) =>
 	subscriptionInvoiceItemSchema.parse({
@@ -71,17 +73,19 @@ describe('checkPaymentSettlement', () => {
 	};
 
 	it('checks the paid invoice when a refund is due', async () => {
-		expect(await checkPaymentSettlement(zuoraClient, refundDue)).toEqual({
-			invoiceId: 'paid',
-			status: 'Pending',
-			paymentId: 'payment-1',
-			paymentAmount: 12,
-		});
+		expect(await checkPaymentSettlement(zuoraClient, refundDue, today)).toEqual(
+			{
+				invoiceId: 'paid',
+				status: 'Pending',
+				paymentId: 'payment-1',
+				paymentAmount: 12,
+			},
+		);
 		expect(getLatestInvoicePayment).toHaveBeenCalledWith(zuoraClient, 'paid');
 	});
 
 	it('turns off AutoPay on the invoice before reading its payment', async () => {
-		await checkPaymentSettlement(zuoraClient, refundDue);
+		await checkPaymentSettlement(zuoraClient, refundDue, today);
 
 		expect(disableInvoiceAutoPay).toHaveBeenCalledWith(zuoraClient, 'paid');
 		expect(
@@ -97,7 +101,7 @@ describe('checkPaymentSettlement', () => {
 			.mockResolvedValue([subscriptionItem('current', 12)]);
 
 		expect(
-			await checkPaymentSettlement(zuoraClient, { subscriptionNumber }),
+			await checkPaymentSettlement(zuoraClient, { subscriptionNumber }, today),
 		).toEqual({
 			invoiceId: 'current',
 			status: 'Pending',
@@ -112,7 +116,7 @@ describe('checkPaymentSettlement', () => {
 			mockInvoiceItems(sharedInvoiceId);
 
 			await expect(
-				checkPaymentSettlement(zuoraClient, refundDue),
+				checkPaymentSettlement(zuoraClient, refundDue, today),
 			).rejects.toBeInstanceOf(PermanentError);
 			expect(disableInvoiceAutoPay).not.toHaveBeenCalled();
 		},

@@ -43,6 +43,7 @@ export async function generateAndPostNegativeInvoice(
 	const subscriptionInvoiceItems = await getSubscriptionInvoiceItems(
 		zuoraClient,
 		subscriptionNumber,
+		today,
 	);
 	if (
 		generatedInvoiceId !== undefined &&

@@ -47,6 +47,7 @@ export async function balanceInvoices(
 	const subscriptionInvoiceItems = await getSubscriptionInvoiceItems(
 		zuoraClient,
 		input.subscriptionNumber,
+		today,
 	);
 	// checks both before adjusting either, so neither is left half balanced
 	await checkInvoicesOnlyForSubscription(

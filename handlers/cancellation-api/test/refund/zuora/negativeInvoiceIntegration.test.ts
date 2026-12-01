@@ -64,6 +64,7 @@ describe('generateAndPostNegativeInvoice', () => {
 		const invoiceItems = await getSubscriptionInvoiceItems(
 			zuoraClient,
 			subscriptionNumber,
+			today,
 		);
 		expect(invoiceItems.filter(({ InvoiceId }) => InvoiceId === first)).toEqual(
 			[expect.objectContaining({ ChargeAmount: toPence(-100) })],
