@@ -79,14 +79,15 @@ export class SlotSpend extends GuStack {
 
 		new StateMachine(this, `SlotSpendStateMachine${this.stage}`, {
 			definitionBody: DefinitionBody.fromChainable(
-				getTestsTask.next(
-				queryLambdaTask
-					.addRetry({
-						errors: [Errors.ALL],
-						interval: Duration.minutes(2),
-						maxAttempts: 5,
-						backoffRate: 2,
-					}))
+				getTestsTask
+					.next(
+						queryLambdaTask.addRetry({
+							errors: [Errors.ALL],
+							interval: Duration.minutes(2),
+							maxAttempts: 5,
+							backoffRate: 2,
+						}),
+					)
 					.next(updateLambdaTask),
 			),
 		});

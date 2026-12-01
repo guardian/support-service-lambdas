@@ -12,7 +12,7 @@
     "packageQuick": "pnpm build && cd target && zip -qr slot-spend.zip . -i '*.js' '*.js.map'",
     "cdk:test": "pnpm --filter cdk test slot-spend",
     "cdk:test-update": "pnpm --filter cdk test-update slot-spend",
-    "update-lambda": "../../update-lambda.sh \"slot-spend\" slot-spend-query- slot-spend-update-",
+    "update-lambda": "../../update-lambda.sh \"slot-spend\" slot-spend-get-tests- slot-spend-query- slot-spend-update-",
     "update-stack": "../../update-stack.sh \"slot-spend\""
   },
   "NOTICE1": "MANAGED FILE: to push changes see buildcheck/README.md - template: buildcheck/data/templates/handler/package.json.ts",
