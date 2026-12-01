@@ -336,6 +336,38 @@ describe('classifyNotice', () => {
 		expect(noticeFor(sub, '2026-05-01').productSwitchDate).toBe('2026-05-01');
 	});
 
+	it('treats an ended introductory plan that was never removed as a switch', () => {
+		const sub: ClassifiableSubscription = {
+			contractEffectiveDate: date('2026-01-01'),
+			customerAcceptanceDate: date('2026-01-01'),
+			ratePlans: [
+				{
+					productName: 'Guardian Weekly - Domestic',
+					ratePlanCharges: [
+						recurring('Specific_Weeks', '2026-01-01', '2026-02-12'),
+					],
+				},
+				{
+					productName: 'Guardian Weekly - Domestic',
+					ratePlanCharges: [recurring('Quarter', '2026-01-01', '2027-01-01')],
+				},
+			],
+		};
+
+		const reminder = noticeFor(sub, '2026-08-12');
+		expect(reminder.notice).toBe('renewalReminder');
+		expect(reminder.anchorDate).toBe('2026-02-12');
+	});
+
+	it('still counts a product plan ending at the term end on that billing date', () => {
+		const sub = subscription('Annual', '2026-01-01');
+		sub.ratePlans[0]!.ratePlanCharges = [
+			recurring('Annual', '2026-01-01', '2027-01-01'),
+		];
+
+		expect(noticeFor(sub, '2027-01-01', 14).notice).toBe('renewalReminder');
+	});
+
 	it('does not classify subscriptions it does not understand', () => {
 		const twoProducts = subscription('Month', '2026-06-01');
 		twoProducts.ratePlans.push({

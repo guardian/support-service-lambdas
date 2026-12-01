@@ -32,7 +32,7 @@ flowchart TB
    - `emails`: the emails that would be sent, by type
    - `notDue`: bills on the date, but no email is due, or only a discount or credit bills on it
    - `ineligible`: excluded, e.g. a product that is out of scope
-   - `unsupported`: could not be classified, e.g. two product rate plans or semi-annual billing, by reason
+   - `unsupported`: could not be classified, e.g. two current product rate plans or semi-annual billing, by reason
    - `chargeNotBilling`: no charge bills on the date any more
    - `failed`: the processor failed
 5. Failed subscriptions don't stop the others, but they fail the execution afterwards. They are listed in the map's `FAILED` results file in S3, under `date/executionName/results/`.
@@ -46,7 +46,7 @@ Files in the bucket, the processor logs and the step function logs contain subsc
 
 ## Notices
 
-The anchor is the latest of when billing started, the last product or billing frequency switch (when the old product rate plan ends; replacing the rate plan without changing the product or frequency, e.g. a price migration, isn't a switch), and the end of the last offer, i.e. its first full-price payment. An offer only ends when no other discount carries on. So there is no notice on the day of a switch, and a switch to annual billing gets the annual notices from then on. An offer ending takes priority over a renewal reminder.
+The anchor is the latest of when billing started, the last product or billing frequency switch (when the old product rate plan ends; this includes an ended introductory plan such as Guardian Weekly 6 for 6, even if it was never removed; replacing the rate plan without changing the product or frequency, e.g. a price migration, isn't a switch), and the end of the last offer, i.e. its first full-price payment. An offer only ends when no other discount carries on. So there is no notice on the day of a switch, and a switch to annual billing gets the annual notices from then on. An offer ending takes priority over a renewal reminder.
 
 | Billing              | 14 days before                                               | 7 days before                                                                                | On the day                      |
 | -------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------- |

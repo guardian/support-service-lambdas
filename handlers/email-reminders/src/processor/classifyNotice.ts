@@ -14,14 +14,16 @@ export type ClassifiableCharge = {
 	triggerEvent?: string;
 };
 
+type RatePlan = {
+	productName: string;
+	lastChangeType?: string;
+	ratePlanCharges: ClassifiableCharge[];
+};
+
 export type ClassifiableSubscription = {
 	contractEffectiveDate: Date;
 	customerAcceptanceDate: Date;
-	ratePlans: Array<{
-		productName: string;
-		lastChangeType?: string;
-		ratePlanCharges: ClassifiableCharge[];
-	}>;
+	ratePlans: RatePlan[];
 };
 
 export type Notice = 'endOfOffer' | 'renewalReminder' | 'coolingOff' | 'none';
@@ -106,23 +108,28 @@ function billingStartDate(
 		: subscription.contractEffectiveDate;
 }
 
+// Current product charges end at the term end, which can be the billing date itself
+const hasEnded = (ratePlan: RatePlan, billing: Date) =>
+	ratePlan.ratePlanCharges.every(
+		(charge) => charge.effectiveEndDate.getTime() < billing.getTime(),
+	);
+
 // A product or billing frequency switch removes the old product rate plan, ending its charges on the switch date.
+// Introductory plans such as Guardian Weekly's 6 for 6 aren't removed, but end when the main plan starts billing, so count the same way.
 // The added rate plan's own dates aren't reliable: its trigger dates are the subscription's, and later amendments add charge segments.
 // Price rises and catalogue migrations also replace the rate plan, but keep the product, frequency and billing date, so aren't switches.
 function productSwitchDates(
 	subscription: ClassifiableSubscription,
-	current: { productName: string; billingPeriod: string },
+	current: RatePlan,
+	billingPeriod: string,
 ): Date[] {
 	return subscription.ratePlans
-		.filter(
-			(ratePlan) =>
-				ratePlan.lastChangeType === 'Remove' && !isDiscountRatePlan(ratePlan),
-		)
+		.filter((ratePlan) => ratePlan !== current && !isDiscountRatePlan(ratePlan))
 		.filter(
 			(ratePlan) =>
 				ratePlan.productName !== current.productName ||
 				ratePlan.ratePlanCharges.find((charge) => charge.type === 'Recurring')
-					?.billingPeriod !== current.billingPeriod,
+					?.billingPeriod !== billingPeriod,
 		)
 		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
 		.map((charge) => charge.effectiveEndDate);
@@ -167,11 +174,13 @@ export function classifyNotice(
 	billingDate: string,
 	daysBefore: number,
 ): Classification {
+	const billing = dayjs.utc(billingDate).toDate();
 	const currentRatePlans = subscription.ratePlans.filter(
 		(ratePlan) => ratePlan.lastChangeType !== 'Remove',
 	);
+	// Discounts are left in, as Zuora caps their end dates at the term end
 	const productRatePlans = currentRatePlans.filter(
-		(ratePlan) => !isDiscountRatePlan(ratePlan),
+		(ratePlan) => !isDiscountRatePlan(ratePlan) && !hasEnded(ratePlan, billing),
 	);
 	const [productRatePlan, ...otherRatePlans] = productRatePlans;
 	if (productRatePlan === undefined || otherRatePlans.length > 0) {
@@ -194,8 +203,6 @@ export function classifyNotice(
 			reason: `unsupported billing period ${billingPeriod}`,
 		};
 	}
-
-	const billing = dayjs.utc(billingDate).toDate();
 
 	const discountPeriods = currentRatePlans
 		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
@@ -224,10 +231,7 @@ export function classifyNotice(
 	// Including a switch on the billing date, which starts the new product's billing rather than renewing
 	const lastProductSwitch = latestUpTo(
 		billing,
-		productSwitchDates(subscription, {
-			productName: productRatePlan.productName,
-			billingPeriod,
-		}),
+		productSwitchDates(subscription, productRatePlan, billingPeriod),
 	);
 	// An offer ending on the billing date gives its own notices, see noticeFor
 	const lastOfferEnd = latestUpTo(billing, discountEnds);
