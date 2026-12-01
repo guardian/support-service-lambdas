@@ -46,7 +46,7 @@ Files in the bucket, the processor logs and the step function logs contain subsc
 
 ## Notices
 
-The anchor is the latest of when billing started, the last product or billing frequency switch (when the old product rate plan ends, ignoring a price change that removes and re-adds the same one), and the end of the last offer, i.e. its first full-price payment. An offer only ends when no other discount carries on. So there is no notice on the day of a switch, and a switch to annual billing gets the annual notices from then on. An offer ending takes priority over a renewal reminder.
+The anchor is the latest of when billing started, the last product or billing frequency switch (when the old product rate plan ends; replacing the rate plan without changing the product or frequency, e.g. a price migration, isn't a switch), and the end of the last offer, i.e. its first full-price payment. An offer only ends when no other discount carries on. So there is no notice on the day of a switch, and a switch to annual billing gets the annual notices from then on. An offer ending takes priority over a renewal reminder.
 
 | Billing              | 14 days before                                               | 7 days before                                                                                | On the day                      |
 | -------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------- |

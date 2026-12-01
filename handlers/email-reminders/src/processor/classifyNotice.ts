@@ -19,7 +19,6 @@ export type ClassifiableSubscription = {
 	customerAcceptanceDate: Date;
 	ratePlans: Array<{
 		productName: string;
-		productRatePlanId: string;
 		lastChangeType?: string;
 		ratePlanCharges: ClassifiableCharge[];
 	}>;
@@ -109,19 +108,21 @@ function billingStartDate(
 
 // A product or billing frequency switch removes the old product rate plan, ending its charges on the switch date.
 // The added rate plan's own dates aren't reliable: its trigger dates are the subscription's, and later amendments add charge segments.
-// Removing and re-adding the same product rate plan (e.g. a price change) isn't a switch.
-function productSwitchDates(subscription: ClassifiableSubscription): Date[] {
-	const currentProductRatePlanIds = new Set(
-		subscription.ratePlans
-			.filter((ratePlan) => ratePlan.lastChangeType !== 'Remove')
-			.map((ratePlan) => ratePlan.productRatePlanId),
-	);
+// Price rises and catalogue migrations also replace the rate plan, but keep the product, frequency and billing date, so aren't switches.
+function productSwitchDates(
+	subscription: ClassifiableSubscription,
+	current: { productName: string; billingPeriod: string },
+): Date[] {
 	return subscription.ratePlans
 		.filter(
 			(ratePlan) =>
-				ratePlan.lastChangeType === 'Remove' &&
-				!isDiscountRatePlan(ratePlan) &&
-				!currentProductRatePlanIds.has(ratePlan.productRatePlanId),
+				ratePlan.lastChangeType === 'Remove' && !isDiscountRatePlan(ratePlan),
+		)
+		.filter(
+			(ratePlan) =>
+				ratePlan.productName !== current.productName ||
+				ratePlan.ratePlanCharges.find((charge) => charge.type === 'Recurring')
+					?.billingPeriod !== current.billingPeriod,
 		)
 		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
 		.map((charge) => charge.effectiveEndDate);
@@ -223,7 +224,10 @@ export function classifyNotice(
 	// Including a switch on the billing date, which starts the new product's billing rather than renewing
 	const lastProductSwitch = latestUpTo(
 		billing,
-		productSwitchDates(subscription),
+		productSwitchDates(subscription, {
+			productName: productRatePlan.productName,
+			billingPeriod,
+		}),
 	);
 	// An offer ending on the billing date gives its own notices, see noticeFor
 	const lastOfferEnd = latestUpTo(billing, discountEnds);
