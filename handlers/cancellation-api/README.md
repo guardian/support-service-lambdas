@@ -95,76 +95,103 @@ do not need a key.
 
 ## 2. Refund workflow
 
-In progress: `calculateRefund` is a placeholder that validates its input and
-then fails. Other workflow Lambdas and the state machine are still to come.
-The planned workflow replaces product-move-api's `RefundHandler`
-(SQS `product-switch-refund-{stage}`) and its use of invoicing-api `/refund`.
-Refund rules are carried over unchanged; initially only S+ is refund-eligible.
+A Step Functions state machine, `cancellation-api-refund-{stage}`, that settles the money after a subscription has been
+cancelled. The cancellation Lambda starts an execution for each cancellation.
 
-The workflow assumes the subscription is already cancelled. It never re-checks refund eligibility and never sends the
-confirmation email or event.
+The workflow assumes the subscription is already cancelled. The cancellation Lambda decides whether a refund is due and
+sends the confirmation email and event; the workflow never re-checks eligibility or sends them.
 
-1. If a refund is due: post the cancellation (negative) invoice and calculate the refund, which is the total of the
-   invoice being refunded (charges plus tax).
-2. Find the latest payment on that invoice (or, if no refund is due, on the latest positive invoice).
-3. If it's a pending Direct Debit, wait for it to settle, checking daily; after 14 days, fail and alarm.
-4. If it succeeded: refund if due, then balance the invoices.
-5. If a Direct Debit fails to settle, backdate the cancellation to the start of the unpaid period (never later), balance
-   the invoices, and send `cancelled-payment-email` if it was backdated.
+Input (see `src/refund/refundWorkflowInput.ts`):
 
-Every step is safe to re-run: each Lambda checks Zuora for its own completed work first. Zuora idempotency keys aren't
-used because they expire after 24 hours and cache failures.
-See the issue below for the detailed rules.
+```json
+{
+	"subscriptionNumber": "A-S00123456",
+	"accountNumber": "A00123456",
+	"cancellationOrderNumber": "O-00123456",
+	"cancellationBillingDate": "2026-11-23",
+	"refundDue": true
+}
+```
 
-### Flow Diagram
+1. If a refund is due, generate and post the cancellation (negative) invoice, and calculate the refund: the total,
+   including tax, of the invoice being refunded. If it's zero, just balance the invoices.
+2. Check the payment on the invoice being refunded, or on the latest positive invoice if no refund is due. AutoPay is
+   turned off on that invoice first, so a payment run can't take another payment while the workflow runs.
+   - **Pending** (a Direct Debit not settled yet): wait 24 hours and check again.
+   - **Settled**: refund the payment if a refund is due, then balance the invoices.
+   - **Failed**, or nothing paid on an owed invoice: backdate the cancellation to the start of the unpaid period, calculate
+     the credit, balance the invoices, and send `cancelled-payment-email` if a payment failed.
+3. Balancing brings the paid and negative invoices to zero with invoice item adjustments.
+
+- Every step is safe to re-run: each Lambda checks Zuora for its own completed work first. Zuora idempotency keys aren't
+  used because they expire after 24 hours and cache failures.
+- Errors are retried with backoff for about a day, to ride out a Zuora or AWS outage. A `PermanentError` (one that
+  retrying can't fix) fails the execution straight away.
+- The workflow fails rather than change anything shared with another subscription: an invoice that includes another
+  subscription's charges, or a payment that was also applied to another invoice. These need handling by hand.
+- An execution still waiting for a payment to settle after 14 days times out.
+
+Any failure raises the [alarm](#alarms). Find the execution in the Step Functions console: its error says which step
+failed and why. Once the cause is fixed, redrive the execution to resume from the failed step.
+
+See [#3942](https://github.com/guardian/support-service-lambdas/issues/3942) for the detailed rules.
+
+### Flow diagram
 
 ```mermaid
 %%{init: {"flowchart": {"nodeSpacing": 15, "rankSpacing": 20, "padding": 4}, "themeVariables": {"fontSize": "11px"}}}%%
 flowchart TD
     start(["Start"]) --> due{"Refund due?"}
-    due -->|"yes"| gen["GenerateAndPostInvoice"]
+    due -->|"yes"| gen["GenerateCancellationInvoice"]
     gen --> calc["CalculateRefund"]
     calc --> zero{"Zero amount?"}
-    zero -->|"yes"| balance["BalanceNegativeInvoice"]
+    zero -->|"yes"| balance["BalanceInvoices"]
     zero -->|"no"| check["CheckPaymentSettlement"]
     due -->|"no"| check
     check --> status{"Payment?"}
-    status -->|"DD Pending"| days{"Under 14 days?"}
-    days -->|"yes"| wait["Wait 24h"]
+    status -->|"Pending"| wait["Wait 24h"]
     wait --> check
-    days -->|"no"| fail(["Fail and alarm"])
-    status -->|"(Success AND NOT DD) OR (DD AND Settled)"| sdue{"Refund due?"}
-    sdue -->|"yes"| refund["CreateRefund"]
-    sdue -->|"no"| done(["Succeed"])
-    refund --> adjust["AdjustPaidInvoice"]
-    status -->|"FailedToSettle"| backdate["BackdateCancellation"]
-    backdate --> regen["RegenerateInvoice"]
-    regen --> recalc["CalculateCredit"]
-    recalc --> adjust
-    adjust --> balance
-    balance --> failed{"Backdated?"}
+    status -->|"Settled, refund due"| refund["CreateRefund"]
+    status -->|"Settled, no refund due"| done(["Succeed"])
+    refund --> balance
+    status -->|"Failed"| reason["GetCancellationReason"]
+    reason --> backdate["BackdateCancellation"]
+    backdate --> credit["CalculateCredit"]
+    credit --> balance
+    balance --> failed{"Backdated after a failed payment?"}
     failed -->|"yes"| email["SendPaymentFailedEmail"]
     failed -->|"no"| done
     email --> done
 
     classDef task fill:#0d47a1,stroke:#002171,color:#ffffff,font-weight:bold
     classDef terminal fill:#1b5e20,stroke:#003300,color:#ffffff,font-weight:bold
-    classDef failure fill:#b71c1c,stroke:#7f0000,color:#ffffff,font-weight:bold
     classDef decision fill:#e65100,stroke:#ac1900,color:#ffffff,font-weight:bold
-    class gen,calc,check,refund,adjust,balance,wait,backdate,regen,recalc,email task
+    class gen,calc,check,refund,balance,wait,reason,backdate,credit,email task
     class start,done terminal
-    class fail failure
-    class due,zero,status,days,sdue,failed decision
+    class due,zero,status,failed decision
 ```
+
+### Testing the workflow
+
+```sh
+pnpm --filter cancellation-api test
+# against Zuora CODE: backdateCancellationIntegration, negativeInvoiceIntegration, paymentFailedEmailDataIntegration
+STAGE=CODE AWS_PROFILE=membership pnpm --filter cancellation-api it-test <pattern>
+pnpm --filter cancellation-api cdk:test
+```
+
+To run the whole workflow in CODE, cancel a CODE subscription through the API. To run it again for a subscription that is
+already cancelled, start an execution of
+`cancellation-api-refund-CODE` from the Step Functions console with the input above.
 
 ## Alarms
 
 Alarms go to Lifecycle via alarms-handler.
 
-| Alarm                   | Raised when                                                                                         | Status                                                             |
-| ----------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Cancellation API errors | the API returns a 5xx, including when the refund workflow can't be started (`StartExecution` fails) | API Gateway 5xx alarm configured; workflow startup not implemented |
-| Refund workflow failed  | an execution fails, times out or is aborted: a customer not refunded, or a failed DD not acted on   | TODO                                                               |
+| Alarm                   | Raised when                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------- |
+| Cancellation API errors | the API returns a 5xx, including when the refund workflow can't be started (`StartExecution` fails) |
+| Refund workflow failed  | an execution fails, times out or is aborted: a customer not refunded, or a failed DD not acted on   |
 
 ## References
 
