@@ -33,6 +33,16 @@ export class SlotSpend extends GuStack {
 				this.stage === 'PROD' ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
 		});
 
+		const getTestsLambda = new GuLambdaFunction(this, 'GetTestsLambda', {
+			app: appName,
+			functionName: `${appName}-get-tests-${this.stage}`,
+			loggingFormat: LoggingFormat.TEXT,
+			runtime: nodeVersion,
+			handler: 'slotSpendGetTests.handler',
+			fileName: `${appName}.zip`,
+			architecture: Architecture.ARM_64,
+		});
+
 		const queryLambda = new GuLambdaFunction(this, 'QueryLambda', {
 			app: appName,
 			functionName: `${appName}-query-${this.stage}`,
@@ -53,6 +63,11 @@ export class SlotSpend extends GuStack {
 			architecture: Architecture.ARM_64,
 		});
 
+		const getTestsTask = new LambdaInvoke(this, 'GetTests', {
+			lambdaFunction: getTestsLambda,
+			outputPath: '$.Payload',
+		});
+
 		const queryLambdaTask = new LambdaInvoke(this, 'QuerySpend', {
 			lambdaFunction: queryLambda,
 			outputPath: '$.Payload',
@@ -64,13 +79,14 @@ export class SlotSpend extends GuStack {
 
 		new StateMachine(this, `SlotSpendStateMachine${this.stage}`, {
 			definitionBody: DefinitionBody.fromChainable(
+				getTestsTask.next(
 				queryLambdaTask
 					.addRetry({
 						errors: [Errors.ALL],
 						interval: Duration.minutes(2),
 						maxAttempts: 5,
 						backoffRate: 2,
-					})
+					}))
 					.next(updateLambdaTask),
 			),
 		});
