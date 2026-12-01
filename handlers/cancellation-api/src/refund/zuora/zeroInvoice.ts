@@ -6,6 +6,8 @@ import {
 	getInvoiceItems,
 } from '@modules/zuora/invoice';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
+import { creditableInvoiceItemSchema } from '../creditableInvoiceItem';
+import { penceSchema } from '../money';
 import { zeroInvoiceAdjustments } from '../zeroInvoiceAdjustments';
 
 /**
@@ -29,9 +31,12 @@ export async function zeroInvoice({
 		return;
 	}
 	const { invoiceItems } = await getInvoiceItems(zuoraClient, invoiceId);
+	// parsed outside the client, so a fraction of a penny is a PermanentError rather than a retryable error
 	const adjustments = zeroInvoiceAdjustments({
-		invoiceItems,
-		expectedTotal: balance,
+		invoiceItems: invoiceItems.map((item) =>
+			creditableInvoiceItemSchema.parse(item),
+		),
+		expectedTotal: penceSchema.parse(balance),
 	});
 	logger.log(`Adjusting invoice ${invoiceId} to zero`, adjustments);
 	for (const { SourceId, Amount, Type, SourceType } of adjustments) {
