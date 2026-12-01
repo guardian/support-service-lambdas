@@ -1,3 +1,4 @@
+import type { Dayjs } from 'dayjs';
 import { z } from 'zod';
 import type { SubscriptionNumber } from '@modules/zuora/identifiers';
 import { doQuery, zoql } from '@modules/zuora/query';
@@ -21,13 +22,24 @@ const invoiceItemQueryResponseSchema = z.object({
 		.default([]),
 });
 
+// Long enough to include the invoice for the current period of an annual subscription, which is the longest
+// billing period, while leaving out the rest of a long-standing subscription's history
+const historyMonths = 13;
+
+/**
+ * The subscription's invoice items charged in the last 13 months.
+ */
 export async function getSubscriptionInvoiceItems(
 	zuoraClient: ZuoraClient,
 	subscriptionNumber: SubscriptionNumber,
+	today: Dayjs,
 ): Promise<SubscriptionInvoiceItem[]> {
+	const since = today
+		.subtract(historyMonths, 'month')
+		.format('YYYY-MM-DDT00:00:00');
 	const { done, records } = await doQuery(
 		zuoraClient,
-		zoql`select Id, InvoiceId, ChargeDate, ChargeAmount, TaxAmount from InvoiceItem where SubscriptionNumber = ${subscriptionNumber}`,
+		zoql`select Id, InvoiceId, ChargeDate, ChargeAmount, TaxAmount from InvoiceItem where SubscriptionNumber = ${subscriptionNumber} and ChargeDate >= ${since}`,
 		invoiceItemQueryResponseSchema,
 	);
 	if (!done) {
