@@ -45,13 +45,9 @@ export type Classification =
 const isDiscountCharge = (charge: ClassifiableCharge) =>
 	charge.model.startsWith('Discount');
 
-// The Discounts product also holds credits such as holiday stops, and legacy discounts sit under a Promotions product
-export const isDiscountRatePlan = (ratePlan: {
-	productName: string;
-	ratePlanCharges: ClassifiableCharge[];
-}) =>
-	ratePlan.productName === 'Discounts' ||
-	ratePlan.ratePlanCharges.every(isDiscountCharge);
+// The Discounts product also holds credits such as holiday stops
+export const isDiscountRatePlan = (ratePlan: { productName: string }) =>
+	ratePlan.productName === 'Discounts';
 
 const billingPeriodMonths: Record<string, number> = {
 	Month: 1,

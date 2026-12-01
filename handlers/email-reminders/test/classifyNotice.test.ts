@@ -111,28 +111,6 @@ describe('classifyNotice', () => {
 		expect(noticeFor(sub, '2026-12-01').notice).toBe('renewalReminder');
 	});
 
-	it('treats discounts under the legacy Promotions product as discounts', () => {
-		const sub: ClassifiableSubscription = {
-			contractEffectiveDate: date('2026-06-10'),
-			customerAcceptanceDate: date('2026-06-10'),
-			ratePlans: [
-				{
-					productName: 'Promotions',
-					ratePlanCharges: [discount('Month', '2026-06-10', 3, 'Months')],
-				},
-				{
-					productName: 'Digital Pack',
-					ratePlanCharges: [recurring('Month', '2026-06-10')],
-				},
-			],
-		};
-
-		const result = noticeFor(sub, '2026-09-10');
-
-		expect(result.productName).toBe('Digital Pack');
-		expect(result.notice).toBe('endOfOffer');
-	});
-
 	it('sends a renewal reminder six months after a monthly subscription starts', () => {
 		const sub = subscription('Month', '2026-06-01');
 
