@@ -33,7 +33,7 @@ export class SlotSpend extends GuStack {
 				this.stage === 'PROD' ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
 		});
 
-		const queryLambda = new GuLambdaFunction(this, 'query-lambda', {
+		const queryLambda = new GuLambdaFunction(this, 'QueryLambda', {
 			app: appName,
 			functionName: `${appName}-query-${this.stage}`,
 			loggingFormat: LoggingFormat.TEXT,
@@ -43,7 +43,7 @@ export class SlotSpend extends GuStack {
 			architecture: Architecture.ARM_64,
 		});
 
-		const updateLambda = new GuLambdaFunction(this, 'update-lambda', {
+		const updateLambda = new GuLambdaFunction(this, 'UpdateLambda', {
 			app: appName,
 			functionName: `${appName}-update-${this.stage}`,
 			loggingFormat: LoggingFormat.TEXT,
@@ -53,16 +53,16 @@ export class SlotSpend extends GuStack {
 			architecture: Architecture.ARM_64,
 		});
 
-		const queryLambdaTask = new LambdaInvoke(this, 'Query Spend', {
+		const queryLambdaTask = new LambdaInvoke(this, 'QuerySpend', {
 			lambdaFunction: queryLambda,
 			outputPath: '$.Payload',
 		});
 
-		const updateLambdaTask = new LambdaInvoke(this, 'Update Spend', {
+		const updateLambdaTask = new LambdaInvoke(this, 'UpdateSpend', {
 			lambdaFunction: updateLambda,
 		});
 
-		new StateMachine(this, `slot-spend-state-machine-${this.stage}`, {
+		new StateMachine(this, `SlotSpendStateMachine${this.stage}`, {
 			definitionBody: DefinitionBody.fromChainable(
 				queryLambdaTask
 					.addRetry({
