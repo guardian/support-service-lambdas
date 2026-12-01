@@ -56,7 +56,6 @@ export const zuoraSubscriptionSchema = z.object({
 						.enum(billingPeriodAlignmentValues)
 						.nullable(),
 					triggerEvent: z.string().optional(),
-					triggerDate: z.coerce.date().nullish(),
 				}),
 			),
 		}),

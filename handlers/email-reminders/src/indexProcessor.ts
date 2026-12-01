@@ -12,7 +12,7 @@ import {
 import type { Outcome } from './stepData';
 import { processorInputSchema } from './stepData';
 
-// Invoked by the state machine's map state, once per subscription
+// Invoked by the state machine's map state, once per subscription and billing date
 export const handler = LambdaHandlerWithServices(
 	z.void(),
 	async (event: unknown, services: ProcessorServices): Promise<Outcome> => {

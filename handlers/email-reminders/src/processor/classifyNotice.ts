@@ -175,10 +175,10 @@ export function classifyNotice(
 	daysBefore: number,
 ): Classification {
 	const billing = dayjs.utc(billingDate).toDate();
+	// Includes ended discounts, which give the last offer end
 	const currentRatePlans = subscription.ratePlans.filter(
 		(ratePlan) => ratePlan.lastChangeType !== 'Remove',
 	);
-	// Discounts are left in, as Zuora caps their end dates at the term end
 	const productRatePlans = currentRatePlans.filter(
 		(ratePlan) => !isDiscountRatePlan(ratePlan) && !hasEnded(ratePlan, billing),
 	);

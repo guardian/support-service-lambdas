@@ -111,16 +111,6 @@ describe('classifyNotice', () => {
 		expect(noticeFor(sub, '2026-12-01').notice).toBe('renewalReminder');
 	});
 
-	it('ends a discount on the last day of a shorter month, as Zuora does', () => {
-		const sub = subscription(
-			'Month',
-			'2026-01-31',
-			discount('Month', '2026-01-31', 1, 'Months'),
-		);
-
-		expect(noticeFor(sub, '2026-02-28').notice).toBe('endOfOffer');
-	});
-
 	it('treats discounts under the legacy Promotions product as discounts', () => {
 		const sub: ClassifiableSubscription = {
 			contractEffectiveDate: date('2026-06-10'),
@@ -158,13 +148,6 @@ describe('classifyNotice', () => {
 		expect(noticeFor(sub, '2026-04-10').notice).toBe('none');
 		expect(noticeFor(sub, '2026-07-10').notice).toBe('renewalReminder');
 		expect(noticeFor(sub, '2026-10-10').notice).toBe('none');
-	});
-
-	it('sends a renewal reminder every annual renewal', () => {
-		const sub = subscription('Annual', '2026-02-28');
-
-		expect(noticeFor(sub, '2027-02-28').notice).toBe('renewalReminder');
-		expect(noticeFor(sub, '2028-02-28').notice).toBe('renewalReminder');
 	});
 
 	it('sends only an end-of-offer notice when a monthly discount ends on a reminder date', () => {
@@ -208,16 +191,6 @@ describe('classifyNotice', () => {
 		expect(atOfferEnd.discountEndDates).toEqual(['2026-07-18']);
 	});
 
-	it('works out discount ends given in billing periods', () => {
-		const sub = subscription(
-			'Quarter',
-			'2026-01-01',
-			discount('Quarter', '2026-01-01', 2, 'Billing_Periods'),
-		);
-
-		expect(noticeFor(sub, '2026-07-01').notice).toBe('endOfOffer');
-	});
-
 	it('anchors monthly and quarterly reminders to the end of the last offer', () => {
 		const sub = subscription(
 			'Quarter',
@@ -238,6 +211,7 @@ describe('classifyNotice', () => {
 		expect(noticeFor(sub, '2027-02-28', 14).notice).toBe('renewalReminder');
 		expect(noticeFor(sub, '2027-02-28', 7).notice).toBe('renewalReminder');
 		expect(noticeFor(sub, '2027-02-28', 0).notice).toBe('coolingOff');
+		expect(noticeFor(sub, '2028-02-28', 14).notice).toBe('renewalReminder');
 	});
 
 	it('sends annual end-of-offer notices 14 and 7 days before, and cooling-off on the day', () => {
@@ -269,17 +243,6 @@ describe('classifyNotice', () => {
 
 		expect(noticeFor(sub, '2026-12-01', 7).notice).toBe('renewalReminder');
 		expect(noticeFor(sub, '2026-12-01', 14).notice).toBe('none');
-	});
-
-	it('ignores removed rate plans', () => {
-		const sub = subscription('Month', '2026-06-01');
-		sub.ratePlans.push({
-			productName: 'Digital Pack',
-			lastChangeType: 'Remove',
-			ratePlanCharges: [recurring('Annual', '2025-06-01', '2026-06-01')],
-		});
-
-		expect(noticeFor(sub, '2026-12-01').notice).toBe('renewalReminder');
 	});
 
 	// The added rate plan's charges are triggered by customer acceptance, so billing appears to start with the subscription

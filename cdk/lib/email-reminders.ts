@@ -141,11 +141,11 @@ export class EmailReminders extends SrStack {
 				mapExecutionType: StateMachineType.EXPRESS,
 				maxConcurrency: 10,
 				toleratedFailurePercentage: 100,
+				// each item is the processor input, including its billing date and days before
 				itemReader: new S3JsonItemReader({
 					bucket,
 					key: JsonPath.stringAt('$.key'),
 				}),
-				// each item is the processor input, including its billing date and days before
 				resultWriterV2: new ResultWriterV2({
 					bucket,
 					prefix: JsonPath.format('{}/results', JsonPath.stringAt('$.folder')),
