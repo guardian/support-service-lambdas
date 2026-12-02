@@ -22,6 +22,7 @@ export class IamPolicies extends SrStack {
 				new AllowS3GetPolicy('gu-reader-revenue-private', [
 					'*/DEV/*',
 					'*/CODE/*',
+					'stripe/test-stripe-regular.private.conf',
 				]),
 				new AllowS3GetPolicy('membership-private', ['DEV/*', 'CODE/*']),
 				new AllowCodeParameterStoreReadPolicy(this),
