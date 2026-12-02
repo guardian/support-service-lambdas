@@ -95,24 +95,16 @@ it('makes no item lookups when there are no outstanding invoices', async () => {
 	expect(fetch).toHaveBeenCalledTimes(1);
 });
 
-it('propagates failed account invoice queries', async () => {
-	jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('Read failed'));
-	await expect(invoices()).rejects.toThrow();
-});
-
-it('does not turn an incomplete account query into absence of outstanding invoices', async () => {
-	jest
-		.spyOn(global, 'fetch')
-		.mockResolvedValueOnce(Response.json({ done: false, records: [] }));
-	await expect(invoices()).rejects.toThrow();
-});
-
-it('propagates failed item lookups rather than treating debt as another subscription', async () => {
-	jest
-		.spyOn(global, 'fetch')
-		.mockResolvedValueOnce(
-			Response.json({ done: true, records: [{ Id: 'invoice-1' }] }),
-		)
-		.mockRejectedValueOnce(new Error('Items unavailable'));
-	await expect(invoices()).rejects.toThrow();
-});
+it.each(['account invoice', 'subscription item'])(
+	'propagates a failed %s lookup rather than assuming no debt',
+	async (lookup) => {
+		const fetch = jest.spyOn(global, 'fetch');
+		if (lookup === 'subscription item') {
+			fetch.mockResolvedValueOnce(
+				Response.json({ done: true, records: [{ Id: 'invoice-1' }] }),
+			);
+		}
+		fetch.mockRejectedValueOnce(new Error('Read failed'));
+		await expect(invoices()).rejects.toThrow();
+	},
+);

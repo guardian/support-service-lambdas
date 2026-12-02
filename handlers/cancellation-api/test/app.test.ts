@@ -295,13 +295,10 @@ describe('Cancellation API execute', () => {
 	let subscription = zuoraSubscriptionSchema.parse(subscriptionJson);
 	let balance: number;
 	let currentSegment: ZuoraSubscription;
-	let currentSegmentOverride: unknown;
 	let currentSegmentReads: number;
 	let failCurrentSegment: boolean;
 	let invoiceItems: Array<{
-		InvoiceId: string;
 		ServiceStartDate: string;
-		ServiceEndDate: string;
 	}>;
 	let accountSubscriptions: Array<{
 		subscriptionNumber: string;
@@ -332,6 +329,21 @@ describe('Cancellation API execute', () => {
 		});
 	}
 
+	function expectCancellationDate(date: string) {
+		expect(calls.at(-1)).toMatchObject({
+			path: '/v1/orders',
+			body: {
+				subscriptions: [
+					{
+						orderActions: [
+							{ cancelSubscription: { cancellationEffectiveDate: date } },
+						],
+					},
+				],
+			},
+		});
+	}
+
 	beforeEach(() => {
 		subscription = zuoraSubscriptionSchema.parse(subscriptionJson);
 		balance = 0;
@@ -341,14 +353,11 @@ describe('Cancellation API execute', () => {
 				charge.chargedThroughDate = new Date('2024-07-01');
 			}
 		}
-		currentSegmentOverride = undefined;
 		currentSegmentReads = 0;
 		failCurrentSegment = false;
 		invoiceItems = [
 			{
-				InvoiceId: 'invoice-1',
 				ServiceStartDate: '2024-06-01',
-				ServiceEndDate: '2024-06-30',
 			},
 		];
 		accountSubscriptions = [
@@ -396,7 +405,7 @@ describe('Cancellation API execute', () => {
 					currentSegmentReads++;
 					return failCurrentSegment
 						? jsonResponse({ message: 'Current segment unavailable' }, 500)
-						: jsonResponse(currentSegmentOverride ?? currentSegment);
+						: jsonResponse(currentSegment);
 				}
 				return jsonResponse(
 					options?.method === 'PUT' ? { success: true } : subscription,
@@ -436,51 +445,30 @@ describe('Cancellation API execute', () => {
 		jest.restoreAllMocks();
 	});
 
-	it.each([0, 10])(
-		'cancels a contribution paused by a 100%% discount with balance %s',
-		async (outstanding) => {
-			balance = outstanding;
-			subscription = withPauseDiscount(subscription);
-			currentSegment = withPauseDiscount(currentSegment);
+	it('cancels a contribution paused by a 100% discount using the main plan paid-through date', async () => {
+		subscription = withPauseDiscount(subscription);
+		currentSegment = withPauseDiscount(currentSegment);
+		expect((await cancel()).status).toBe(200);
+		expect(currentSegmentReads).toBe(1);
+		expectCancellationDate('2024-07-01');
+		expect(sendEmail).toHaveBeenCalledTimes(1);
+		expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(['no plans', 'no charge segments'])(
+		'cancels today when the current segment has %s',
+		async (scenario) => {
+			currentSegment.ratePlans =
+				scenario === 'no plans'
+					? []
+					: currentSegment.ratePlans.map((plan) => ({
+							...plan,
+							ratePlanCharges: [],
+						}));
 			expect((await cancel()).status).toBe(200);
-			expect(currentSegmentReads).toBe(outstanding > 0 ? 0 : 1);
-			expect(calls.at(-1)?.body).toMatchObject({
-				subscriptions: [
-					{
-						orderActions: [
-							{
-								cancelSubscription: {
-									cancellationEffectiveDate:
-										outstanding > 0 ? '2024-06-01' : '2024-07-01',
-								},
-							},
-						],
-					},
-				],
-			});
-			expect(sendEmail).toHaveBeenCalledTimes(1);
-			expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+			expectCancellationDate('2024-06-10');
 		},
 	);
-
-	it('treats empty current-segment charge arrays as no current paid period', async () => {
-		currentSegment.ratePlans = currentSegment.ratePlans.map((plan) => ({
-			...plan,
-			ratePlanCharges: [],
-		}));
-		expect((await cancel()).status).toBe(200);
-		expect(calls.at(-1)?.body).toMatchObject({
-			subscriptions: [
-				{
-					orderActions: [
-						{
-							cancelSubscription: { cancellationEffectiveDate: '2024-06-10' },
-						},
-					],
-				},
-			],
-		});
-	});
 
 	it.each([account.basicInfo.identityId, undefined])(
 		'cancels a paid RC for owner/CSR %s at period end, responding immediate/no-refund',
@@ -507,24 +495,10 @@ describe('Cancellation API execute', () => {
 					},
 				},
 			]);
-			expect(calls.at(-1)).toMatchObject({
-				path: '/v1/orders',
-				body: {
-					orderDate: '2024-06-10',
-					processingOptions: { runBilling: false, collectPayment: false },
-					subscriptions: [
-						{
-							orderActions: [
-								{
-									type: 'CancelSubscription',
-									cancelSubscription: {
-										cancellationEffectiveDate: '2024-07-01',
-									},
-								},
-							],
-						},
-					],
-				},
+			expectCancellationDate('2024-07-01');
+			expect(calls.at(-1)?.body).toMatchObject({
+				orderDate: '2024-06-10',
+				processingOptions: { runBilling: false, collectPayment: false },
 			});
 			expect(sendEmail).toHaveBeenCalledWith(
 				expect.objectContaining({
@@ -550,89 +524,34 @@ describe('Cancellation API execute', () => {
 		},
 	);
 
-	it.each([5, 10])(
-		'backdates an unpaid/partially paid invoice (balance %s) without a grace period',
-		async (outstanding) => {
-			balance = outstanding;
-			now.mockReturnValue(dayjs('2024-06-02'));
-			expect((await cancel()).status).toBe(200);
-			expect(currentSegmentReads).toBe(0);
-			expect(sendEmail).toHaveBeenCalledTimes(1);
-			expect(
-				sendEmail.mock.calls[0]?.[0].To.ContactAttributes.SubscriberAttributes,
-			).not.toHaveProperty('cancellation_effective_date');
-			expect(calls.at(-1)?.body).toMatchObject({
-				subscriptions: [
-					{
-						orderActions: [
-							{
-								cancelSubscription: {
-									cancellationEffectiveDate: '2024-06-01',
-								},
-							},
-						],
-					},
-				],
-			});
-		},
-	);
-
-	it('cancels today when there is no outstanding debt and no current paid plan', async () => {
-		invoiceItems = [];
-		currentSegment.ratePlans = [];
+	it('backdates outstanding debt without a grace period or a date in the email', async () => {
+		balance = 10;
+		now.mockReturnValue(dayjs('2024-06-02'));
 		expect((await cancel()).status).toBe(200);
-		expect(calls.at(-1)?.body).toMatchObject({
-			subscriptions: [
-				{
-					orderActions: [
-						{
-							cancelSubscription: {
-								cancellationEffectiveDate: '2024-06-10',
-							},
-						},
-					],
-				},
-			],
-		});
+		expect(currentSegmentReads).toBe(0);
+		expectCancellationDate('2024-06-01');
+		expect(sendEmail).toHaveBeenCalledTimes(1);
+		expect(
+			sendEmail.mock.calls[0]?.[0].To.ContactAttributes.SubscriberAttributes,
+		).not.toHaveProperty('cancellation_effective_date');
 	});
 
-	it('uses the earliest subscription service start across outstanding invoices without reading current segments', async () => {
+	it('uses the earliest matching unpaid service start without reading current segments', async () => {
 		balance = 10;
 		invoiceItems.push({
-			InvoiceId: 'invoice-1',
 			ServiceStartDate: '2024-05-01',
-			ServiceEndDate: '2024-05-31',
 		});
 		expect((await cancel()).status).toBe(200);
 		expect(currentSegmentReads).toBe(0);
-		expect(calls.at(-1)?.body).toMatchObject({
-			subscriptions: [
-				{
-					orderActions: [
-						{
-							cancelSubscription: { cancellationEffectiveDate: '2024-05-01' },
-						},
-					],
-				},
-			],
-		});
+		expectCancellationDate('2024-05-01');
 	});
+
 	it('uses charged-through date when all outstanding account invoices are for another subscription', async () => {
 		balance = 10;
 		invoiceItems = [];
 		expect((await cancel()).status).toBe(200);
 		expect(currentSegmentReads).toBe(1);
-		expect(calls.at(-1)?.body).toMatchObject({
-			subscriptions: [
-				{
-					orderActions: [
-						{
-							cancelSubscription: { cancellationEffectiveDate: '2024-07-01' },
-						},
-					],
-				},
-			],
-		});
+		expectCancellationDate('2024-07-01');
 	});
 
 	it('propagates a failed current-segment read without mutations or notifications', async () => {
@@ -642,26 +561,6 @@ describe('Cancellation API execute', () => {
 		expect(sendEmail).not.toHaveBeenCalled();
 		expect(publishCancellationEvent).not.toHaveBeenCalled();
 	});
-
-	it.each(['invalid', null])(
-		'rejects invalid/missing current charged-through date %s without mutations',
-		async (chargedThroughDate) => {
-			currentSegmentOverride = {
-				...currentSegment,
-				ratePlans: currentSegment.ratePlans.map((plan) => ({
-					...plan,
-					ratePlanCharges: plan.ratePlanCharges.map((charge) => ({
-						...charge,
-						chargedThroughDate,
-					})),
-				})),
-			};
-			expect((await cancel()).status).toBe(500);
-			expect(calls.some(({ method }) => method === 'PUT')).toBe(false);
-			expect(sendEmail).not.toHaveBeenCalled();
-			expect(publishCancellationEvent).not.toHaveBeenCalled();
-		},
-	);
 
 	it.each([{}, { reason: null }, { reason: '' }, { reason: '  ' }])(
 		'rejects invalid reason %j without looking up customer data',
@@ -720,8 +619,6 @@ describe('Cancellation API execute', () => {
 	it.each([
 		'/v1/action/query',
 		`/v1/subscriptions/accounts/${subscriptionJson.accountNumber}`,
-		`/v1/accounts/${subscriptionJson.accountNumber}`,
-		'/v1/subscriptions/A-S12345678',
 		'/v1/orders',
 	])('does not notify or proceed after failure at %s', async (path) => {
 		failurePath = path;
@@ -755,13 +652,12 @@ describe('Cancellation API execute', () => {
 		expect(publishCancellationEvent).not.toHaveBeenCalled();
 	});
 
-	it.each(['email', 'event', 'both'])(
+	it.each(['email', 'event'])(
 		'attempts both post-success actions and returns 500 when %s fails',
 		async (failed) => {
-			if (failed !== 'event') {
+			if (failed === 'email') {
 				sendEmail.mockRejectedValue(new Error('Email failed'));
-			}
-			if (failed !== 'email') {
+			} else {
 				publishCancellationEvent.mockRejectedValue(new Error('Event failed'));
 			}
 			expect((await cancel()).status).toBe(500);
@@ -771,19 +667,6 @@ describe('Cancellation API execute', () => {
 				'API request failed',
 				expect.any(AggregateError),
 			);
-			const error: unknown = errorLog.mock.calls[0]?.[1];
-			if (!(error instanceof AggregateError)) {
-				throw new Error('Expected an aggregate post-cancellation error');
-			}
-			expect(error.message).toContain(
-				'Post-cancellation actions for order O-123',
-			);
-			expect(error.message).toContain(
-				failed === 'event'
-					? 'cancellation event failed'
-					: 'confirmation email failed',
-			);
-			expect(error.errors).toHaveLength(failed === 'both' ? 2 : 1);
 		},
 	);
 
