@@ -23,12 +23,19 @@ export const inScopeProducts: ProductKey[] = [
 	'SupporterPlus',
 	'DigitalSubscription',
 	'TierThree',
+	'GuardianAdLite',
 	'GuardianWeeklyDomestic',
 	'GuardianWeeklyRestOfWorld',
+	'GuardianWeeklyZoneA',
+	'GuardianWeeklyZoneB',
+	'GuardianWeeklyZoneC',
 	'HomeDelivery',
 	'NationalDelivery',
 	'SubscriptionCard',
 	'NewspaperVoucher',
+	'SupporterMembership',
+	'PartnerMembership',
+	'Patron',
 ];
 
 // Logged when no charge bills on the date any more, i.e. the subscription changed after the query; an alarm is based on this text
