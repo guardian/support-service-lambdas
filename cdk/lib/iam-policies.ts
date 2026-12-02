@@ -162,6 +162,7 @@ class AllowCodeParameterStoreReadPolicy extends PolicyStatement {
 				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/email-config/test/`,
 				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/identity-config/test/`,
 				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/recaptcha-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/paypal-config/test/`,
 			],
 		});
 	}
