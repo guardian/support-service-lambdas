@@ -1,5 +1,6 @@
 import dayjs, { type Dayjs } from 'dayjs';
 import utcPlugin from 'dayjs/plugin/utc';
+import { zuoraDateFormat } from '@modules/zuora/utils';
 
 dayjs.extend(utcPlugin);
 
@@ -57,8 +58,6 @@ const billingPeriodMonths: Record<string, number> = {
 };
 
 const utc = (date: Date) => dayjs.utc(date);
-
-const formatDate = (date: Dayjs) => date.format('YYYY-MM-DD');
 
 const latest = (dates: Dayjs[]) =>
 	dates.reduce<Dayjs | undefined>(
@@ -280,10 +279,10 @@ export function classifyNotice(
 		}),
 		productName: activeProductRatePlan.productName,
 		billingPeriod,
-		billingStartDate: formatDate(billingStart),
-		productSwitchDate: lastProductSwitch && formatDate(lastProductSwitch),
-		anchorDate: formatDate(anchor),
+		billingStartDate: zuoraDateFormat(billingStart),
+		productSwitchDate: lastProductSwitch && zuoraDateFormat(lastProductSwitch),
+		anchorDate: zuoraDateFormat(anchor),
 		monthsSinceAnchor,
-		discountEndDates: discountEnds.map(formatDate),
+		discountEndDates: discountEnds.map(zuoraDateFormat),
 	};
 }
