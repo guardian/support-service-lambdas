@@ -9,7 +9,10 @@ import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { toPence } from '../money';
 import { PermanentError } from '../permanentError';
 import { getRefundKey } from '../refundKey';
-import { getPaymentInvoiceIds } from '../zuora/invoicePayment';
+import {
+	getPaymentInvoiceIds,
+	getPaymentRefundAmount,
+} from '../zuora/invoicePayment';
 import type { Refund } from '../zuora/refund';
 import {
 	createRefund as createZuoraRefund,
@@ -113,6 +116,7 @@ export async function createRefund(
 		refund = existingRefund;
 	} else {
 		await assertPaymentOnlyForInvoice(zuoraClient, paymentId, invoiceId);
+		await assertPaymentNotRefunded(zuoraClient, paymentId);
 		const refundId = await createZuoraRefund({
 			zuoraClient,
 			paymentId,
@@ -147,6 +151,22 @@ async function assertPaymentOnlyForInvoice(
 	if (invoiceIds.some((id) => id !== invoiceId)) {
 		throw new PermanentError(
 			`Payment ${paymentId} was applied to invoices ${invoiceIds.join(', ')}, not just invoice ${invoiceId}`,
+		);
+	}
+}
+
+/**
+ * We only ever refund a payment once, so if it has already been refunded, this refund was most likely created by an
+ * earlier attempt that failed before returning. Failing stops a second refund if the comment search missed it.
+ */
+async function assertPaymentNotRefunded(
+	zuoraClient: ZuoraClient,
+	paymentId: string,
+): Promise<void> {
+	const refundAmount = await getPaymentRefundAmount(zuoraClient, paymentId);
+	if (refundAmount !== 0) {
+		throw new PermanentError(
+			`Payment ${paymentId} has already had ${refundAmount} refunded`,
 		);
 	}
 }

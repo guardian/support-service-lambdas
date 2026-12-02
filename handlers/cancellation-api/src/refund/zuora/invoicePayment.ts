@@ -82,3 +82,17 @@ export async function getPaymentInvoiceIds(
 	}
 	return [...new Set(records.map(({ InvoiceId }) => InvoiceId))];
 }
+
+/**
+ * Gets how much of a payment has already been refunded.
+ */
+export async function getPaymentRefundAmount(
+	zuoraClient: ZuoraClient,
+	paymentId: string,
+): Promise<number> {
+	const { RefundAmount } = await zuoraClient.get(
+		`/v1/object/payment/${paymentId}`,
+		z.object({ RefundAmount: z.number() }),
+	);
+	return RefundAmount;
+}

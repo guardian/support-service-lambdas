@@ -4,7 +4,10 @@ import {
 	getRefundablePaymentId,
 } from '../../../src/refund/handlers/createRefund';
 import { PermanentError } from '../../../src/refund/permanentError';
-import { getPaymentInvoiceIds } from '../../../src/refund/zuora/invoicePayment';
+import {
+	getPaymentInvoiceIds,
+	getPaymentRefundAmount,
+} from '../../../src/refund/zuora/invoicePayment';
 import {
 	createRefund as createZuoraRefund,
 	getRefund,
@@ -26,6 +29,7 @@ describe('createRefund', () => {
 	beforeEach(() => {
 		jest.resetAllMocks();
 		jest.mocked(getPaymentInvoiceIds).mockResolvedValue(['invoice-1']);
+		jest.mocked(getPaymentRefundAmount).mockResolvedValue(0);
 	});
 
 	it('refunds the payment with the refund key as its comment', async () => {
@@ -104,6 +108,16 @@ describe('createRefund', () => {
 			PermanentError,
 		);
 		expect(getPaymentInvoiceIds).toHaveBeenCalledWith(zuoraClient, 'payment-1');
+		expect(createZuoraRefund).not.toHaveBeenCalled();
+	});
+
+	it('fails permanently without refunding if the payment has already been refunded', async () => {
+		jest.mocked(getRefundsByComment).mockResolvedValue([]);
+		jest.mocked(getPaymentRefundAmount).mockResolvedValue(12);
+
+		await expect(createRefund(zuoraClient, input)).rejects.toThrow(
+			'Payment payment-1 has already had 12 refunded',
+		);
 		expect(createZuoraRefund).not.toHaveBeenCalled();
 	});
 });
