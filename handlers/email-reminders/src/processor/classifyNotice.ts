@@ -107,7 +107,7 @@ function billingStartDate(
 
 // Charges end at the term end, but the subscription renews then, so they carry on.
 // The term end needn't be a billing date, e.g. after a product switch moves the billing day.
-const endsBefore = (ratePlan: RatePlan, date: Date, termEnd: Date) =>
+const ratePlanEndsBefore = (ratePlan: RatePlan, date: Date, termEnd: Date) =>
 	ratePlan.ratePlanCharges.every(
 		(charge) =>
 			charge.effectiveEndDate.getTime() !== termEnd.getTime() &&
@@ -115,20 +115,27 @@ const endsBefore = (ratePlan: RatePlan, date: Date, termEnd: Date) =>
 	);
 
 // An introductory plan such as Guardian Weekly's 6 for 6 ends on a billing date, when the main plan takes over
-function currentProductRatePlans(
+function getActiveProductRatePlans(
 	ratePlans: RatePlan[],
 	billing: Date,
 	termEnd: Date,
 ) {
-	const notEnded = ratePlans.filter(
+	const activeOnBillingDate = ratePlans.filter(
 		(ratePlan) =>
-			!isDiscountRatePlan(ratePlan) && !endsBefore(ratePlan, billing, termEnd),
+			!isDiscountRatePlan(ratePlan) &&
+			!ratePlanEndsBefore(ratePlan, billing, termEnd),
 	);
-	const continuing = notEnded.filter(
+	const activeOnAndAfterBillingDate = activeOnBillingDate.filter(
 		(ratePlan) =>
-			!endsBefore(ratePlan, utc(billing).add(1, 'day').toDate(), termEnd),
+			!ratePlanEndsBefore(
+				ratePlan,
+				utc(billing).add(1, 'day').toDate(),
+				termEnd,
+			),
 	);
-	return continuing.length > 0 ? continuing : notEnded;
+	return activeOnAndAfterBillingDate.length > 0
+		? activeOnAndAfterBillingDate
+		: activeOnBillingDate;
 }
 
 // A product or billing frequency switch removes the old product rate plan, ending its charges on the switch date.
@@ -196,19 +203,23 @@ export function classifyNotice(
 	const currentRatePlans = subscription.ratePlans.filter(
 		(ratePlan) => ratePlan.lastChangeType !== 'Remove',
 	);
-	const productRatePlans = currentProductRatePlans(
+	const activeProductRatePlans = getActiveProductRatePlans(
 		currentRatePlans,
 		billing,
 		subscription.termEndDate,
 	);
-	const [productRatePlan, ...otherRatePlans] = productRatePlans;
-	if (productRatePlan === undefined || otherRatePlans.length > 0) {
+	const [activeProductRatePlan, ...otherActiveProductRatePlans] =
+		activeProductRatePlans;
+	if (
+		activeProductRatePlan === undefined ||
+		otherActiveProductRatePlans.length > 0
+	) {
 		return {
 			status: 'unsupported',
-			reason: `expected one product rate plan, found ${productRatePlans.length}`,
+			reason: `expected one product rate plan, found ${activeProductRatePlans.length}`,
 		};
 	}
-	const productCharge = productRatePlan.ratePlanCharges.find(
+	const productCharge = activeProductRatePlan.ratePlanCharges.find(
 		(charge) => charge.type === 'Recurring',
 	);
 	const billingPeriod = productCharge?.billingPeriod;
@@ -230,7 +241,8 @@ export function classifyNotice(
 			start: charge.effectiveStartDate,
 			end: discountEndDate(charge, periodMonths),
 		}));
-	// An offer only ends when no other discount carries on, e.g. a free period followed by an ongoing discount
+	// An offer only ends when no other discount carries on, as the price doesn't go up.
+	// Usually a cancellation save discount followed by another one, booked together or before the first ends.
 	const isStillDiscounted = (date: Date) =>
 		discountPeriods.some(
 			({ start, end }) =>
@@ -250,7 +262,7 @@ export function classifyNotice(
 	// Including a switch on the billing date, which starts the new product's billing rather than renewing
 	const lastProductSwitch = latestUpTo(
 		billing,
-		productSwitchDates(subscription, productRatePlan, billingPeriod),
+		productSwitchDates(subscription, activeProductRatePlan, billingPeriod),
 	);
 	// An offer ending on the billing date gives its own notices, see noticeFor
 	const lastOfferEnd = latestUpTo(billing, discountEnds);
@@ -270,7 +282,7 @@ export function classifyNotice(
 			isOfferEnd: discountEndDates.includes(billingDate),
 			monthsSinceAnchor,
 		}),
-		productName: productRatePlan.productName,
+		productName: activeProductRatePlan.productName,
 		billingPeriod,
 		billingStartDate: utc(billingStart).format('YYYY-MM-DD'),
 		productSwitchDate:
