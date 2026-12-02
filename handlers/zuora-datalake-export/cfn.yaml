@@ -3,6 +3,10 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: Zuora to Datalake export https://github.com/guardian/support-service-lambdas/tree/main/handlers/zuora-datalake-export
 
 Parameters:
+    DeployBucket:
+        Description: Bucket containing the deployment artifacts
+        Type: AWS::SSM::Parameter::Value<String>
+        Default: /account/services/artifact.bucket
     Stage:
         Description: Stage name
         Type: String
@@ -62,7 +66,7 @@ Resources:
             FunctionName:
                 !Sub zuora-datalake-export-${Stage}
             Code:
-                S3Bucket: support-service-lambdas-dist
+                S3Bucket: !Ref DeployBucket
                 S3Key: !Sub membership/${Stage}/zuora-datalake-export/zuora-datalake-export.jar
             Handler: com.gu.zuora.datalake.export.ExportLambda::handle
             Environment:

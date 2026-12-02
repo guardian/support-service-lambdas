@@ -3,6 +3,10 @@ Transform: AWS::Serverless-2016-10-31
 Description: Lambda for cleaning up SF CODE
 
 Parameters:
+  DeployBucket:
+    Description: Bucket containing the deployment artifacts
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /account/services/artifact.bucket
   Stage:
     Description: Stage name
     Type: String
@@ -32,7 +36,7 @@ Resources:
         !Sub dev-env-cleaner-${Stage}
       Handler: com.gu.cleaner.Handler::handleRequest
       CodeUri:
-        Bucket: support-service-lambdas-dist
+        Bucket: !Ref DeployBucket
         Key: !Sub membership/${Stage}/dev-env-cleaner/dev-env-cleaner.jar
       MemorySize: 2048
       Runtime: java21
