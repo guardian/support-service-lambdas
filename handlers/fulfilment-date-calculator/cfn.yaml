@@ -3,6 +3,10 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: Generate files in S3 bucket containing relevant fulfilment-related dates, for example, acquisitionsStartDate, holidayStopFirstAvailableDate, etc.
 
 Parameters:
+  DeployBucket:
+    Description: Bucket containing the deployment artifacts
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /account/services/artifact.bucket
   Stage:
     Description: Stage name
     Type: String
@@ -91,7 +95,7 @@ Resources:
       FunctionName:
         !Sub fulfilment-date-calculator-${Stage}
       Code:
-        S3Bucket: support-service-lambdas-dist
+        S3Bucket: !Ref DeployBucket
         S3Key: !Sub membership/${Stage}/fulfilment-date-calculator/fulfilment-date-calculator.jar
       Handler: com.gu.supporter.fulfilment.Handler::handle
       Environment:

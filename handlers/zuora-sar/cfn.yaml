@@ -2,6 +2,10 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: Performs Subject Access Requests against Zuora
 
 Parameters:
+    DeployBucket:
+        Description: Bucket containing the deployment artifacts
+        Type: AWS::SSM::Parameter::Value<String>
+        Default: /account/services/artifact.bucket
     Stage:
         Description: Stage name
         Type: String
@@ -169,7 +173,7 @@ Resources:
             FunctionName:
                 !Sub zuora-baton-sar-lambda-${Stage}
             Code:
-                S3Bucket: support-service-lambdas-dist
+                S3Bucket: !Ref DeployBucket
                 S3Key: !Sub membership/${Stage}/zuora-sar/zuora-sar.jar
             Handler: com.gu.zuora.sar.Handler::handleSar
             Environment:
@@ -194,7 +198,7 @@ Resources:
             FunctionName:
               !Sub zuora-baton-perform-sar-lambda-${Stage}
             Code:
-                S3Bucket: support-service-lambdas-dist
+                S3Bucket: !Ref DeployBucket
                 S3Key: !Sub membership/${Stage}/zuora-sar/zuora-sar.jar
             Handler: com.gu.zuora.sar.Handler::handlePerformSar
             Environment:
