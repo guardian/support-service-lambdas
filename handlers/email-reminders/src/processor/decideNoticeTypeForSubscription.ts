@@ -2,10 +2,7 @@ import dayjs from 'dayjs';
 import utcPlugin from 'dayjs/plugin/utc';
 import { z } from 'zod';
 import { logger } from '@modules/logger/logger';
-import type {
-	ProductKey,
-	ZuoraProductKey,
-} from '@modules/product-catalog/productCatalog';
+import type { ProductKey } from '@modules/product-catalog/productCatalog';
 import { zuoraCatalogToProductKey } from '@modules/product-catalog/zuoraToProductNameMappings';
 import { zuoraSubscriptionSchema } from '@modules/zuora/types';
 import type { Outcome, ProcessorInput } from '../stepData';
@@ -26,11 +23,12 @@ export type ProcessorServices = {
 	) => Promise<ReminderSubscription>;
 };
 
-// Every Zuora product must be listed, so a new product needs a decision on whether it gets notices
-const inScopeProducts: Partial<Record<ProductKey, boolean>> = {
+// Every product must be listed, so a new product needs a decision on whether it gets notices; Stripe products are never in Zuora
+const inScopeProducts: Record<ProductKey, boolean> = {
 	Contribution: false,
 	DigitalSubscription: true,
 	GuardianAdLite: true,
+	GuardianPatron: false,
 	GuardianWeeklyDomestic: true,
 	GuardianWeeklyRestOfWorld: true,
 	GuardianWeeklyZoneA: true,
@@ -39,15 +37,16 @@ const inScopeProducts: Partial<Record<ProductKey, boolean>> = {
 	HomeDelivery: true,
 	NationalDelivery: true,
 	NewspaperVoucher: true,
+	OneTimeContribution: false,
 	PartnerMembership: true,
 	Patron: true,
 	SubscriptionCard: true,
 	SupporterMembership: true,
 	SupporterPlus: true,
 	TierThree: true,
-} satisfies Record<ZuoraProductKey, boolean>;
+};
 
-const isInScope = (key: ProductKey) => inScopeProducts[key] === true;
+const isInScope = (key: ProductKey) => inScopeProducts[key];
 
 // Logged when no charge bills on the date any more, i.e. the subscription changed after the query; an alarm is based on this text
 export const chargeNotBillingMessage = 'EMAIL_REMINDER_CHARGE_NOT_BILLING';
