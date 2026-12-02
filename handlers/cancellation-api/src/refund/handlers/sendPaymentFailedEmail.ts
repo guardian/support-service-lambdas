@@ -25,11 +25,11 @@ const sendPaymentFailedEmailInputSchema = z.object({
 export const handler = async (
 	event: unknown,
 ): Promise<Record<string, never>> => {
+	logger.resetContext();
 	const { invoiceId, paymentId, ...input } = parseStepInput(
 		sendPaymentFailedEmailInputSchema,
 		event,
 	);
-	logger.resetContext();
 	logger.mutableAddContext(input.subscriptionNumber);
 	const stage = stageFromEnvironment();
 	const zuoraClient = await ZuoraClient.create(stage);
