@@ -1,0 +1,124 @@
+import { z } from 'zod';
+import { logger } from '@modules/logger/logger';
+import { type ProductKey } from '@modules/product-catalog/productCatalog';
+import { zuoraCatalogToProductKey } from '@modules/product-catalog/zuoraToProductNameMappings';
+import { zuoraSubscriptionSchema } from '@modules/zuora/types';
+import type { Outcome, ProcessorInput } from '../stepData';
+import type { Classification } from './classifyNotice';
+import { classifyNotice, isDiscountRatePlan } from './classifyNotice';
+
+export const reminderSubscriptionSchema = zuoraSubscriptionSchema.extend({
+	autoRenew: z.boolean(),
+});
+
+export type ReminderSubscription = z.infer<typeof reminderSubscriptionSchema>;
+
+export type ProcessorServices = {
+	getSubscription: (
+		subscriptionNumber: string,
+	) => Promise<ReminderSubscription>;
+};
+
+export const inScopeProducts: ProductKey[] = [
+	'SupporterPlus',
+	'DigitalSubscription',
+	'TierThree',
+	'GuardianWeeklyDomestic',
+	'GuardianWeeklyRestOfWorld',
+	'HomeDelivery',
+	'NationalDelivery',
+	'SubscriptionCard',
+	'NewspaperVoucher',
+];
+
+// Logged when no charge bills on the date any more, i.e. the subscription changed after the query; an alarm is based on this text
+export const chargeNotBillingMessage = 'EMAIL_REMINDER_CHARGE_NOT_BILLING';
+export const outcomeMessage = 'EMAIL_REMINDER_OUTCOME';
+
+export function processBillingDate(
+	subscription: ReminderSubscription,
+	message: ProcessorInput,
+): Outcome {
+	const isBillingDate = (date: Date | null) =>
+		date?.toISOString().slice(0, 10) === message.billingDate;
+	// On the billing date the bill run may already have billed the charge, see queryZuora
+	const billsOnDate = (charge: {
+		chargedThroughDate: Date | null;
+		processedThroughDate: Date | null;
+	}) =>
+		isBillingDate(charge.chargedThroughDate) ||
+		(message.daysBefore === 0 && isBillingDate(charge.processedThroughDate));
+	if (
+		!subscription.ratePlans
+			.flatMap((ratePlan) => ratePlan.ratePlanCharges)
+			.some(billsOnDate)
+	) {
+		logger.error(chargeNotBillingMessage, message);
+		return { outcome: 'chargeNotBilling' };
+	}
+	// The query matches any charge, but the classifier assumes the product itself bills on the date.
+	// A replacement plan, e.g. after a price rise, has no charged-through date until it starts, so the removed plan it replaces carries the date.
+	const productBillsOnDate = subscription.ratePlans
+		.filter((ratePlan) => !isDiscountRatePlan(ratePlan))
+		.flatMap((ratePlan) =>
+			ratePlan.lastChangeType === 'Remove'
+				? ratePlan.ratePlanCharges.filter((charge) =>
+						isBillingDate(charge.effectiveEndDate),
+					)
+				: ratePlan.ratePlanCharges,
+		)
+		.some(billsOnDate);
+	if (!productBillsOnDate) {
+		const outcome: Outcome = {
+			outcome: 'notDue',
+			reason: 'only a discount or credit bills on this date',
+		};
+		logger.log(outcomeMessage, { ...message, outcome });
+		return outcome;
+	}
+
+	const classification = classifyNotice(
+		subscription,
+		message.billingDate,
+		message.daysBefore,
+	);
+	const productKeys = subscription.ratePlans
+		.filter((ratePlan) => ratePlan.lastChangeType !== 'Remove')
+		.map((ratePlan) => zuoraCatalogToProductKey[ratePlan.productName])
+		.filter((key) => key !== undefined);
+	const inScopeProduct = productKeys.some((key) =>
+		inScopeProducts.includes(key),
+	);
+	const eligible =
+		subscription.status === 'Active' &&
+		subscription.autoRenew &&
+		inScopeProduct;
+	const outcome = toOutcome(eligible, classification);
+
+	logger.log(outcomeMessage, {
+		...message,
+		status: subscription.status,
+		autoRenew: subscription.autoRenew,
+		productKeys,
+		inScopeProduct,
+		eligible,
+		contractEffectiveDate: subscription.contractEffectiveDate,
+		termEndDate: subscription.termEndDate,
+		classification,
+		outcome,
+	});
+	return outcome;
+}
+
+function toOutcome(eligible: boolean, classification: Classification): Outcome {
+	if (!eligible) {
+		return { outcome: 'ineligible' };
+	}
+	if (classification.status === 'unsupported') {
+		return { outcome: 'unsupported', reason: classification.reason };
+	}
+	return {
+		outcome:
+			classification.notice === 'none' ? 'notDue' : classification.notice,
+	};
+}
