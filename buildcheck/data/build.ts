@@ -670,6 +670,10 @@ const slotSpend: HandlerDefinition = {
 	],
 	entryPoints: ['src/handlers/*.ts'],
 	outbase: 'src/handlers',
+	dependencies: {
+		...dep['@aws-sdk/client-dynamodb'],
+		...dep['@aws-sdk/util-dynamodb'],
+	},
 	devDependencies: {
 		...devDeps['@types/aws-lambda'],
 	},
