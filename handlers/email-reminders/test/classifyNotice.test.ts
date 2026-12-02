@@ -42,6 +42,7 @@ const subscription = (
 ): ClassifiableSubscription => ({
 	contractEffectiveDate: date(startDate),
 	customerAcceptanceDate: date(startDate),
+	termEndDate: date('2099-01-01'),
 	ratePlans: [
 		{
 			productName: 'Supporter Plus',
@@ -85,6 +86,7 @@ describe('classifyNotice', () => {
 		const sub: ClassifiableSubscription = {
 			contractEffectiveDate: date('2022-05-14'),
 			customerAcceptanceDate: date('2022-05-30'),
+			termEndDate: date('2099-01-01'),
 			ratePlans: [
 				{
 					productName: 'Digital Pack',
@@ -281,6 +283,7 @@ describe('classifyNotice', () => {
 		const sub: ClassifiableSubscription = {
 			contractEffectiveDate: date('2026-01-01'),
 			customerAcceptanceDate: date('2026-01-01'),
+			termEndDate: date('2027-01-01'),
 			ratePlans: [
 				{
 					productName: 'Guardian Weekly - Domestic',
@@ -310,6 +313,16 @@ describe('classifyNotice', () => {
 		];
 
 		expect(noticeFor(sub, '2027-01-01', 14).notice).toBe('renewalReminder');
+	});
+
+	it('treats a product plan as renewing when the term ends before the billing date', () => {
+		const sub = switched('Month', '2026-06-08');
+		sub.termEndDate = date('2026-12-03');
+		sub.ratePlans[0]!.ratePlanCharges = [
+			recurring('Month', '2026-06-08', '2026-12-03'),
+		];
+
+		expect(noticeFor(sub, '2026-12-08').notice).toBe('renewalReminder');
 	});
 
 	it('does not classify subscriptions it does not understand', () => {
