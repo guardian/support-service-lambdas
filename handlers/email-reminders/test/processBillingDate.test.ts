@@ -89,6 +89,18 @@ describe('processBillingDate', () => {
 		expect(logSpy).not.toHaveBeenCalledWith(outcomeMessage, expect.anything());
 	});
 
+	it('does not report out-of-scope products that no longer bill on the date', () => {
+		const contribution = {
+			...subscription,
+			ratePlans: [{ ...subscription.ratePlans[0], productName: 'Contributor' }],
+		} as unknown as ReminderSubscription;
+
+		expect(processBillingDate(contribution, message('2026-12-10'))).toEqual({
+			outcome: 'ineligible',
+		});
+		expect(errorSpy).not.toHaveBeenCalled();
+	});
+
 	it('on the billing date, accepts a charge the bill run has already billed', () => {
 		// processedThroughDate is 2026-11-09 and chargedThroughDate has moved on to 2026-12-09
 		expect(

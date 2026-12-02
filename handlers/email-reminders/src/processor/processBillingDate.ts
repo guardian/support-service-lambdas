@@ -39,6 +39,30 @@ export function processBillingDate(
 	subscription: ReminderSubscription,
 	message: ProcessorInput,
 ): Outcome {
+	const productKeys = subscription.ratePlans
+		.filter((ratePlan) => ratePlan.lastChangeType !== 'Remove')
+		.map((ratePlan) => zuoraCatalogToProductKey[ratePlan.productName])
+		.filter((key) => key !== undefined);
+	const inScopeProduct = productKeys.some((key) =>
+		inScopeProducts.includes(key),
+	);
+	const eligible =
+		subscription.status === 'Active' &&
+		subscription.autoRenew &&
+		inScopeProduct;
+	const eligibility = {
+		status: subscription.status,
+		autoRenew: subscription.autoRenew,
+		productKeys,
+		inScopeProduct,
+		eligible,
+	};
+	if (!eligible) {
+		const outcome: Outcome = { outcome: 'ineligible' };
+		logger.log(outcomeMessage, { ...message, ...eligibility, outcome });
+		return outcome;
+	}
+
 	const isBillingDate = (date: Date | null) =>
 		date?.toISOString().slice(0, 10) === message.billingDate;
 	// On the billing date the bill run may already have billed the charge, see queryZuora
@@ -82,26 +106,11 @@ export function processBillingDate(
 		message.billingDate,
 		message.daysBefore,
 	);
-	const productKeys = subscription.ratePlans
-		.filter((ratePlan) => ratePlan.lastChangeType !== 'Remove')
-		.map((ratePlan) => zuoraCatalogToProductKey[ratePlan.productName])
-		.filter((key) => key !== undefined);
-	const inScopeProduct = productKeys.some((key) =>
-		inScopeProducts.includes(key),
-	);
-	const eligible =
-		subscription.status === 'Active' &&
-		subscription.autoRenew &&
-		inScopeProduct;
-	const outcome = toOutcome(eligible, classification);
+	const outcome = toOutcome(classification);
 
 	logger.log(outcomeMessage, {
 		...message,
-		status: subscription.status,
-		autoRenew: subscription.autoRenew,
-		productKeys,
-		inScopeProduct,
-		eligible,
+		...eligibility,
 		contractEffectiveDate: subscription.contractEffectiveDate,
 		termEndDate: subscription.termEndDate,
 		classification,
@@ -110,10 +119,7 @@ export function processBillingDate(
 	return outcome;
 }
 
-function toOutcome(eligible: boolean, classification: Classification): Outcome {
-	if (!eligible) {
-		return { outcome: 'ineligible' };
-	}
+function toOutcome(classification: Classification): Outcome {
 	if (classification.status === 'unsupported') {
 		return { outcome: 'unsupported', reason: classification.reason };
 	}

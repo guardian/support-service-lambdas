@@ -27,7 +27,7 @@ flowchart TB
 
 1. The query lambda (`email-reminders-query-STAGE`) submits a Zuora AQuA job with a query for each billing date, for charges with that charged through date on active, auto-renewing subscriptions whose Sold To contact is in the UK. The billing dates are 14 days (annual charges only), 7 days and 0 days after the date being processed: today (London time) unless given in the input. The day 0 query also matches a processed through date of today, so it finds today's subscriptions whether or not the bill run has already billed them, which moves the charged through date on to the end of the new period.
 2. The fetch lambda (`email-reminders-fetch-STAGE`) is retried every minute until the query completes. It then writes one item per subscription and billing date to S3, with its `billingDate` and `daysBefore`; the queries return a row per charge. If there are no subscriptions, the execution fails.
-3. A distributed map runs the processor lambda (`email-reminders-processor-STAGE`) for each subscription, at most 10 at a time to limit Zuora requests. The processor fetches the subscription, checks that a charge still bills on the date, works out which notice is due (see [Notices](#notices)), logs an `EMAIL_REMINDER_OUTCOME` line and returns the outcome.
+3. A distributed map runs the processor lambda (`email-reminders-processor-STAGE`) for each subscription, at most 10 at a time to limit Zuora requests. The processor fetches the subscription, checks that it is eligible and that a charge still bills on the date, works out which notice is due (see [Notices](#notices)), logs an `EMAIL_REMINDER_OUTCOME` line and returns the outcome.
 4. The summarise lambda (`email-reminders-summarise-STAGE`) counts the outcomes from the map results for each `daysBefore` and writes them to `date/executionName/summary.json`. The summary is also the execution output in the Step Functions console. For each `daysBefore`:
    - `emails`: the emails that would be sent, by type
    - `notDue`: bills on the date, but no email is due, or only a discount or credit bills on it
@@ -40,13 +40,13 @@ flowchart TB
 Alarms (PROD only):
 
 - The step function failed or timed out.
-- `EMAIL_REMINDER_CHARGE_NOT_BILLING`: a subscription changed between the query and being processed, so it may not have been evaluated.
+- `EMAIL_REMINDER_CHARGE_NOT_BILLING`: an eligible subscription changed between the query and being processed, so it may not have been evaluated.
 
 Files in the bucket, the processor logs and the step function logs contain subscription and account numbers, so they are kept for 14 days.
 
 ## Notices
 
-The anchor is the latest of when billing started, the last product or billing frequency switch (when the old product rate plan ends; this includes an ended introductory plan such as Guardian Weekly 6 for 6, even if it was never removed; replacing the rate plan without changing the product or frequency, e.g. a price migration, isn't a switch), and the end of the last offer, i.e. its first full-price payment. An offer only ends when no other discount carries on. So there is no notice on the day of a switch, and a switch to annual billing gets the annual notices from then on. An offer ending takes priority over a renewal reminder.
+The anchor is the latest of when billing started, the last product or billing frequency switch (when the old product rate plan ends; this includes an ended introductory plan such as Guardian Weekly 6 for 6, even if it was never removed; replacing the rate plan without changing the product or frequency, e.g. a price migration, isn't a switch), and the end of the last offer, i.e. its first full-price payment. An offer only ends when no other discount carries on. Charges ending at the term end are treated as continuing, as the subscription renews then, even when the term end isn't a billing date (e.g. after a switch moves the billing day). So there is no notice on the day of a switch, and a switch to annual billing gets the annual notices from then on. An offer ending takes priority over a renewal reminder.
 
 | Billing              | 14 days before                                               | 7 days before                                                                                | On the day                      |
 | -------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------- |

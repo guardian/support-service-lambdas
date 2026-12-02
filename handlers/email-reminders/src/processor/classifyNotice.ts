@@ -23,6 +23,7 @@ type RatePlan = {
 export type ClassifiableSubscription = {
 	contractEffectiveDate: Date;
 	customerAcceptanceDate: Date;
+	termEndDate: Date;
 	ratePlans: RatePlan[];
 };
 
@@ -104,20 +105,28 @@ function billingStartDate(
 		: subscription.contractEffectiveDate;
 }
 
-const endsBefore = (ratePlan: RatePlan, date: Date) =>
+// Charges end at the term end, but the subscription renews then, so they carry on.
+// The term end needn't be a billing date, e.g. after a product switch moves the billing day.
+const endsBefore = (ratePlan: RatePlan, date: Date, termEnd: Date) =>
 	ratePlan.ratePlanCharges.every(
-		(charge) => charge.effectiveEndDate.getTime() < date.getTime(),
+		(charge) =>
+			charge.effectiveEndDate.getTime() !== termEnd.getTime() &&
+			charge.effectiveEndDate.getTime() < date.getTime(),
 	);
 
-// A sole product plan ends at the term end, which is its annual renewal date, so it is still current then.
-// An introductory plan such as Guardian Weekly's 6 for 6 also ends on a billing date, when the main plan takes over.
-function currentProductRatePlans(ratePlans: RatePlan[], billing: Date) {
+// An introductory plan such as Guardian Weekly's 6 for 6 ends on a billing date, when the main plan takes over
+function currentProductRatePlans(
+	ratePlans: RatePlan[],
+	billing: Date,
+	termEnd: Date,
+) {
 	const notEnded = ratePlans.filter(
 		(ratePlan) =>
-			!isDiscountRatePlan(ratePlan) && !endsBefore(ratePlan, billing),
+			!isDiscountRatePlan(ratePlan) && !endsBefore(ratePlan, billing, termEnd),
 	);
 	const continuing = notEnded.filter(
-		(ratePlan) => !endsBefore(ratePlan, utc(billing).add(1, 'day').toDate()),
+		(ratePlan) =>
+			!endsBefore(ratePlan, utc(billing).add(1, 'day').toDate(), termEnd),
 	);
 	return continuing.length > 0 ? continuing : notEnded;
 }
@@ -187,7 +196,11 @@ export function classifyNotice(
 	const currentRatePlans = subscription.ratePlans.filter(
 		(ratePlan) => ratePlan.lastChangeType !== 'Remove',
 	);
-	const productRatePlans = currentProductRatePlans(currentRatePlans, billing);
+	const productRatePlans = currentProductRatePlans(
+		currentRatePlans,
+		billing,
+		subscription.termEndDate,
+	);
 	const [productRatePlan, ...otherRatePlans] = productRatePlans;
 	if (productRatePlan === undefined || otherRatePlans.length > 0) {
 		return {
