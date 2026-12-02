@@ -1,9 +1,7 @@
-import type { Handler } from 'aws-lambda';
-
-interface SpendPayload {
-	rows: [];
+interface Payload {
+	names: string[];
 }
 
-export const handler: Handler<SpendPayload, SpendPayload> = (event) => {
-	console.log(event);
+export const handler = (event: Payload) => {
+	console.log(event.names);
 };
