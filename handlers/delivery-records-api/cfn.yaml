@@ -2,6 +2,10 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: API for subscription delivery records (stored in SalesForce)
 
 Parameters:
+    DeployBucket:
+        Description: Bucket containing the deployment artifacts
+        Type: AWS::SSM::Parameter::Value<String>
+        Default: /account/services/artifact.bucket
     Stage:
         Description: Stage name
         Type: String
@@ -74,7 +78,7 @@ Resources:
             FunctionName:
                 !Sub delivery-records-api-${Stage}
             Code:
-                S3Bucket: support-service-lambdas-dist
+                S3Bucket: !Ref DeployBucket
                 S3Key: !Sub membership/${Stage}/delivery-records-api/delivery-records-api.jar
             Handler: com.gu.delivery_records_api.Handler::handle
             Environment:
