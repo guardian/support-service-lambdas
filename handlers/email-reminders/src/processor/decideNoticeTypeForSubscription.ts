@@ -49,62 +49,81 @@ const isInScope = (key: ProductKey) => inScopeProducts[key] === true;
 export const chargeNotBillingMessage = 'EMAIL_REMINDER_CHARGE_NOT_BILLING';
 export const outcomeMessage = 'EMAIL_REMINDER_OUTCOME';
 
-export function processBillingDate(
-	subscription: ReminderSubscription,
-	message: ProcessorInput,
-): Outcome {
+function checkEligibility(subscription: ReminderSubscription) {
 	const productKeys = subscription.ratePlans
 		.filter((ratePlan) => ratePlan.lastChangeType !== 'Remove')
 		.map((ratePlan) => zuoraCatalogToProductKey[ratePlan.productName])
 		.filter((key) => key !== undefined);
 	const inScopeProduct = productKeys.some(isInScope);
-	const eligible =
-		subscription.status === 'Active' &&
-		subscription.autoRenew &&
-		inScopeProduct;
-	const eligibility = {
+	return {
 		status: subscription.status,
 		autoRenew: subscription.autoRenew,
 		productKeys,
 		inScopeProduct,
-		eligible,
+		eligible:
+			subscription.status === 'Active' &&
+			subscription.autoRenew &&
+			inScopeProduct,
 	};
-	if (!eligible) {
+}
+
+const isBillingDate = (date: Date | null, message: ProcessorInput) =>
+	date?.toISOString().slice(0, 10) === message.billingDate;
+
+// On the billing date the bill run may already have billed the charge, see queryZuora
+const chargeBillsOnBillingDate =
+	(message: ProcessorInput) =>
+	(charge: {
+		chargedThroughDate: Date | null;
+		processedThroughDate: Date | null;
+	}) =>
+		isBillingDate(charge.chargedThroughDate, message) ||
+		(message.daysBefore === 0 &&
+			isBillingDate(charge.processedThroughDate, message));
+
+// False when the subscription changed after the query
+const subscriptionStillBillsOnBillingDate = (
+	subscription: ReminderSubscription,
+	message: ProcessorInput,
+) =>
+	subscription.ratePlans
+		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
+		.some(chargeBillsOnBillingDate(message));
+
+// The query matches any charge, but the classifier assumes the product itself bills on the date.
+// A replacement plan, e.g. after a price rise, has no charged-through date until it starts, so the removed plan it replaces carries the date.
+const productChargeBillsOnBillingDate = (
+	subscription: ReminderSubscription,
+	message: ProcessorInput,
+) =>
+	subscription.ratePlans
+		.filter((ratePlan) => !isDiscountRatePlan(ratePlan))
+		.flatMap((ratePlan) =>
+			ratePlan.lastChangeType === 'Remove'
+				? ratePlan.ratePlanCharges.filter((charge) =>
+						isBillingDate(charge.effectiveEndDate, message),
+					)
+				: ratePlan.ratePlanCharges,
+		)
+		.some(chargeBillsOnBillingDate(message));
+
+export function decideNoticeTypeForSubscription(
+	subscription: ReminderSubscription,
+	message: ProcessorInput,
+): Outcome {
+	const eligibility = checkEligibility(subscription);
+	if (!eligibility.eligible) {
 		const outcome: Outcome = { outcome: 'ineligible' };
 		logger.log(outcomeMessage, { ...message, ...eligibility, outcome });
 		return outcome;
 	}
 
-	const isBillingDate = (date: Date | null) =>
-		date?.toISOString().slice(0, 10) === message.billingDate;
-	// On the billing date the bill run may already have billed the charge, see queryZuora
-	const billsOnDate = (charge: {
-		chargedThroughDate: Date | null;
-		processedThroughDate: Date | null;
-	}) =>
-		isBillingDate(charge.chargedThroughDate) ||
-		(message.daysBefore === 0 && isBillingDate(charge.processedThroughDate));
-	if (
-		!subscription.ratePlans
-			.flatMap((ratePlan) => ratePlan.ratePlanCharges)
-			.some(billsOnDate)
-	) {
+	if (!subscriptionStillBillsOnBillingDate(subscription, message)) {
 		logger.error(chargeNotBillingMessage, message);
 		return { outcome: 'chargeNotBilling' };
 	}
-	// The query matches any charge, but the classifier assumes the product itself bills on the date.
-	// A replacement plan, e.g. after a price rise, has no charged-through date until it starts, so the removed plan it replaces carries the date.
-	const productBillsOnDate = subscription.ratePlans
-		.filter((ratePlan) => !isDiscountRatePlan(ratePlan))
-		.flatMap((ratePlan) =>
-			ratePlan.lastChangeType === 'Remove'
-				? ratePlan.ratePlanCharges.filter((charge) =>
-						isBillingDate(charge.effectiveEndDate),
-					)
-				: ratePlan.ratePlanCharges,
-		)
-		.some(billsOnDate);
-	if (!productBillsOnDate) {
+
+	if (!productChargeBillsOnBillingDate(subscription, message)) {
 		const outcome: Outcome = {
 			outcome: 'notDue',
 			reason: 'only a discount or credit bills on this date',
@@ -119,7 +138,6 @@ export function processBillingDate(
 		message.daysBefore,
 	);
 	const outcome = toOutcome(classification);
-
 	logger.log(outcomeMessage, {
 		...message,
 		...eligibility,

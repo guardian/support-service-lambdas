@@ -4,11 +4,11 @@ import { logger } from '@modules/logger/logger';
 import { LambdaHandlerWithServices } from '@modules/routing/lambdaHandler';
 import { getSubscription } from '@modules/zuora/subscription';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
-import type { ProcessorServices } from './processor/processBillingDate';
+import type { ProcessorServices } from './processor/decideNoticeTypeForSubscription';
 import {
-	processBillingDate,
+	decideNoticeTypeForSubscription,
 	reminderSubscriptionSchema,
-} from './processor/processBillingDate';
+} from './processor/decideNoticeTypeForSubscription';
 import type { Outcome } from './stepData';
 import { processorInputSchema } from './stepData';
 
@@ -21,7 +21,7 @@ export const handler = LambdaHandlerWithServices(
 		const subscription = await services.getSubscription(
 			input.subscriptionNumber,
 		);
-		return processBillingDate(subscription, input);
+		return decideNoticeTypeForSubscription(subscription, input);
 	},
 	async ({ stage }): Promise<ProcessorServices> => {
 		const zuoraClient = await ZuoraClient.create(stage);

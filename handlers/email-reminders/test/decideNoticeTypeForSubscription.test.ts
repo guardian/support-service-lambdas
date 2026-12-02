@@ -1,10 +1,10 @@
 import { logger } from '@modules/logger/logger';
-import type { ReminderSubscription } from '../src/processor/processBillingDate';
+import type { ReminderSubscription } from '../src/processor/decideNoticeTypeForSubscription';
 import {
 	chargeNotBillingMessage,
+	decideNoticeTypeForSubscription,
 	outcomeMessage,
-	processBillingDate,
-} from '../src/processor/processBillingDate';
+} from '../src/processor/decideNoticeTypeForSubscription';
 import { processorInputSchema } from '../src/stepData';
 
 const charge = (number: string, name: string, chargedThroughDate: string) => ({
@@ -52,7 +52,7 @@ const message = (billingDate: string, daysBefore = 7) =>
 		daysBefore,
 	});
 
-describe('processBillingDate', () => {
+describe('decideNoticeTypeForSubscription', () => {
 	let logSpy: jest.SpyInstance;
 	let errorSpy: jest.SpyInstance;
 
@@ -64,7 +64,9 @@ describe('processBillingDate', () => {
 	afterEach(() => jest.restoreAllMocks());
 
 	it('logs the notice that would be sent', () => {
-		expect(processBillingDate(subscription, message('2026-12-09'))).toEqual({
+		expect(
+			decideNoticeTypeForSubscription(subscription, message('2026-12-09')),
+		).toEqual({
 			outcome: 'renewalReminder',
 		});
 		expect(logSpy).toHaveBeenCalledWith(
@@ -78,7 +80,9 @@ describe('processBillingDate', () => {
 	});
 
 	it('reports when no charge bills on the date any more', () => {
-		expect(processBillingDate(subscription, message('2026-12-10'))).toEqual({
+		expect(
+			decideNoticeTypeForSubscription(subscription, message('2026-12-10')),
+		).toEqual({
 			outcome: 'chargeNotBilling',
 		});
 
@@ -95,7 +99,9 @@ describe('processBillingDate', () => {
 			ratePlans: [{ ...subscription.ratePlans[0], productName: 'Contributor' }],
 		} as unknown as ReminderSubscription;
 
-		expect(processBillingDate(contribution, message('2026-12-10'))).toEqual({
+		expect(
+			decideNoticeTypeForSubscription(contribution, message('2026-12-10')),
+		).toEqual({
 			outcome: 'ineligible',
 		});
 		expect(errorSpy).not.toHaveBeenCalled();
@@ -104,10 +110,12 @@ describe('processBillingDate', () => {
 	it('on the billing date, accepts a charge the bill run has already billed', () => {
 		// processedThroughDate is 2026-11-09 and chargedThroughDate has moved on to 2026-12-09
 		expect(
-			processBillingDate(subscription, message('2026-11-09', 0)).outcome,
+			decideNoticeTypeForSubscription(subscription, message('2026-11-09', 0))
+				.outcome,
 		).not.toBe('chargeNotBilling');
 		expect(
-			processBillingDate(subscription, message('2026-11-09')).outcome,
+			decideNoticeTypeForSubscription(subscription, message('2026-11-09'))
+				.outcome,
 		).toBe('chargeNotBilling');
 	});
 
@@ -140,7 +148,9 @@ describe('processBillingDate', () => {
 			],
 		} as unknown as ReminderSubscription;
 
-		expect(processBillingDate(replaced, message('2026-12-09'))).toEqual({
+		expect(
+			decideNoticeTypeForSubscription(replaced, message('2026-12-09')),
+		).toEqual({
 			outcome: 'renewalReminder',
 		});
 	});
@@ -162,7 +172,9 @@ describe('processBillingDate', () => {
 			],
 		} as unknown as ReminderSubscription;
 
-		expect(processBillingDate(withDiscount, message('2026-11-20'))).toEqual({
+		expect(
+			decideNoticeTypeForSubscription(withDiscount, message('2026-11-20')),
+		).toEqual({
 			outcome: 'notDue',
 			reason: 'only a discount or credit bills on this date',
 		});

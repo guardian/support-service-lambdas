@@ -1,6 +1,6 @@
 # email-reminders
 
-Works out which reminder or notice email, if any, each UK subscriber is due before or on the day their subscription bills.
+Works out which notice email, if any, each UK subscriber is due before or on the day their subscription bills.
 
 Current status: work in progress. No emails are sent; the processor only logs what it would send.
 
