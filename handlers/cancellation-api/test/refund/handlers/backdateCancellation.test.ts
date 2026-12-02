@@ -10,12 +10,16 @@ import {
 import { getInvoiceServiceStartDate } from '../../../src/refund/zuora/invoiceServiceStartDate';
 import { generateAndPostNegativeInvoice } from '../../../src/refund/zuora/negativeInvoice';
 import { getSubscriptionCancellation } from '../../../src/refund/zuora/subscriptionCancellation';
+import { getSubscriptionInvoiceItems } from '../../../src/refund/zuora/subscriptionInvoiceItems';
+import { getUnpaidInvoiceIds } from '../../../src/refund/zuora/unpaidInvoices';
 
 jest.mock('@modules/zuora/orders/orderRequests');
 jest.mock('../../../src/refund/zuora/cancellationOrder');
 jest.mock('../../../src/refund/zuora/invoiceServiceStartDate');
 jest.mock('../../../src/refund/zuora/subscriptionCancellation');
 jest.mock('../../../src/refund/zuora/negativeInvoice');
+jest.mock('../../../src/refund/zuora/subscriptionInvoiceItems');
+jest.mock('../../../src/refund/zuora/unpaidInvoices');
 
 const zuoraClient = {} as ZuoraClient;
 const cancellationReasons = {
@@ -38,6 +42,21 @@ describe('backdateCancellation', () => {
 			.mocked(getInvoiceServiceStartDate)
 			.mockResolvedValue(dayjs('2026-10-01'));
 		jest.mocked(generateAndPostNegativeInvoice).mockResolvedValue('credit');
+		jest.mocked(getSubscriptionInvoiceItems).mockResolvedValue([]);
+		jest.mocked(getUnpaidInvoiceIds).mockResolvedValue([]);
+	});
+
+	it('fails without changing anything if the subscription has other unpaid invoices', async () => {
+		jest.mocked(getUnpaidInvoiceIds).mockResolvedValue(['earlier']);
+
+		await expect(
+			backdateCancellation(zuoraClient, input, today),
+		).rejects.toThrow(
+			'Subscription A-S00123456 has other unpaid invoices earlier, as well as unpaid',
+		);
+		expect(deleteOrder).not.toHaveBeenCalled();
+		expect(executeOrderRequest).not.toHaveBeenCalled();
+		expect(generateAndPostNegativeInvoice).not.toHaveBeenCalled();
 	});
 
 	it('deletes the order and re-cancels from the unpaid period start with the reasons', async () => {

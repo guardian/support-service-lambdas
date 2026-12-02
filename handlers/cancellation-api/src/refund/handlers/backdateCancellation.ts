@@ -7,10 +7,14 @@ import { buildCancellationOrderRequest } from '@modules/zuora/orders/cancelSubsc
 import { executeOrderRequest } from '@modules/zuora/orders/orderRequests';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { planBackdate } from '../backdate';
+import { getOtherPositiveInvoiceIds } from '../latestInvoice';
+import { PermanentError } from '../permanentError';
 import { deleteOrder, orderExists } from '../zuora/cancellationOrder';
 import { getInvoiceServiceStartDate } from '../zuora/invoiceServiceStartDate';
 import { generateAndPostNegativeInvoice } from '../zuora/negativeInvoice';
 import { getSubscriptionCancellation } from '../zuora/subscriptionCancellation';
+import { getSubscriptionInvoiceItems } from '../zuora/subscriptionInvoiceItems';
+import { getUnpaidInvoiceIds } from '../zuora/unpaidInvoices';
 import { parseStepInput } from './stepInput';
 
 const completedOrderResponseSchema = z.object({
@@ -73,6 +77,19 @@ export async function backdateCancellation(
 	}: BackdateCancellationInput,
 	today: dayjs.Dayjs,
 ): Promise<BackdateCancellationOutput> {
+	// Backdating only clears the unpaid invoice, so leave a subscription that was already in arrears for manual handling
+	const earlierUnpaidInvoiceIds = await getUnpaidInvoiceIds(
+		zuoraClient,
+		getOtherPositiveInvoiceIds(
+			await getSubscriptionInvoiceItems(zuoraClient, subscriptionNumber, today),
+			unpaidInvoiceId,
+		),
+	);
+	if (earlierUnpaidInvoiceIds.length > 0) {
+		throw new PermanentError(
+			`Subscription ${subscriptionNumber} has other unpaid invoices ${earlierUnpaidInvoiceIds.join(', ')}, as well as ${unpaidInvoiceId}`,
+		);
+	}
 	const unpaidPeriodStart = await getInvoiceServiceStartDate(
 		zuoraClient,
 		subscriptionNumber,
