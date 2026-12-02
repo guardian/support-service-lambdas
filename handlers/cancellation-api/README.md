@@ -96,11 +96,13 @@ do not need a key.
 ## 2. Refund workflow
 
 A Step Functions state machine, `cancellation-api-refund-{stage}`, that settles the money after a subscription has been
-cancelled. The cancellation Lambda starts an execution when a refund is due, or when the latest positive invoice was
-paid by Direct Debit and hasn't settled yet.
+cancelled. The cancellation Lambda will start an execution when a refund is due, or when the latest positive invoice was
+paid by Direct Debit and hasn't settled yet. It has permission to do so and the state machine ARN in
+`REFUND_STATE_MACHINE_ARN`, but the cancel endpoint isn't implemented yet, so for now executions are started manually
+(see [Testing the workflow](#testing-the-workflow)).
 
-The workflow assumes the subscription is already cancelled. The cancellation Lambda decides whether a refund is due and
-sends the confirmation email and event; the workflow never re-checks eligibility or sends them.
+The workflow assumes the subscription is already cancelled. The cancellation Lambda will decide whether a refund is due
+and send the confirmation email and event; the workflow never re-checks eligibility or sends them.
 
 Input (see `src/refund/refundWorkflowInput.ts`):
 
@@ -181,18 +183,18 @@ STAGE=CODE AWS_PROFILE=membership pnpm --filter cancellation-api it-test <patter
 pnpm --filter cancellation-api cdk:test
 ```
 
-To run the whole workflow in CODE, cancel a CODE subscription through the API. To run it again for a subscription that is
-already cancelled, start an execution of
-`cancellation-api-refund-CODE` from the Step Functions console with the input above.
+To run the whole workflow in CODE, cancel a CODE subscription in Zuora, then start an execution of
+`cancellation-api-refund-CODE` from the Step Functions console with the input above, using the cancellation order
+number from the subscription's order history.
 
 ## Alarms
 
 Alarms go to Lifecycle via alarms-handler.
 
-| Alarm                   | Raised when                                                                                         |
-| ----------------------- | --------------------------------------------------------------------------------------------------- |
-| Cancellation API errors | the API returns a 5xx, including when the refund workflow can't be started (`StartExecution` fails) |
-| Refund workflow failed  | an execution fails, times out or is aborted: a customer not refunded, or a failed DD not acted on   |
+| Alarm                   | Raised when                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------- |
+| Cancellation API errors | the API returns a 5xx                                                                             |
+| Refund workflow failed  | an execution fails, times out or is aborted: a customer not refunded, or a failed DD not acted on |
 
 ## References
 
