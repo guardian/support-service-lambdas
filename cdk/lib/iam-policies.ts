@@ -36,6 +36,7 @@ export class IamPolicies extends SrStack {
 				new AllowDynamoTableFullAccessPolicy(this),
 				...getManageFrontendPolicies(this.region, this.account),
 				...getSupportFrontendPolicies(this.region, this.account),
+				...getPaymentApiPolicies(this.region, this.account),
 				new PolicyStatement({
 					actions: ['cloudwatch:PutMetricData'],
 					resources: ['*'],
@@ -157,6 +158,15 @@ class AllowCodeParameterStoreReadPolicy extends PolicyStatement {
 				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/admin-console/CODE/*`,
 				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/membership/support-dotcom-components/CODE`,
 				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/membership/support-dotcom-components/CODE/*`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/app-config/dev/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/contributions-store-queue/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/email-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/gocardless-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/identity-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/ophan-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/paypal-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/recaptcha-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/stripe-config/test/`,
 			],
 		});
 	}
@@ -253,6 +263,17 @@ function getSupportFrontendPolicies(region: string, account: string) {
 	});
 
 	return [allowInvokeLambda, stateMachinePolicy];
+}
+
+function getPaymentApiPolicies(region: string, account: string) {
+	const eventBusPolicy = new PolicyStatement({
+		actions: ['events:PutEvents'],
+		resources: [
+			`arn:aws:events:${region}:${account}:event-bus/acquisitions-bus-CODE`,
+		],
+	});
+
+	return [eventBusPolicy];
 }
 
 function getSupportAdminConsoleBucketPolicy() {
