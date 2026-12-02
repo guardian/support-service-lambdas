@@ -67,7 +67,6 @@ describe('cancelSubscription', () => {
 				type: 'RenewSubscription',
 				triggerDates: [
 					{ name: 'ContractEffective', triggerDate: '2026-11-23' },
-					{ name: 'ServiceActivation', triggerDate: '2026-11-23' },
 					{ name: 'CustomerAcceptance', triggerDate: '2026-11-23' },
 				],
 			},

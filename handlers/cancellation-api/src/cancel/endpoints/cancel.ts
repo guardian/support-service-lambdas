@@ -84,8 +84,6 @@ export async function cancelHandler(
 						first_name: account.billToContact.firstName,
 						last_name: account.billToContact.lastName,
 						product_type: 'Contribution',
-						cancellation_effective_date:
-							zuoraCancellationDate.format('D MMMM YYYY'),
 					},
 					{ IdentityUserId: account.basicInfo.identityId },
 				),

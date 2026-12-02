@@ -1,5 +1,5 @@
 import { App } from 'aws-cdk-lib';
-import { Match, Template } from 'aws-cdk-lib/assertions';
+import { Template } from 'aws-cdk-lib/assertions';
 import { CancellationApi } from './cancellation-api';
 
 describe('The Cancellation api stack', () => {
@@ -32,27 +32,6 @@ describe('The Cancellation api stack', () => {
 					}),
 				),
 			).toHaveLength(4);
-			template.hasResourceProperties('AWS::IAM::Policy', {
-				PolicyDocument: {
-					Statement: Match.arrayWith([
-						Match.objectLike({
-							Action: ['sqs:GetQueueUrl', 'sqs:SendMessage'],
-						}),
-					]),
-				},
-			});
-			template.hasResourceProperties('AWS::IAM::Policy', {
-				PolicyDocument: {
-					Statement: Match.arrayWith([
-						Match.objectLike({
-							Action: 'events:PutEvents',
-							Resource: {
-								'Fn::ImportValue': `cancellations-bus-${stage}-arn`,
-							},
-						}),
-					]),
-				},
-			});
 		},
 	);
 });

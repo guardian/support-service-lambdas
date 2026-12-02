@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import { z } from 'zod';
+import type { EmailMessageWithUserId } from '@modules/email/email';
 import { GuardianSubscriptionParser } from '@modules/guardian-subscription/guardianSubscriptionParser';
 import { logger } from '@modules/logger/logger';
 import { getIfDefined } from '@modules/nullAndUndefined';
@@ -32,7 +33,9 @@ const zuoraClient = new ZuoraClient({
 		Promise.resolve({ baseUrl: 'https://example.invalid', authHeaders: {} }),
 });
 const now = jest.fn(() => dayjs('2024-06-10'));
-const sendEmail = jest.fn(() => Promise.resolve(undefined));
+const sendEmail = jest.fn<Promise<unknown>, [EmailMessageWithUserId]>(() =>
+	Promise.resolve(undefined),
+);
 const publishCancellationEvent = jest.fn(() => Promise.resolve(undefined));
 const app = createSrApi(
 	api,
@@ -534,7 +537,6 @@ describe('Cancellation API execute', () => {
 								first_name: account.billToContact.firstName,
 								last_name: account.billToContact.lastName,
 								product_type: 'Contribution',
-								cancellation_effective_date: '1 July 2024',
 							},
 						},
 					},
@@ -555,6 +557,10 @@ describe('Cancellation API execute', () => {
 			now.mockReturnValue(dayjs('2024-06-02'));
 			expect((await cancel()).status).toBe(200);
 			expect(currentSegmentReads).toBe(0);
+			expect(sendEmail).toHaveBeenCalledTimes(1);
+			expect(
+				sendEmail.mock.calls[0]?.[0].To.ContactAttributes.SubscriberAttributes,
+			).not.toHaveProperty('cancellation_effective_date');
 			expect(calls.at(-1)?.body).toMatchObject({
 				subscriptions: [
 					{
