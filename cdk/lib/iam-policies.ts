@@ -156,6 +156,12 @@ class AllowCodeParameterStoreReadPolicy extends PolicyStatement {
 				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/admin-console/CODE/*`,
 				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/membership/support-dotcom-components/CODE`,
 				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/membership/support-dotcom-components/CODE/*`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/app-config/dev/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/stripe-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/contributions-store-queue/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/email-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/identity-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/recaptcha-config/test/`,
 			],
 		});
 	}
