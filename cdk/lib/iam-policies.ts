@@ -35,6 +35,7 @@ export class IamPolicies extends SrStack {
 				new AllowDynamoTableFullAccessPolicy(this),
 				...getManageFrontendPolicies(this.region, this.account),
 				...getSupportFrontendPolicies(this.region, this.account),
+				...getPaymentApiPolicies(this.region, this.account),
 				new PolicyStatement({
 					actions: ['cloudwatch:PutMetricData'],
 					resources: ['*'],
@@ -261,6 +262,17 @@ function getSupportFrontendPolicies(region: string, account: string) {
 	});
 
 	return [allowInvokeLambda, stateMachinePolicy];
+}
+
+function getPaymentApiPolicies(region: string, account: string) {
+	const eventBusPolicy = new PolicyStatement({
+		actions: ['events:PutEvents'],
+		resources: [
+			`arn:aws:events:${region}:${account}:event-bus/acquisitions-bus-CODE`,
+		],
+	});
+
+	return [eventBusPolicy];
 }
 
 function getSupportAdminConsoleBucketPolicy() {
