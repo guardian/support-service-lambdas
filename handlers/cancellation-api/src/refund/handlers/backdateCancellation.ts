@@ -47,11 +47,11 @@ export type BackdateCancellationOutput = {
 export const handler = async (
 	event: unknown,
 ): Promise<{ backdated: boolean; negativeInvoiceId: string }> => {
+	logger.resetContext();
 	const { invoiceId, ...input } = parseStepInput(
 		backdateCancellationInputSchema,
 		event,
 	);
-	logger.resetContext();
 	logger.mutableAddContext(input.subscriptionNumber);
 	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());
 	const { backdated, creditInvoiceId } = await backdateCancellation(

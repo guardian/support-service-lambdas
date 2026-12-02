@@ -23,8 +23,8 @@ type GetCancellationReasonInput = z.infer<
 export const handler = async (
 	event: unknown,
 ): Promise<{ cancellationReasons: CancellationReasonCustomFields }> => {
-	const input = parseStepInput(getCancellationReasonInputSchema, event);
 	logger.resetContext();
+	const input = parseStepInput(getCancellationReasonInputSchema, event);
 	logger.mutableAddContext(input.subscriptionNumber);
 	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());
 	return {
