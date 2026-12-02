@@ -25,7 +25,5 @@ export const handler = async () => {
 	const response = await dynamoClient.send(command);
 	const names = response.Items?.map((item) => item.name?.S);
 
-	console.log(names); // TODO: Remove this after manual testing
-
 	return Promise.resolve({ testNames: names });
 };

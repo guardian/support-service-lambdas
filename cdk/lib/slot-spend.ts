@@ -33,7 +33,7 @@ export class SlotSpend extends GuStack {
 				this.stage === 'PROD' ? RemovalPolicy.RETAIN : RemovalPolicy.DESTROY,
 		});
 
-		const existingTable = Table.fromTableName(
+		const channelTestsTable = Table.fromTableName(
 			this,
 			'ChannelTestsTable',
 			`support-admin-console-channel-tests-${this.stage}`,
@@ -49,7 +49,7 @@ export class SlotSpend extends GuStack {
 			architecture: Architecture.ARM_64,
 		});
 
-		existingTable.grantReadData(getTestsLambda);
+		channelTestsTable.grantReadData(getTestsLambda);
 
 		const queryLambda = new GuLambdaFunction(this, 'QueryLambda', {
 			app: appName,
