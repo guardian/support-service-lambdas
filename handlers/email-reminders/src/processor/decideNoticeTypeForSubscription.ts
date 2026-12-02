@@ -1,3 +1,5 @@
+import dayjs from 'dayjs';
+import utcPlugin from 'dayjs/plugin/utc';
 import { z } from 'zod';
 import { logger } from '@modules/logger/logger';
 import type {
@@ -9,6 +11,8 @@ import { zuoraSubscriptionSchema } from '@modules/zuora/types';
 import type { Outcome, ProcessorInput } from '../stepData';
 import type { Classification } from './classifyNotice';
 import { classifyNotice, isDiscountRatePlan } from './classifyNotice';
+
+dayjs.extend(utcPlugin);
 
 export const reminderSubscriptionSchema = zuoraSubscriptionSchema.extend({
 	autoRenew: z.boolean(),
@@ -68,7 +72,7 @@ function checkEligibility(subscription: ReminderSubscription) {
 }
 
 const isBillingDate = (date: Date | null, message: ProcessorInput) =>
-	date?.toISOString().slice(0, 10) === message.billingDate;
+	date !== null && dayjs.utc(date).isSame(dayjs.utc(message.billingDate));
 
 // On the billing date the bill run may already have billed the charge, see queryZuora
 const chargeBillsOnBillingDate =
