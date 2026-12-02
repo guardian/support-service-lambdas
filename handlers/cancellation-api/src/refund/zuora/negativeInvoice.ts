@@ -10,7 +10,7 @@ import {
 	getInvoiceStatus,
 	postInvoice,
 } from './invoiceGeneration';
-import { checkInvoicesOnlyForSubscription } from './singleSubscriptionInvoices';
+import { assertInvoicesOnlyForSubscription } from './singleSubscriptionInvoices';
 import { getSubscriptionInvoiceItems } from './subscriptionInvoiceItems';
 
 /**
@@ -73,7 +73,7 @@ export async function generateAndPostNegativeInvoice(
 	if ((await getInvoiceStatus(zuoraClient, negativeInvoiceId)) === 'Draft') {
 		// Invoices are generated for the whole account, so this one may include another subscription's charges. Leave it
 		// unposted so those charges don't become collectible
-		await checkInvoicesOnlyForSubscription(
+		await assertInvoicesOnlyForSubscription(
 			zuoraClient,
 			[negativeInvoiceId],
 			subscriptionInvoiceItems,

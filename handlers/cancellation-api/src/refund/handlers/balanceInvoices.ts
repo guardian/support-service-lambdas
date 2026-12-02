@@ -8,7 +8,7 @@ import {
 } from '@modules/zuora/identifiers';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getRefundKey } from '../refundKey';
-import { checkInvoicesOnlyForSubscription } from '../zuora/singleSubscriptionInvoices';
+import { assertInvoicesOnlyForSubscription } from '../zuora/singleSubscriptionInvoices';
 import { getSubscriptionInvoiceItems } from '../zuora/subscriptionInvoiceItems';
 import { zeroInvoices } from '../zuora/zeroInvoices';
 import { parseStepInput } from './stepInput';
@@ -30,8 +30,8 @@ type BalanceInvoicesInput = z.infer<typeof balanceInvoicesInputSchema>;
 export const handler = async (
 	event: unknown,
 ): Promise<Record<string, never>> => {
-	const input = parseStepInput(balanceInvoicesInputSchema, event);
 	logger.resetContext();
+	const input = parseStepInput(balanceInvoicesInputSchema, event);
 	logger.mutableAddContext(input.subscriptionNumber);
 	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());
 	await balanceInvoices(zuoraClient, input, dayjs());
@@ -50,7 +50,7 @@ export async function balanceInvoices(
 		today,
 	);
 	// checks both before adjusting either, so neither is left half balanced
-	await checkInvoicesOnlyForSubscription(
+	await assertInvoicesOnlyForSubscription(
 		zuoraClient,
 		invoiceIds,
 		subscriptionInvoiceItems,

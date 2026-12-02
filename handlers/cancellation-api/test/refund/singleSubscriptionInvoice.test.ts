@@ -1,5 +1,5 @@
 import { PermanentError } from '../../src/refund/permanentError';
-import { checkInvoiceOnlyForSubscription } from '../../src/refund/singleSubscriptionInvoice';
+import { assertInvoiceOnlyForSubscription } from '../../src/refund/singleSubscriptionInvoice';
 import { subscriptionInvoiceItemSchema } from '../../src/refund/subscriptionInvoiceItem';
 
 const item = (Id: string) =>
@@ -15,7 +15,7 @@ const subscriptionInvoiceItems = [item('item1'), item('item2')];
 
 test('passes when every invoice item belongs to the subscription', () => {
 	expect(() =>
-		checkInvoiceOnlyForSubscription({
+		assertInvoiceOnlyForSubscription({
 			invoiceId: 'inv1',
 			invoiceItemIds: ['item1', 'item2'],
 			subscriptionInvoiceItems,
@@ -25,7 +25,7 @@ test('passes when every invoice item belongs to the subscription', () => {
 
 test('throws PermanentError when the invoice has items from another subscription, even if it nets to zero', () => {
 	expect(() =>
-		checkInvoiceOnlyForSubscription({
+		assertInvoiceOnlyForSubscription({
 			invoiceId: 'inv1',
 			invoiceItemIds: ['item1', 'item2', 'otherCharge', 'otherCredit'],
 			subscriptionInvoiceItems,

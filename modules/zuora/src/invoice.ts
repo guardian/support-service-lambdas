@@ -25,7 +25,7 @@ export const getInvoice = async (
 	return await zuoraClient.get(`/v1/invoices/${invoiceId}`, getInvoiceSchema);
 };
 
-// Stops payment runs taking a payment for the invoice
+// Stops built in payment runs taking a payment for the invoice (doesn't affect CPR)
 export const disableInvoiceAutoPay = async (
 	zuoraClient: ZuoraClient,
 	invoiceId: string,

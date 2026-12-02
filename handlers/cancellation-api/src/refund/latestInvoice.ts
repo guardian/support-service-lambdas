@@ -4,10 +4,6 @@ import { PermanentError } from './permanentError';
 import { groupByInvoice, invoiceTotalPence } from './refundAmount';
 import type { SubscriptionInvoiceItem } from './subscriptionInvoiceItem';
 
-/**
- * When no refund is due, the workflow checks the payment on the subscription's latest positive invoice: the one
- * paying for the current period, which a failed Direct Debit leaves unpaid.
- */
 export function getLatestPositiveInvoiceId(
 	invoiceItems: SubscriptionInvoiceItem[],
 ): string {

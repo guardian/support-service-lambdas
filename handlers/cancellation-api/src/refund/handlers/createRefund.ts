@@ -10,6 +10,7 @@ import { toPence } from '../money';
 import { PermanentError } from '../permanentError';
 import { getRefundKey } from '../refundKey';
 import { getPaymentInvoiceIds } from '../zuora/invoicePayment';
+import type { Refund } from '../zuora/refund';
 import {
 	createRefund as createZuoraRefund,
 	getRefund,
@@ -32,8 +33,8 @@ export type CreateRefundOutput = {
 };
 
 export const handler = async (event: unknown): Promise<CreateRefundOutput> => {
-	const input = parseStepInput(createRefundInputSchema, event);
 	logger.resetContext();
+	const input = parseStepInput(createRefundInputSchema, event);
 	logger.mutableAddContext(input.subscriptionNumber);
 	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());
 	return createRefund(zuoraClient, {
@@ -97,30 +98,30 @@ export async function createRefund(
 		);
 	}
 	const [existingRefund] = existingRefunds;
+	let refund: Refund;
 	if (existingRefund !== undefined) {
 		logger.log(
 			`Refund ${existingRefund.id} with comment ${refundKey} already exists, so not refunding again`,
 			existingRefund,
 		);
-	}
-	if (existingRefund === undefined) {
-		await checkPaymentOnlyForInvoice(zuoraClient, paymentId, invoiceId);
-	}
-	const refundId =
-		existingRefund?.id ??
-		(await createZuoraRefund({
+		// a refund we create always has the requested amount, but one found by comment may not, e.g. if made by hand
+		if (existingRefund.amount !== refundAmount) {
+			throw new PermanentError(
+				`Refund ${existingRefund.id} is for ${existingRefund.amount}, expected ${refundAmount}`,
+			);
+		}
+		refund = existingRefund;
+	} else {
+		await assertPaymentOnlyForInvoice(zuoraClient, paymentId, invoiceId);
+		const refundId = await createZuoraRefund({
 			zuoraClient,
 			paymentId,
 			amount: refundAmount,
 			comment: refundKey,
-		}));
-
-	const refund = existingRefund ?? (await getRefund(zuoraClient, refundId));
-	if (refund.amount !== refundAmount) {
-		throw new PermanentError(
-			`Refund ${refundId} is for ${refund.amount}, expected ${refundAmount}`,
-		);
+		});
+		refund = await getRefund(zuoraClient, refundId);
 	}
+	const refundId = refund.id;
 	if (refund.status === 'Processing') {
 		throw new Error(`Refund ${refundId} is still processing`);
 	}
@@ -137,7 +138,7 @@ export async function createRefund(
  * also applied to another invoice, for example one for another subscription collected in the same payment run, the
  * refund could reopen that invoice instead.
  */
-async function checkPaymentOnlyForInvoice(
+async function assertPaymentOnlyForInvoice(
 	zuoraClient: ZuoraClient,
 	paymentId: string,
 	invoiceId: string,

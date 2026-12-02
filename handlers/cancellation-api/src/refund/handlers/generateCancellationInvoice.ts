@@ -15,11 +15,11 @@ const generateCancellationInvoiceInputSchema = z.object({
 export const handler = async (
 	event: unknown,
 ): Promise<{ negativeInvoiceId: string }> => {
+	logger.resetContext();
 	const { subscriptionNumber, cancellationBillingDate } = parseStepInput(
 		generateCancellationInvoiceInputSchema,
 		event,
 	);
-	logger.resetContext();
 	logger.mutableAddContext(subscriptionNumber);
 	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());
 	const negativeInvoiceId = await generateAndPostNegativeInvoice(zuoraClient, {

@@ -17,8 +17,8 @@ const calculateRefundInputSchema = z.object({
 type CalculateRefundInput = z.infer<typeof calculateRefundInputSchema>;
 
 export const handler = async (event: unknown): Promise<RefundAmount> => {
-	const input = parseStepInput(calculateRefundInputSchema, event);
 	logger.resetContext();
+	const input = parseStepInput(calculateRefundInputSchema, event);
 	logger.mutableAddContext(input.subscriptionNumber);
 	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());
 	return calculateRefund(zuoraClient, input, dayjs());

@@ -6,7 +6,7 @@ import type { SubscriptionInvoiceItem } from './subscriptionInvoiceItem';
  * same invoice. Zeroing such an invoice would also adjust the other subscription's items, so it is left for manual
  * balancing.
  */
-export function checkInvoiceOnlyForSubscription({
+export function assertInvoiceOnlyForSubscription({
 	invoiceId,
 	invoiceItemIds,
 	subscriptionInvoiceItems,
