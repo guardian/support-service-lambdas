@@ -21,6 +21,7 @@ deployments:
       bucketSsmLookup: true
       prefixStack: false
       functionNames:
+        - slot-spend-get-tests-
         - slot-spend-query-
         - slot-spend-update-
     dependencies:

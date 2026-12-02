@@ -663,7 +663,11 @@ const salesforceDisasterRecoveryHealthCheck: HandlerDefinition = {
 
 const slotSpend: HandlerDefinition = {
 	name: 'slot-spend',
-	functionNames: ['slot-spend-query-', 'slot-spend-update-'],
+	functionNames: [
+		'slot-spend-get-tests-',
+		'slot-spend-query-',
+		'slot-spend-update-',
+	],
 	entryPoints: ['src/handlers/*.ts'],
 	outbase: 'src/handlers',
 	devDependencies: {
