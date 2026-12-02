@@ -1065,6 +1065,9 @@ const cancellationApi: HandlerDefinition = {
 		...devDeps.tsx,
 	},
 	moduleDependencies: [
+		moduleAws,
+		moduleEmail,
+		moduleSubscriptionEvents,
 		moduleLogger,
 		moduleRouting,
 		moduleIdentity,

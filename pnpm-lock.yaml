@@ -191,9 +191,15 @@ importers:
       '@hono/zod-openapi':
         specifier: ^1.6.3
         version: 1.6.3(hono@4.13.18)(zod@4.4.3)
+      aws:
+        specifier: workspace:*
+        version: link:../../modules/aws
       dayjs:
         specifier: ^1.11.13
         version: 1.11.21
+      email:
+        specifier: workspace:*
+        version: link:../../modules/email
       guardian-subscription:
         specifier: workspace:*
         version: link:../../modules/guardian-subscription
@@ -212,6 +218,9 @@ importers:
       routing:
         specifier: workspace:*
         version: link:../../modules/routing
+      subscription-events:
+        specifier: workspace:*
+        version: link:../../modules/subscription-events
       zod:
         specifier: 'catalog:'
         version: 4.4.3

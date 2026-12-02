@@ -53,13 +53,15 @@ export async function getSubscription<T extends z.ZodType>(
 	zuoraClient: ZuoraClient,
 	subscriptionNumber: string,
 	schema: T,
+	chargeDetail?: 'current-segment',
 ): Promise<z.infer<T>>;
 export async function getSubscription<T extends z.ZodType>(
 	zuoraClient: ZuoraClient,
 	subscriptionNumber: string,
 	schema?: T,
+	chargeDetail?: 'current-segment',
 ): Promise<ZuoraSubscription | z.infer<T>> {
-	const path = `v1/subscriptions/${subscriptionNumber}`;
+	const path = `v1/subscriptions/${subscriptionNumber}${chargeDetail === undefined ? '' : `?charge-detail=${chargeDetail}`}`;
 	if (schema === undefined) {
 		return zuoraClient.get(path, zuoraSubscriptionSchema);
 	}

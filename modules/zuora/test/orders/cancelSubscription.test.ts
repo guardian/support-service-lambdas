@@ -1,12 +1,15 @@
 import dayjs from 'dayjs';
+import { logger } from '@modules/logger/logger';
 import { getInvoice } from '@modules/zuora/invoice';
 import { createOrderAsynchronously } from '@modules/zuora/orders/asyncOrderRequests';
 import {
+	buildCancellationOrder,
 	buildCancellationOrderRequest,
+	cancelSubscription,
 	cancelSubscriptionWithOrder,
 	zeroOrOneInvoiceNumber,
 } from '@modules/zuora/orders/cancelSubscription';
-import type { ZuoraClient } from '@modules/zuora/zuoraClient';
+import { ZuoraClient } from '@modules/zuora/zuoraClient';
 
 jest.mock('@modules/zuora/invoice');
 jest.mock('@modules/zuora/orders/asyncOrderRequests');
@@ -17,6 +20,88 @@ const input = {
 	orderDate: dayjs('2026-08-21'),
 	cancellationEffectiveDate: dayjs('2026-08-21'),
 };
+
+describe('cancelSubscription', () => {
+	const input = {
+		accountNumber: 'A123',
+		subscriptionNumber: 'A-S123',
+		orderDate: dayjs('2026-11-23'),
+		cancellationEffectiveDate: dayjs('2026-12-01'),
+		termEndDate: dayjs('2026-12-01'),
+	};
+
+	afterEach(() => jest.restoreAllMocks());
+
+	it.each(['2026-11-01', '2026-12-01'])(
+		'does not renew when cancellation %s is within/on term end',
+		(date) => {
+			const order = buildCancellationOrder({
+				...input,
+				cancellationEffectiveDate: dayjs(date),
+			});
+			expect(order.subscriptions[0]?.orderActions).toEqual([
+				{
+					type: 'CancelSubscription',
+					triggerDates: [{ name: 'ContractEffective', triggerDate: date }],
+					cancelSubscription: {
+						cancellationPolicy: 'SpecificDate',
+						cancellationEffectiveDate: date,
+					},
+				},
+			]);
+			expect(order.processingOptions).toEqual({
+				runBilling: false,
+				collectPayment: false,
+			});
+			expect(order.orderDate).toBe('2026-11-23');
+		},
+	);
+
+	it('prepends renewal in the same order only when cancellation is beyond term end', () => {
+		const order = buildCancellationOrder({
+			...input,
+			termEndDate: dayjs('2026-11-30'),
+		});
+		expect(order.subscriptions[0]?.orderActions).toEqual([
+			{
+				type: 'RenewSubscription',
+				triggerDates: [
+					{ name: 'ContractEffective', triggerDate: '2026-11-23' },
+					{ name: 'ServiceActivation', triggerDate: '2026-11-23' },
+					{ name: 'CustomerAcceptance', triggerDate: '2026-11-23' },
+				],
+			},
+			expect.objectContaining({ type: 'CancelSubscription' }),
+		]);
+	});
+
+	it('returns the order number without idempotency headers or a custom timeout', async () => {
+		jest.spyOn(logger, 'log').mockImplementation(() => undefined);
+		const fetch = jest.spyOn(global, 'fetch').mockResolvedValue(
+			Response.json({
+				success: true,
+				status: 'Completed',
+				orderNumber: 'O-123',
+			}),
+		);
+		const client = new ZuoraClient({
+			getAuthorisation: () =>
+				Promise.resolve({
+					baseUrl: 'https://example.invalid',
+					authHeaders: {},
+				}),
+		});
+		await expect(cancelSubscription(client, input)).resolves.toBe('O-123');
+		expect(fetch).toHaveBeenCalledWith(
+			'https://example.invalid/v1/orders',
+			expect.objectContaining({
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				signal: undefined,
+			}),
+		);
+	});
+});
 
 describe('buildCancellationOrderRequest', () => {
 	it('builds a billing cancellation order', () => {
