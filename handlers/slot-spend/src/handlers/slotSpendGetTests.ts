@@ -17,7 +17,10 @@ export const handler = async () => {
 	const command = new QueryCommand({
 		TableName: tableName,
 		KeyConditionExpression: 'channel = :channel',
-		FilterExpression: 'status = :status',
+		FilterExpression: '#status = :status',
+		ExpressionAttributeNames: {
+			'#status': 'status',
+		},
 		ExpressionAttributeValues: {
 			':channel': { S: 'Inline1' },
 			':status': { S: 'Live' },
