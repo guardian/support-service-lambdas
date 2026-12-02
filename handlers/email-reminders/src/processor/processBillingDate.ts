@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { logger } from '@modules/logger/logger';
-import { type ProductKey } from '@modules/product-catalog/productCatalog';
+import type {
+	ProductKey,
+	ZuoraProductKey,
+} from '@modules/product-catalog/productCatalog';
 import { zuoraCatalogToProductKey } from '@modules/product-catalog/zuoraToProductNameMappings';
 import { zuoraSubscriptionSchema } from '@modules/zuora/types';
 import type { Outcome, ProcessorInput } from '../stepData';
@@ -19,24 +22,28 @@ export type ProcessorServices = {
 	) => Promise<ReminderSubscription>;
 };
 
-export const inScopeProducts: ProductKey[] = [
-	'SupporterPlus',
-	'DigitalSubscription',
-	'TierThree',
-	'GuardianAdLite',
-	'GuardianWeeklyDomestic',
-	'GuardianWeeklyRestOfWorld',
-	'GuardianWeeklyZoneA',
-	'GuardianWeeklyZoneB',
-	'GuardianWeeklyZoneC',
-	'HomeDelivery',
-	'NationalDelivery',
-	'SubscriptionCard',
-	'NewspaperVoucher',
-	'SupporterMembership',
-	'PartnerMembership',
-	'Patron',
-];
+// Every Zuora product must be listed, so a new product needs a decision on whether it gets notices
+const inScopeProducts: Partial<Record<ProductKey, boolean>> = {
+	Contribution: false,
+	DigitalSubscription: true,
+	GuardianAdLite: true,
+	GuardianWeeklyDomestic: true,
+	GuardianWeeklyRestOfWorld: true,
+	GuardianWeeklyZoneA: true,
+	GuardianWeeklyZoneB: true,
+	GuardianWeeklyZoneC: true,
+	HomeDelivery: true,
+	NationalDelivery: true,
+	NewspaperVoucher: true,
+	PartnerMembership: true,
+	Patron: true,
+	SubscriptionCard: true,
+	SupporterMembership: true,
+	SupporterPlus: true,
+	TierThree: true,
+} satisfies Record<ZuoraProductKey, boolean>;
+
+const isInScope = (key: ProductKey) => inScopeProducts[key] === true;
 
 // Logged when no charge bills on the date any more, i.e. the subscription changed after the query; an alarm is based on this text
 export const chargeNotBillingMessage = 'EMAIL_REMINDER_CHARGE_NOT_BILLING';
@@ -50,9 +57,7 @@ export function processBillingDate(
 		.filter((ratePlan) => ratePlan.lastChangeType !== 'Remove')
 		.map((ratePlan) => zuoraCatalogToProductKey[ratePlan.productName])
 		.filter((key) => key !== undefined);
-	const inScopeProduct = productKeys.some((key) =>
-		inScopeProducts.includes(key),
-	);
+	const inScopeProduct = productKeys.some(isInScope);
 	const eligible =
 		subscription.status === 'Active' &&
 		subscription.autoRenew &&
