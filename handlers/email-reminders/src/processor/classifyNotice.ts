@@ -1,4 +1,4 @@
-import dayjs from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import utcPlugin from 'dayjs/plugin/utc';
 
 dayjs.extend(utcPlugin);
@@ -58,16 +58,24 @@ const billingPeriodMonths: Record<string, number> = {
 
 const utc = (date: Date) => dayjs.utc(date);
 
+const formatDate = (date: Dayjs) => date.format('YYYY-MM-DD');
+
+const latest = (dates: Dayjs[]) =>
+	dates.reduce<Dayjs | undefined>(
+		(acc, date) => (acc === undefined || date.isAfter(acc) ? date : acc),
+		undefined,
+	);
+
 // Rounded to absorb bill cycle day alignment
-const monthsBetween = (from: Date, to: Date) =>
-	Math.round(utc(to).diff(utc(from), 'month', true));
+const monthsBetween = (from: Dayjs, to: Dayjs) =>
+	Math.round(to.diff(from, 'month', true));
 
 // Zuora caps a discount's effectiveEndDate at the term end, so work out the real end from its periods.
 // A discount's billing periods are its own, which can differ from the product's (e.g. 12 months off an annual plan).
-export function discountEndDate(
+function discountEndDate(
 	charge: ClassifiableCharge,
 	productPeriodMonths: number,
-): Date | undefined {
+): Dayjs | undefined {
 	const { upToPeriods, upToPeriodsType, effectiveStartDate } = charge;
 	const periodMonths =
 		(charge.billingPeriod === null
@@ -78,15 +86,11 @@ export function discountEndDate(
 	}
 	switch (upToPeriodsType) {
 		case 'Months':
-			return utc(effectiveStartDate).add(upToPeriods, 'month').toDate();
+			return utc(effectiveStartDate).add(upToPeriods, 'month');
 		case 'Billing_Periods':
-			return utc(effectiveStartDate)
-				.add(upToPeriods * periodMonths, 'month')
-				.toDate();
+			return utc(effectiveStartDate).add(upToPeriods * periodMonths, 'month');
 		case 'Years':
-			return utc(effectiveStartDate)
-				.add(upToPeriods * 12, 'month')
-				.toDate();
+			return utc(effectiveStartDate).add(upToPeriods * 12, 'month');
 		case null:
 		default:
 			return undefined;
@@ -99,26 +103,27 @@ export function discountEndDate(
 function billingStartDate(
 	subscription: ClassifiableSubscription,
 	charge: ClassifiableCharge | undefined,
-): Date {
-	return charge?.triggerEvent === 'CustomerAcceptance'
-		? subscription.customerAcceptanceDate
-		: subscription.contractEffectiveDate;
+): Dayjs {
+	return utc(
+		charge?.triggerEvent === 'CustomerAcceptance'
+			? subscription.customerAcceptanceDate
+			: subscription.contractEffectiveDate,
+	);
 }
 
 // Charges end at the term end, but the subscription renews then, so they carry on.
 // The term end needn't be a billing date, e.g. after a product switch moves the billing day.
-const ratePlanEndsBefore = (ratePlan: RatePlan, date: Date, termEnd: Date) =>
-	ratePlan.ratePlanCharges.every(
-		(charge) =>
-			charge.effectiveEndDate.getTime() !== termEnd.getTime() &&
-			charge.effectiveEndDate.getTime() < date.getTime(),
-	);
+const ratePlanEndsBefore = (ratePlan: RatePlan, date: Dayjs, termEnd: Dayjs) =>
+	ratePlan.ratePlanCharges.every((charge) => {
+		const end = utc(charge.effectiveEndDate);
+		return !end.isSame(termEnd) && end.isBefore(date);
+	});
 
 // An introductory plan such as Guardian Weekly's 6 for 6 ends on a billing date, when the main plan takes over
 function getActiveProductRatePlans(
 	ratePlans: RatePlan[],
-	billing: Date,
-	termEnd: Date,
+	billing: Dayjs,
+	termEnd: Dayjs,
 ) {
 	const activeOnBillingDate = ratePlans.filter(
 		(ratePlan) =>
@@ -126,12 +131,7 @@ function getActiveProductRatePlans(
 			!ratePlanEndsBefore(ratePlan, billing, termEnd),
 	);
 	const activeOnAndAfterBillingDate = activeOnBillingDate.filter(
-		(ratePlan) =>
-			!ratePlanEndsBefore(
-				ratePlan,
-				utc(billing).add(1, 'day').toDate(),
-				termEnd,
-			),
+		(ratePlan) => !ratePlanEndsBefore(ratePlan, billing.add(1, 'day'), termEnd),
 	);
 	return activeOnAndAfterBillingDate.length > 0
 		? activeOnAndAfterBillingDate
@@ -146,7 +146,7 @@ function productSwitchDates(
 	subscription: ClassifiableSubscription,
 	current: RatePlan,
 	billingPeriod: string,
-): Date[] {
+): Dayjs[] {
 	return subscription.ratePlans
 		.filter((ratePlan) => ratePlan !== current && !isDiscountRatePlan(ratePlan))
 		.filter(
@@ -156,14 +156,11 @@ function productSwitchDates(
 					?.billingPeriod !== billingPeriod,
 		)
 		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
-		.map((charge) => charge.effectiveEndDate);
+		.map((charge) => utc(charge.effectiveEndDate));
 }
 
-const latestUpTo = (billing: Date, dates: Date[]) =>
-	dates
-		.filter((date) => date.getTime() <= billing.getTime())
-		.sort((a, b) => a.getTime() - b.getTime())
-		.at(-1);
+const latestUpTo = (billing: Dayjs, dates: Dayjs[]) =>
+	latest(dates.filter((date) => !date.isAfter(billing)));
 
 // Monthly and quarterly subscriptions get a renewal reminder every 6 months after the anchor
 const reminderIntervalMonths = 6;
@@ -198,7 +195,7 @@ export function classifyNotice(
 	billingDate: string,
 	daysBefore: number,
 ): Classification {
-	const billing = dayjs.utc(billingDate).toDate();
+	const billing = dayjs.utc(billingDate);
 	// Includes ended discounts, which give the last offer end
 	const currentRatePlans = subscription.ratePlans.filter(
 		(ratePlan) => ratePlan.lastChangeType !== 'Remove',
@@ -206,7 +203,7 @@ export function classifyNotice(
 	const activeProductRatePlans = getActiveProductRatePlans(
 		currentRatePlans,
 		billing,
-		subscription.termEndDate,
+		utc(subscription.termEndDate),
 	);
 	const [activeProductRatePlan, ...otherActiveProductRatePlans] =
 		activeProductRatePlans;
@@ -238,25 +235,23 @@ export function classifyNotice(
 		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
 		.filter(isDiscountCharge)
 		.map((charge) => ({
-			start: charge.effectiveStartDate,
+			start: utc(charge.effectiveStartDate),
 			end: discountEndDate(charge, periodMonths),
 		}));
-	// An offer only ends when no other discount carries on, as the price doesn't go up.
-	// Usually a cancellation save discount followed by another one, booked together or before the first ends.
-	const isStillDiscounted = (date: Date) =>
+	// We only count an offer as ended when no other discount follows directly on from it,
+	// otherwise the price doesn't actually go up and we should not send a notice.
+	// This can happen when there is a cancellation save discount followed immediately by
+	// another one, either booked together or before the first ends.
+	const isStillDiscounted = (date: Dayjs) =>
 		discountPeriods.some(
 			({ start, end }) =>
-				start.getTime() <= date.getTime() &&
-				(end === undefined || end.getTime() > date.getTime()),
+				!start.isAfter(date) && (end === undefined || end.isAfter(date)),
 		);
 	const discountEnds = discountPeriods
 		.map(({ end }) => end)
-		.filter((date): date is Date => date !== undefined)
+		.filter((date): date is Dayjs => date !== undefined)
 		.filter((date) => !isStillDiscounted(date))
-		.sort((a, b) => a.getTime() - b.getTime());
-	const discountEndDates = discountEnds.map((date) =>
-		utc(date).format('YYYY-MM-DD'),
-	);
+		.sort((a, b) => a.diff(b));
 
 	const billingStart = billingStartDate(subscription, productCharge);
 	// Including a switch on the billing date, which starts the new product's billing rather than renewing
@@ -267,11 +262,12 @@ export function classifyNotice(
 	// An offer ending on the billing date gives its own notices, see noticeFor
 	const lastOfferEnd = latestUpTo(billing, discountEnds);
 	// The anchor is the latest of when billing started, the last product switch and the end of the last offer, i.e. its first full-price payment
-	const anchor = [lastProductSwitch, lastOfferEnd].reduce<Date>(
-		(latest, date) =>
-			date !== undefined && date.getTime() > latest.getTime() ? date : latest,
-		billingStart,
-	);
+	const anchor =
+		latest(
+			[billingStart, lastProductSwitch, lastOfferEnd].filter(
+				(date): date is Dayjs => date !== undefined,
+			),
+		) ?? billingStart;
 	const monthsSinceAnchor = monthsBetween(anchor, billing);
 
 	return {
@@ -279,16 +275,15 @@ export function classifyNotice(
 		notice: noticeFor({
 			daysBefore,
 			isAnnual: periodMonths === 12,
-			isOfferEnd: discountEndDates.includes(billingDate),
+			isOfferEnd: discountEnds.some((date) => date.isSame(billing)),
 			monthsSinceAnchor,
 		}),
 		productName: activeProductRatePlan.productName,
 		billingPeriod,
-		billingStartDate: utc(billingStart).format('YYYY-MM-DD'),
-		productSwitchDate:
-			lastProductSwitch && utc(lastProductSwitch).format('YYYY-MM-DD'),
-		anchorDate: utc(anchor).format('YYYY-MM-DD'),
+		billingStartDate: formatDate(billingStart),
+		productSwitchDate: lastProductSwitch && formatDate(lastProductSwitch),
+		anchorDate: formatDate(anchor),
 		monthsSinceAnchor,
-		discountEndDates,
+		discountEndDates: discountEnds.map(formatDate),
 	};
 }
