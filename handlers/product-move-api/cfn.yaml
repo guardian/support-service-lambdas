@@ -3,9 +3,9 @@ Description: Endpoints to handle product movement, initially recurring contribut
   to digi sub
 Parameters:
   DeployBucket:
-    Description: Bucket to copy files to
-    Type: String
-    Default: support-service-lambdas-dist
+    Description: Bucket containing the deployment artifacts
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /account/services/artifact.bucket
   Stack:
     Description: Stack name
     Type: String

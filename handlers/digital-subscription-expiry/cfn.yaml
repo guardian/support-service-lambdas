@@ -2,6 +2,10 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: Gets expiry dates for digital subscriptions or emergency tokens
 
 Parameters:
+  DeployBucket:
+    Description: Bucket containing the deployment artifacts
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /account/services/artifact.bucket
   Stack:
     Description: Stack name
     Type: String
@@ -67,7 +71,7 @@ Resources:
             FunctionName:
                 !Sub digital-subscription-expiry-${Stage}
             Code:
-                S3Bucket: subscriptions-dist
+                S3Bucket: !Ref DeployBucket
                 S3Key: !Sub subscriptions/${Stage}/digital-subscription-expiry/digital-subscription-expiry.jar
             Handler: com.gu.digitalSubscriptionExpiry.Handler::apply
             Environment:

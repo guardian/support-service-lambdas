@@ -5,6 +5,10 @@ Description: >
   Source: https://github.com/guardian/support-service-lambdas/tree/main/handlers/digital-voucher-suspension-processor
 
 Parameters:
+  DeployBucket:
+    Description: Bucket containing the deployment artifacts
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /account/services/artifact.bucket
   Stage:
     Description: Stage name
     Type: String
@@ -109,7 +113,7 @@ Resources:
       MemorySize: 1792
       Timeout: 900
       CodeUri:
-        Bucket: support-service-lambdas-dist
+        Bucket: !Ref DeployBucket
         Key: !Sub membership/${Stage}/digital-voucher-suspension-processor/digital-voucher-suspension-processor.jar
       Handler: com.gu.digitalvouchersuspensionprocessor.Handler::handleRequest
       Environment:
