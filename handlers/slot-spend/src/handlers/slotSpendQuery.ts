@@ -1,38 +1,50 @@
+import { BigQuery } from '@google-cloud/bigquery';
 import { getSSMParam } from '@modules/aws/ssm';
-import { buildAuthClient, runQuery } from '@modules/bigquery/bigquery';
+import { buildAuthClient } from '@modules/bigquery/bigquery';
 import { stageFromEnvironment } from '@modules/stage';
 import { BigQueryResultSchema } from '../../types';
 
-export const handler = async () => {
+interface Payload {
+	names: string[];
+}
+
+export const handler = async (event: Payload) => {
 	try {
-		// TODO: Create this GCP param
 		const gcpConfig = await getSSMParam(
-			`/slot-spend/${stageFromEnvironment()}/gcp-credentials-config`,
+			`/slot-spend/${stageFromEnvironment()}/gcp-wif-credentials-config`,
 		);
 
+		const projectId: string = `datatech-platform-${stageFromEnvironment().toLowerCase()}`;
 		const authClient = await buildAuthClient(gcpConfig);
-
-		const result = await runQuery(
-			authClient,
-			`datatech-platform-${stageFromEnvironment().toLowerCase()}`,
-			query,
-		);
-
-		const parsedResult = BigQueryResultSchema.parse(result[0]);  // result[0] is all the rows returned by the query 
-
-		return {
-			rows: parsedResult,
+		const bigQueryClient = new BigQuery({ projectId, authClient });
+		const options = {
+			query: query,
+			params: {
+				names: event.names,
+				channel: 'Inline1',
+			},
 		};
+
+		const result = await bigQueryClient.query(options);
+		const parsedResult = BigQueryResultSchema.parse(result[0]); // result[0] is all the rows returned by the query
+		return { rows: parsedResult };
 	} catch (error) {
 		console.error('Error:', error);
 		throw error;
 	}
 };
 
+// Possibly add timestamp to avoid querying too many rows
+// e.g. WHERE timestamp > ‘yyyy-mm-ddThh:mm:ss’
 const query = `
-SELECT	date_hour, 
-		channel, 
-		test_name, 
-		total_spend
-FROM datatech.slot-spend-hourly;  -- TODO: get table name and prefix and filter by last hour
-`;
+SELECT
+  channel,
+  test_name,
+  sum(total_spend),
+  max(timestamp)
+FROM reader_revenue.slot_spend_hourly;
+GROUP BY
+  channel,
+  testName
+WHERE test_name IN UNNEST(@names)
+AND channel = @channel`;

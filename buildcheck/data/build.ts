@@ -673,6 +673,7 @@ const slotSpend: HandlerDefinition = {
 	dependencies: {
 		...dep['@aws-sdk/client-dynamodb'],
 		...dep['@aws-sdk/util-dynamodb'],
+		...dep['@google-cloud/bigquery'],
 	},
 	devDependencies: {
 		...devDeps['@types/aws-lambda'],
