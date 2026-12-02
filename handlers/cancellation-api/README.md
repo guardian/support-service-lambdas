@@ -96,7 +96,8 @@ do not need a key.
 ## 2. Refund workflow
 
 A Step Functions state machine, `cancellation-api-refund-{stage}`, that settles the money after a subscription has been
-cancelled. The cancellation Lambda starts an execution for each cancellation.
+cancelled. The cancellation Lambda starts an execution when a refund is due, or when the latest positive invoice was
+paid by Direct Debit and hasn't settled yet.
 
 The workflow assumes the subscription is already cancelled. The cancellation Lambda decides whether a refund is due and
 sends the confirmation email and event; the workflow never re-checks eligibility or sends them.
