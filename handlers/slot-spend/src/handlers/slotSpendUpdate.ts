@@ -31,7 +31,7 @@ const updateSlotSpendTable = async (row: Row) => {
 		},
 		UpdateExpression: 'SET spend = :spend, last_modified = :last_modified',
 		ExpressionAttributeValues: {
-			spend: { N: row.totalSpend.toString() },
+			':spend': { N: row.totalSpend.toString() },
 			':last_modified': { S: Date.now().toString() },
 		},
 	});
@@ -48,8 +48,8 @@ const getBudgetFromChannelTestsTable = async (row: Row) => {
 		ProjectionExpression: 'variants',
 	});
 
-	const variants = await dynamoClient.send(channelTestsGetCommand);
-	return Number(variants.Item?.variants?.M?.budget?.N);
+	const response = await dynamoClient.send(channelTestsGetCommand);
+	return Number(response.Item?.variants?.L?.[0]?.M?.budget?.N);
 };
 
 const updateChannelTestsTable = async (row: Row) => {
@@ -59,10 +59,9 @@ const updateChannelTestsTable = async (row: Row) => {
 			channel: { S: row.channel },
 			name: { S: row.testName },
 		},
-		UpdateExpression: 'SET #status = :status, last_modified = :last_modified',
+		UpdateExpression: 'SET #status = :status',
 		ExpressionAttributeValues: {
-			status: { N: 'Draft' },
-			':last_modified': { S: Date.now().toString() },
+			':#status': { S: 'Draft' },
 		},
 	});
 	await dynamoClient.send(channelTestsUpdateCommand);
