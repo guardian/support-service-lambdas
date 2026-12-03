@@ -6,9 +6,9 @@ import {
 import { stageFromEnvironment } from '@modules/stage';
 
 interface Row {
-	dateHour: number;
+	timestamp: number;
 	channel: string;
-	testName: string;
+	test_name: string;
 	inserts: number;
 	views: number;
 	totalSpend: number;
@@ -27,7 +27,7 @@ const updateSlotSpendTable = async (row: Row) => {
 		TableName: slotSpendTableName,
 		Key: {
 			channel: { S: row.channel },
-			testName: { S: row.testName },
+			testName: { S: row.test_name },
 		},
 		UpdateExpression: 'SET spend = :spend, last_modified = :last_modified',
 		ExpressionAttributeValues: {
@@ -43,7 +43,7 @@ const getBudgetFromChannelTestsTable = async (row: Row) => {
 		TableName: channelTestsTableName,
 		Key: {
 			channel: { S: row.channel },
-			name: { S: row.testName },
+			name: { S: row.test_name },
 		},
 		ProjectionExpression: 'variants',
 	});
@@ -57,7 +57,7 @@ const updateChannelTestsTable = async (row: Row) => {
 		TableName: channelTestsTableName,
 		Key: {
 			channel: { S: row.channel },
-			name: { S: row.testName },
+			name: { S: row.test_name },
 		},
 		UpdateExpression: 'SET #status = :status',
 		ExpressionAttributeNames: {
