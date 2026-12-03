@@ -27,7 +27,7 @@ const updateSlotSpendTable = async (row: Row) => {
 		TableName: slotSpendTableName,
 		Key: {
 			channel: { S: row.channel },
-			name: { S: row.testName },
+			testName: { S: row.testName },
 		},
 		UpdateExpression: 'SET spend = :spend, last_modified = :last_modified',
 		ExpressionAttributeValues: {
@@ -60,8 +60,11 @@ const updateChannelTestsTable = async (row: Row) => {
 			name: { S: row.testName },
 		},
 		UpdateExpression: 'SET #status = :status',
+		ExpressionAttributeNames: {
+			'#status': 'status',
+		},
 		ExpressionAttributeValues: {
-			':#status': { S: 'Draft' },
+			':status': { S: 'Draft' },
 		},
 	});
 	await dynamoClient.send(channelTestsUpdateCommand);

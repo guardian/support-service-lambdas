@@ -90,7 +90,7 @@ export class SlotSpend extends GuStack {
 			fileName: `${appName}.zip`,
 			architecture: Architecture.ARM_64,
 		});
-
+		channelTestsTable.grantReadWriteData(updateLambda);
 		slotSpendTable.grantWriteData(updateLambda);
 
 		const getTestsTask = new LambdaInvoke(this, 'GetTests', {
