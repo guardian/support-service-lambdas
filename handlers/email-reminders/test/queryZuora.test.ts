@@ -39,6 +39,11 @@ describe('queryZuora', () => {
 		expect(queries?.[2]?.query).toContain(
 			"(ChargedThroughDate = '2026-07-01' OR ProcessedThroughDate = '2026-07-01') AND Product.Name != 'Contributor' AND Subscription",
 		);
+		for (const { query } of queries ?? []) {
+			expect(query).toContain(
+				"AND Subscription.Status = 'Active' AND Subscription.AutoRenew = true AND (SoldToContact.Country = 'United Kingdom' OR BillToContact.Country = 'United Kingdom')",
+			);
+		}
 	});
 
 	it('uses the date it is given', async () => {
