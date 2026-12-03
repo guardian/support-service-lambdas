@@ -330,7 +330,7 @@ describe('Cancellation API execute', () => {
 	}
 
 	function expectCancellationDate(date: string) {
-		expect(calls.at(-1)).toMatchObject({
+		expect(calls.find(({ path }) => path === '/v1/orders')).toMatchObject({
 			path: '/v1/orders',
 			body: {
 				subscriptions: [
@@ -482,11 +482,6 @@ describe('Cancellation API execute', () => {
 			});
 			expect(calls.filter(({ method }) => method === 'PUT')).toEqual([
 				{
-					path: `/v1/accounts/${subscription.accountNumber}`,
-					method: 'PUT',
-					body: { autoPay: false },
-				},
-				{
 					path: '/v1/subscriptions/A-S12345678',
 					method: 'PUT',
 					body: {
@@ -494,12 +489,26 @@ describe('Cancellation API execute', () => {
 						UserCancellationReason__c: 'mma_other',
 					},
 				},
+				{
+					path: `/v1/accounts/${subscription.accountNumber}`,
+					method: 'PUT',
+					body: { autoPay: false },
+				},
 			]);
 			expectCancellationDate('2024-07-01');
-			expect(calls.at(-1)?.body).toMatchObject({
+			expect(
+				calls.find(({ path }) => path === '/v1/orders')?.body,
+			).toMatchObject({
 				orderDate: '2024-06-10',
 				processingOptions: { runBilling: false, collectPayment: false },
 			});
+			const orderIndex = calls.findIndex(({ path }) => path === '/v1/orders');
+			const autoPayIndex = calls.findIndex(
+				({ path, method }) =>
+					path === `/v1/accounts/${subscription.accountNumber}` &&
+					method === 'PUT',
+			);
+			expect(autoPayIndex).toBeGreaterThan(orderIndex);
 			expect(sendEmail).toHaveBeenCalledWith(
 				expect.objectContaining({
 					IdentityUserId: account.basicInfo.identityId,
@@ -616,30 +625,62 @@ describe('Cancellation API execute', () => {
 		expect(calls.filter(({ method }) => method === 'PUT')).toHaveLength(2);
 	});
 
-	it.each([
-		'/v1/action/query',
-		`/v1/subscriptions/accounts/${subscriptionJson.accountNumber}`,
-		'/v1/orders',
-	])('does not notify or proceed after failure at %s', async (path) => {
-		failurePath = path;
+	it.each(['/v1/action/query', '/v1/orders'])(
+		'does not notify or proceed after failure at %s',
+		async (path) => {
+			failurePath = path;
+			expect((await cancel()).status).toBe(500);
+			expect(calls.at(-1)?.path).toBe(path);
+			expect(sendEmail).not.toHaveBeenCalled();
+			expect(publishCancellationEvent).not.toHaveBeenCalled();
+			expect(
+				calls.some(
+					({ path, method }) =>
+						path === `/v1/accounts/${subscription.accountNumber}` &&
+						method === 'PUT',
+				),
+			).toBe(false);
+		},
+	);
+
+	it('leaves AutoPay unchanged and stops before the order when the reason update fails', async () => {
+		failurePath = '/v1/subscriptions/A-S12345678';
+		failureMethod = 'PUT';
 		expect((await cancel()).status).toBe(500);
-		expect(calls.at(-1)?.path).toBe(path);
+		expect(calls.at(-1)).toMatchObject({ path: failurePath, method: 'PUT' });
+		expect(calls.some(({ path }) => path === '/v1/orders')).toBe(false);
+		expect(
+			calls.some(
+				({ path, method }) =>
+					path === `/v1/accounts/${subscription.accountNumber}` &&
+					method === 'PUT',
+			),
+		).toBe(false);
 		expect(sendEmail).not.toHaveBeenCalled();
 		expect(publishCancellationEvent).not.toHaveBeenCalled();
 	});
 
 	it.each([
-		`/v1/accounts/${subscriptionJson.accountNumber}`,
-		'/v1/subscriptions/A-S12345678',
-	])('stops before the order when the PUT to %s fails', async (path) => {
-		failurePath = path;
-		failureMethod = 'PUT';
-		expect((await cancel()).status).toBe(500);
-		expect(calls.at(-1)).toMatchObject({ path, method: 'PUT' });
-		expect(calls.some(({ path }) => path === '/v1/orders')).toBe(false);
-		expect(sendEmail).not.toHaveBeenCalled();
-		expect(publishCancellationEvent).not.toHaveBeenCalled();
-	});
+		{
+			path: `/v1/subscriptions/accounts/${subscriptionJson.accountNumber}`,
+			method: 'GET',
+		},
+		{ path: `/v1/accounts/${subscriptionJson.accountNumber}`, method: 'PUT' },
+	])(
+		'attempts email and event after confirmed cancellation even when AutoPay $method $path fails',
+		async ({ path, method }) => {
+			failurePath = path;
+			failureMethod = method;
+			expect((await cancel()).status).toBe(500);
+			expectCancellationDate('2024-07-01');
+			expect(sendEmail).toHaveBeenCalledTimes(1);
+			expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+			expect(errorLog).toHaveBeenCalledWith(
+				'API request failed',
+				expect.any(AggregateError),
+			);
+		},
+	);
 
 	it.each([
 		{ success: false },
@@ -650,6 +691,9 @@ describe('Cancellation API execute', () => {
 		expect((await cancel()).status).toBe(500);
 		expect(sendEmail).not.toHaveBeenCalled();
 		expect(publishCancellationEvent).not.toHaveBeenCalled();
+		expect(
+			calls.some(({ path }) => path.startsWith('/v1/subscriptions/accounts/')),
+		).toBe(false);
 	});
 
 	it.each(['email', 'event'])(

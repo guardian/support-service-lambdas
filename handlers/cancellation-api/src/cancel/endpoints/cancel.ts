@@ -54,12 +54,6 @@ export async function cancelHandler(
 		(await getPaidPeriodEnd(services, subscriptionNumber, now)) ??
 		today; // if the sub hasn't been invoiced, cancel in zuora today
 
-	await disableCancellationAutoPay(
-		services.zuoraClient,
-		subscription.accountNumber,
-		subscriptionNumber,
-		today,
-	);
 	await updateSubscription(services.zuoraClient, subscriptionNumber, {
 		CancellationReason__c: 'Customer',
 		UserCancellationReason__c: request.body.reason,
@@ -75,6 +69,13 @@ export async function cancelHandler(
 	logger.log('Cancellation order completed', { orderNumber });
 
 	await runAllOrThrow(`Post-cancellation actions for order ${orderNumber}`, {
+		'AutoPay update': () =>
+			disableCancellationAutoPay(
+				services.zuoraClient,
+				subscription.accountNumber,
+				subscriptionNumber,
+				today,
+			),
 		'confirmation email': () =>
 			services.sendEmail(
 				buildEmailMessage(
