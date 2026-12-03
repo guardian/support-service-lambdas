@@ -62,6 +62,7 @@ export type CreateSubscriptionInputFields<T extends PaymentMethod> = {
 	appliedPromotion?: AppliedPromotion;
 	runBilling?: boolean;
 	collectPayment?: boolean;
+	startDate?: Dayjs;
 	acquisitionCase?: string;
 	acquisitionSource?: string;
 	createdByCSR?: string;
@@ -122,13 +123,14 @@ export function buildSubscriptionOrderAction(
 	currency: CurrencyCode,
 	appliedPromotion: AppliedPromotion | undefined,
 	promotion: Promo | undefined,
+	startDate: Dayjs = dayjs(),
 ): {
 	contractEffectiveDate: Dayjs;
 	customerAcceptanceDate: Dayjs;
 	createSubscriptionOrderAction: CreateSubscriptionOrderAction;
 } {
 	const { contractEffectiveDate, customerAcceptanceDate } =
-		getSubscriptionDates(dayjs(), productPurchase);
+		getSubscriptionDates(startDate, productPurchase);
 	const chargeOverride = getChargeOverride(
 		productCatalog,
 		productPurchase,
@@ -224,6 +226,7 @@ export function buildCreateSubscriptionRequest<T extends PaymentMethod>(
 		appliedPromotion,
 		runBilling,
 		collectPayment,
+		startDate,
 		createdByCSR,
 		acquisitionCase,
 		acquisitionSource,
@@ -263,6 +266,7 @@ export function buildCreateSubscriptionRequest<T extends PaymentMethod>(
 			currency,
 			appliedPromotion,
 			promotion,
+			startDate,
 		);
 
 	const customFields = {
