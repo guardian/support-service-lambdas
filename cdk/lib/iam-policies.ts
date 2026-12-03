@@ -38,6 +38,12 @@ export class IamPolicies extends SrStack {
 				...getSupportFrontendPolicies(this.region, this.account),
 				...getPaymentApiPolicies(this.region, this.account),
 				new PolicyStatement({
+					actions: ['events:PutEvents'],
+					resources: [
+						`arn:aws:events:${this.region}:${this.account}:event-bus/cancellations-bus-CODE`,
+					],
+				}),
+				new PolicyStatement({
 					actions: ['cloudwatch:PutMetricData'],
 					resources: ['*'],
 				}),

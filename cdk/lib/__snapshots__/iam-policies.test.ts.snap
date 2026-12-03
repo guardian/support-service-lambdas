@@ -797,6 +797,26 @@ exports[`The IamPolicies stack matches the snapshot 1`] = `
               },
             },
             {
+              "Action": "events:PutEvents",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:aws:events:",
+                    {
+                      "Ref": "AWS::Region",
+                    },
+                    ":",
+                    {
+                      "Ref": "AWS::AccountId",
+                    },
+                    ":event-bus/cancellations-bus-CODE",
+                  ],
+                ],
+              },
+            },
+            {
               "Action": "cloudwatch:PutMetricData",
               "Effect": "Allow",
               "Resource": "*",
@@ -1649,6 +1669,26 @@ exports[`The IamPolicies stack matches the snapshot 2`] = `
                       "Ref": "AWS::AccountId",
                     },
                     ":event-bus/acquisitions-bus-CODE",
+                  ],
+                ],
+              },
+            },
+            {
+              "Action": "events:PutEvents",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:aws:events:",
+                    {
+                      "Ref": "AWS::Region",
+                    },
+                    ":",
+                    {
+                      "Ref": "AWS::AccountId",
+                    },
+                    ":event-bus/cancellations-bus-CODE",
                   ],
                 ],
               },
