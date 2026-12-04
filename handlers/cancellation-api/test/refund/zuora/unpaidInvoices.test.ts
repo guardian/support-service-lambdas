@@ -1,11 +1,10 @@
-import { doQuery } from '@modules/zuora/query';
+import { doQueryWithPageLimit } from '@modules/zuora/query';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
-import { PermanentError } from '../../../src/refund/permanentError';
 import { getUnpaidInvoiceIds } from '../../../src/refund/zuora/unpaidInvoices';
 
 jest.mock('@modules/zuora/query', () => ({
 	...jest.requireActual<object>('@modules/zuora/query'),
-	doQuery: jest.fn(),
+	doQueryWithPageLimit: jest.fn(),
 }));
 
 const zuoraClient = {} as ZuoraClient;
@@ -16,35 +15,25 @@ describe('getUnpaidInvoiceIds', () => {
 	});
 
 	it('returns only the invoices with a positive balance', async () => {
-		jest.mocked(doQuery).mockResolvedValue({
-			done: true,
-			records: [
-				{ Id: 'unpaid', Balance: 12 },
-				{ Id: 'paid', Balance: 0 },
-				{ Id: 'overpaid', Balance: -1 },
-			],
-		});
+		jest.mocked(doQueryWithPageLimit).mockResolvedValue([
+			{ Id: 'unpaid', Balance: 12 },
+			{ Id: 'paid', Balance: 0 },
+			{ Id: 'overpaid', Balance: -1 },
+		]);
 
 		await expect(
 			getUnpaidInvoiceIds(zuoraClient, ['unpaid', 'paid', 'overpaid']),
 		).resolves.toEqual(['unpaid']);
-		expect(doQuery).toHaveBeenCalledWith(
+		expect(doQueryWithPageLimit).toHaveBeenCalledWith(
 			zuoraClient,
 			"select Id, Balance from Invoice where Id = 'unpaid' or Id = 'paid' or Id = 'overpaid'",
 			expect.anything(),
+			1,
 		);
 	});
 
 	it('does not query Zuora when there are no invoices', async () => {
 		await expect(getUnpaidInvoiceIds(zuoraClient, [])).resolves.toEqual([]);
-		expect(doQuery).not.toHaveBeenCalled();
-	});
-
-	it('fails permanently if the results are incomplete', async () => {
-		jest.mocked(doQuery).mockResolvedValue({ done: false, records: [] });
-
-		await expect(
-			getUnpaidInvoiceIds(zuoraClient, ['invoice-1']),
-		).rejects.toBeInstanceOf(PermanentError);
+		expect(doQueryWithPageLimit).not.toHaveBeenCalled();
 	});
 });

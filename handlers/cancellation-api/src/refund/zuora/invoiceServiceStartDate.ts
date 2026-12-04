@@ -3,14 +3,11 @@ import dayjs from 'dayjs';
 import { z } from 'zod';
 import { sortBy } from '@modules/arrayFunctions';
 import type { SubscriptionNumber } from '@modules/zuora/identifiers';
-import { doQuery, zoql } from '@modules/zuora/query';
+import { doQueryWithPageLimit, zoql } from '@modules/zuora/query';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { PermanentError } from '../permanentError';
 
-const serviceStartDateQueryResponseSchema = z.object({
-	done: z.boolean(),
-	records: z.array(z.object({ ServiceStartDate: z.string() })).default([]),
-});
+const serviceStartDateRecordSchema = z.object({ ServiceStartDate: z.string() });
 
 /**
  * The start of the earliest period the subscription's items on an invoice pay for.
@@ -20,16 +17,12 @@ export async function getInvoiceServiceStartDate(
 	subscriptionNumber: SubscriptionNumber,
 	invoiceId: string,
 ): Promise<Dayjs> {
-	const { done, records } = await doQuery(
+	const records = await doQueryWithPageLimit(
 		zuoraClient,
 		zoql`select ServiceStartDate from InvoiceItem where InvoiceId = ${invoiceId} and SubscriptionNumber = ${subscriptionNumber}`,
-		serviceStartDateQueryResponseSchema,
+		serviceStartDateRecordSchema,
+		1,
 	);
-	if (!done) {
-		throw new PermanentError(
-			`Too many items on invoice ${invoiceId} for subscription ${subscriptionNumber}`,
-		);
-	}
 	const earliest = sortBy(
 		records,
 		({ ServiceStartDate }) => ServiceStartDate,
