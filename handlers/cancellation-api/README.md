@@ -95,14 +95,17 @@ do not need a key.
 
 ## 2. Refund workflow
 
-A Step Functions state machine, `cancellation-api-refund-{stage}`, that settles the money after a subscription has been
-cancelled. The cancellation Lambda will start an execution when a refund is due, or when the latest positive invoice was
-paid by Direct Debit and hasn't settled yet. It has permission to do so and the state machine ARN in
-`REFUND_STATE_MACHINE_ARN`, but the cancel endpoint isn't implemented yet, so for now executions are started manually
+A Step Functions state machine, `cancellation-api-refund-{stage}`, that settles
+the money after a subscription has been cancelled. The cancel endpoint exists
+but does not start the workflow yet. It has start permission and the ARN in
+`REFUND_STATE_MACHINE_ARN`. For now, start executions manually
 (see [Testing the workflow](#testing-the-workflow)).
 
-The workflow assumes the subscription is already cancelled. The cancellation Lambda will decide whether a refund is due
-and send the confirmation email and event; the workflow never re-checks eligibility or sends them.
+When the workflow is connected, the planned trigger is a refund due or a
+latest positive invoice that `getPaymentSettlementStatus` does not classify
+as `Settled`, regardless of payment method. This includes unpaid card invoices,
+not just unsettled Direct Debit. See the
+[discussion on #3993](https://github.com/guardian/support-service-lambdas/pull/3993#issuecomment-7415233147).
 
 Input (see `src/refund/refundWorkflowInput.ts`):
 
@@ -120,10 +123,10 @@ Input (see `src/refund/refundWorkflowInput.ts`):
    including tax, of the invoice being refunded. If it's zero, just balance the invoices.
 2. Check the payment on the invoice being refunded, or on the latest positive invoice if no refund is due. AutoPay is
    turned off on that invoice first, so a payment run can't take another payment while the workflow runs.
-   - **Pending** (a Direct Debit not settled yet): wait 24 hours and check again.
+   - **Pending** (an unsettled Direct Debit or a payment still processing): wait 24 hours and check again.
    - **Settled**: refund the payment if a refund is due, then balance the invoices.
    - **Failed**, or nothing paid on an owed invoice: backdate the cancellation to the start of the unpaid period, calculate
-     the credit, balance the invoices, and send `cancelled-payment-email` if a payment failed.
+     the credit, and balance the invoices. Send `cancelled-payment-email` if the date changed and there is a payment ID.
 3. Balancing brings the paid and negative invoices to zero with invoice item adjustments.
 
 - Every step is safe to re-run: each Lambda checks Zuora for its own completed work first. Zuora idempotency keys aren't
