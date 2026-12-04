@@ -18,6 +18,8 @@ export type CancellationOrderInput = {
 	subscriptionNumber: string;
 	orderDate: Dayjs;
 	cancellationEffectiveDate: Dayjs;
+	// defaults to true
+	runBilling?: boolean;
 };
 
 const cancellationAction = (
@@ -51,7 +53,7 @@ export const buildCancellationOrderRequest = (
 		},
 	],
 	processingOptions: {
-		runBilling: true,
+		runBilling: input.runBilling ?? true,
 		collectPayment: false,
 	},
 });
