@@ -60,7 +60,7 @@ jobs:
           node-version-file: 'mise.toml'
           cache: 'pnpm'
       - run: pnpm install
-      - run: pnpm --filter cdk package
+      - run: pnpm --filter cdk package ${{ matrix.subproject }}
 
       - name: Upload to Riff-Raff
         uses: guardian/actions-riff-raff@v4.3.7
