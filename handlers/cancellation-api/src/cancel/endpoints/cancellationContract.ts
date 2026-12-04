@@ -2,6 +2,8 @@ import { z } from '@hono/zod-openapi';
 import { identityIdSchema } from '@modules/identity/identityId';
 import { apiErrorResponses } from '@modules/routing/apiGatewayHandler';
 import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
+import { zuoraDateFormat } from '@modules/zuora/utils';
+import type { CancellationOutcome } from '../cancellationRules/cancellationCatalog';
 
 export const subscriptionPathSchema = z.object({
 	subscriptionNumber: subscriptionNumberSchema.openapi({
@@ -32,6 +34,14 @@ export const cancellationResponseSchema = z
 	.openapi('CancellationResponse');
 
 export type CancellationResponse = z.input<typeof cancellationResponseSchema>;
+
+export function toCancellationResponse(
+	outcome: CancellationOutcome,
+): CancellationResponse {
+	return outcome.type === 'scheduled'
+		? { ...outcome, accessEndDate: zuoraDateFormat(outcome.accessEndDate) }
+		: outcome;
+}
 
 export const exampleResponse = {
 	type: 'immediate',

@@ -9,14 +9,19 @@ This handler contains
 
 ### 1. Cancellation API
 
-**WIP:** preview loads the subscription/account from Zuora, checks ownership
-when an identity ID is supplied, and accepts active recurring contributions.
-It returns `{ "type": "immediate", "willRefund": false }` without making changes.
-Unsupported products and already-cancelled subscriptions return 400.
-Execute cancels RCs in Zuora and sends confirmation emails and cancellation
-events. Its response is always immediate/no-refund, even when the internal
-Zuora cancellation date is future-dated or backdated. Do not connect real
-customer journeys yet.
+**WIP:** preview loads the current subscription segment and account from
+Zuora, checks ownership when an identity ID is supplied, and makes no changes.
+Recurring Contributions and subscriptions with no current plan preview as
+immediate/no-refund. Supporter Plus preview applies the existing cooling-off
+rule: eligible cancellations are immediate with a planned refund; otherwise
+access ends on the subscription charge's paid-through date.
+Already-cancelled subscriptions and recognised products
+that preview doesn't support return 400.
+
+Execute still supports Recurring Contributions and subscriptions with no
+current plan only. It sends confirmation emails and cancellation events after
+cancelling in Zuora. Its customer-facing response is always immediate/no-refund.
+Do not connect real customer journeys yet.
 
 `immediate` means access ends today (entitlement updates usually propagate within
 a day); `scheduled` includes the future `accessEndDate`.
