@@ -131,7 +131,8 @@ export async function backdateCancellation(
 		);
 	}
 
-	// also covers a cancellation that already covered the unpaid period, which wasn't billed
+	// runs even if no backdating was needed: if GenerateCancellationInvoice already
+	// created the credit invoice, there is nothing left to bill and it is reused
 	const creditInvoiceId = await generateAndPostNegativeInvoice(zuoraClient, {
 		subscriptionNumber,
 		targetDate: unpaidPeriodStart,
