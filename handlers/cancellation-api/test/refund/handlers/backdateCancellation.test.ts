@@ -22,16 +22,11 @@ jest.mock('../../../src/refund/zuora/subscriptionInvoiceItems');
 jest.mock('../../../src/refund/zuora/unpaidInvoices');
 
 const zuoraClient = {} as ZuoraClient;
-const cancellationReasons = {
-	UserCancellationReason__c: 'mma_other',
-	CancellationReason__c: 'Customer',
-};
 const input = {
 	subscriptionNumber: subscriptionNumberSchema.parse('A-S00123456'),
 	accountNumber: 'A00123456',
 	cancellationOrderNumber: 'O-00123456',
 	unpaidInvoiceId: 'unpaid',
-	cancellationReasons,
 };
 const today = dayjs('2026-11-19');
 
@@ -59,7 +54,7 @@ describe('backdateCancellation', () => {
 		expect(generateAndPostNegativeInvoice).not.toHaveBeenCalled();
 	});
 
-	it('deletes the order and re-cancels from the unpaid period start with the reasons', async () => {
+	it('deletes the order and re-cancels from the unpaid period start', async () => {
 		jest.mocked(orderExists).mockResolvedValue(true);
 		jest.mocked(getSubscriptionCancellation).mockResolvedValue({
 			status: 'Cancelled',
@@ -75,7 +70,6 @@ describe('backdateCancellation', () => {
 		expect(request?.processingOptions.runBilling).toBe(false);
 		expect(request?.subscriptions[0]).toMatchObject({
 			subscriptionNumber: 'A-S00123456',
-			customFields: cancellationReasons,
 			orderActions: [
 				{
 					cancelSubscription: { cancellationEffectiveDate: '2026-10-01' },

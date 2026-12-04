@@ -17,12 +17,13 @@ import { buildCancellationOrderRequest } from '@modules/zuora/orders/cancelSubsc
 import { executeOrderRequest } from '@modules/zuora/orders/orderRequests';
 import { rejectPayment } from '@modules/zuora/payment';
 import { doQuery } from '@modules/zuora/query';
-import { getSubscription } from '@modules/zuora/subscription';
-import { voidSchema } from '@modules/zuora/types';
+import {
+	getSubscription,
+	updateSubscription,
+} from '@modules/zuora/subscription';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { createContribution } from '../../../../../modules/zuora/test/it-helpers/createGuardianSubscription';
 import { backdateCancellation } from '../../../src/refund/handlers/backdateCancellation';
-import { getCancellationReason } from '../../../src/refund/handlers/getCancellationReason';
 import { getLatestPositiveInvoiceId } from '../../../src/refund/latestInvoice';
 import { deleteOrder } from '../../../src/refund/zuora/cancellationOrder';
 import { getSubscriptionCancellation } from '../../../src/refund/zuora/subscriptionCancellation';
@@ -61,6 +62,12 @@ const failedDirectDebitCancelledOn = async (
 		await getSubscriptionInvoiceItems(zuoraClient, subscriptionNumber, today),
 	);
 
+	// as the cancellation endpoint does, which keeps them on the version before the cancellation order
+	await updateSubscription(
+		zuoraClient,
+		subscriptionNumber,
+		cancellationReasons,
+	);
 	const { orderNumber } = await executeOrderRequest(
 		zuoraClient,
 		buildCancellationOrderRequest({
@@ -73,18 +80,6 @@ const failedDirectDebitCancelledOn = async (
 		}),
 		z.object({ orderNumber: z.string() }),
 	);
-	// set on the cancelled version, as the cancellation endpoint does
-	const { version } = await getSubscription(
-		zuoraClient,
-		subscriptionNumber,
-		z.object({ version: z.number() }),
-	);
-	await zuoraClient.put(
-		`/v1/subscriptions/${subscriptionNumber}/versions/${version}/customFields`,
-		JSON.stringify({ customFields: cancellationReasons }),
-		voidSchema,
-	);
-
 	const { records } = await doQuery(
 		zuoraClient,
 		`select PaymentNumber from Payment where AccountId = '${accountId}'`,
@@ -105,15 +100,8 @@ const failedDirectDebitCancelledOn = async (
 	};
 };
 
-const backdate = async (zuoraClient: ZuoraClient, sub: TestSubscription) =>
-	backdateCancellation(
-		zuoraClient,
-		{
-			...sub,
-			cancellationReasons: await getCancellationReason(zuoraClient, sub),
-		},
-		dayjs(),
-	);
+const backdate = (zuoraClient: ZuoraClient, sub: TestSubscription) =>
+	backdateCancellation(zuoraClient, sub, dayjs());
 
 const expectCancelledOnWithReasons = async (
 	zuoraClient: ZuoraClient,
@@ -165,13 +153,7 @@ describe('backdateCancellation', () => {
 				sub,
 				result.creditInvoiceId,
 			);
-			expect(
-				await backdateCancellation(
-					zuoraClient,
-					{ ...sub, cancellationReasons },
-					dayjs(),
-				),
-			).toEqual(result);
+			expect(await backdate(zuoraClient, sub)).toEqual(result);
 		},
 		testTimeoutMs,
 	);
@@ -183,14 +165,9 @@ describe('backdateCancellation', () => {
 			const sub = await failedDirectDebitCancelledOn(zuoraClient, (today) =>
 				today.add(1, 'month'),
 			);
-			const reasons = await getCancellationReason(zuoraClient, sub);
 			await deleteOrder(zuoraClient, sub.cancellationOrderNumber);
 
-			const result = await backdateCancellation(
-				zuoraClient,
-				{ ...sub, cancellationReasons: reasons },
-				dayjs(),
-			);
+			const result = await backdate(zuoraClient, sub);
 
 			expect(result.backdated).toBe(true);
 			await expectCancelledOnWithReasons(zuoraClient, sub);

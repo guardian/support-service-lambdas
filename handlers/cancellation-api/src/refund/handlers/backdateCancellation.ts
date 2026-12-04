@@ -27,10 +27,6 @@ const backdateCancellationInputSchema = z.object({
 	cancellationOrderNumber: z.string().min(1),
 	// the invoice whose payment failed
 	invoiceId: z.string().min(1),
-	cancellationReasons: z.object({
-		UserCancellationReason__c: z.string().optional(),
-		CancellationReason__c: z.string().optional(),
-	}),
 });
 
 type BackdateCancellationInput = Omit<
@@ -73,7 +69,6 @@ export async function backdateCancellation(
 		accountNumber,
 		cancellationOrderNumber,
 		unpaidInvoiceId,
-		cancellationReasons,
 	}: BackdateCancellationInput,
 	today: dayjs.Dayjs,
 ): Promise<BackdateCancellationOutput> {
@@ -130,7 +125,6 @@ export async function backdateCancellation(
 				subscriptionNumber,
 				orderDate: today,
 				cancellationEffectiveDate: unpaidPeriodStart,
-				cancellationReasons,
 				runBilling: false,
 			}),
 			completedOrderResponseSchema,
