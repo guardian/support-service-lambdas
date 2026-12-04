@@ -190,67 +190,6 @@ export async function getAccountInvoiceIds(
 	return invoices.map(({ Id }) => Id).sort();
 }
 
-// taken from unmerged PR #3958
-const nothingToBillMessage =
-	'The invoice will not be generated because there are no charges due on this account.';
-
-// taken from unmerged PR #3958
-const generateResponseSchema = z.tuple([
-	z.union([
-		z.object({ Success: z.literal(true), Id: z.string().min(1) }),
-		z.object({
-			Success: z.literal(false),
-			Errors: z
-				.array(z.object({ Code: z.string(), Message: z.string() }))
-				.min(1),
-		}),
-	]),
-]);
-
-// taken from unmerged PR #3958
-// Test-only adaptation: named account billing, invoice date is today; no posting or collection.
-// Uses action/generate because billing-documents generation rejects cancelled subscriptions.
-export async function billRcAccount(
-	client: ZuoraClient,
-	accountId: string,
-	targetDate: Dayjs,
-): Promise<string | undefined> {
-	const [result] = await client.post(
-		'/v1/action/generate',
-		JSON.stringify({
-			type: 'Invoice',
-			objects: [
-				{
-					AccountId: accountId,
-					InvoiceDate: dayjs().format('YYYY-MM-DD'),
-					TargetDate: targetDate.format('YYYY-MM-DD'),
-				},
-			],
-		}),
-		generateResponseSchema,
-	);
-	if (result.Success) {
-		return result.Id;
-	}
-	if (result.Errors.every(({ Message }) => Message === nothingToBillMessage)) {
-		return undefined;
-	}
-	throw new Error(
-		`Failed to generate invoice: ${JSON.stringify(result.Errors)}`,
-	);
-}
-
-export async function postRcInvoice(
-	client: ZuoraClient,
-	invoiceId: string,
-): Promise<void> {
-	await client.post(
-		'/v1/invoices/bulk-post',
-		JSON.stringify({ invoices: [{ id: invoiceId }] }),
-		z.object({ invoices: z.tuple([z.object({ success: z.literal(true) })]) }),
-	);
-}
-
 export async function pauseRc(
 	client: ZuoraClient,
 	subscription: ZuoraSubscription,

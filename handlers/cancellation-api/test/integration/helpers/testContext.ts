@@ -10,18 +10,20 @@ import { isDiscount, isNotRemovedOrDiscount } from '@modules/zuora/rateplan';
 import { getSubscription } from '@modules/zuora/subscription';
 import { getInvoiceSchema, type ZuoraSubscription } from '@modules/zuora/types';
 import { buildCancellationServices } from '../../../src/cancel';
+import {
+	generateInvoice,
+	postInvoice,
+} from '../../../src/refund/zuora/invoiceGeneration';
 import { createCancellationCaller } from './cancellationCaller';
 import { loadIntegrationConfig } from './integrationConfig';
 import {
 	addRcToAccount,
-	billRcAccount,
 	createRc,
 	type CreateRcOptions,
 	getAccountInvoiceIds,
 	getAccountPaymentIds,
 	getRcCancellationOrder,
 	pauseRc,
-	postRcInvoice,
 	scheduleRcAmountChange,
 	shortenRcTerm,
 } from './rcFixtures';
@@ -181,8 +183,12 @@ export async function createTestContext() {
 				},
 				cancel: () => cancelRc(subscriptionNumber),
 				billThrough: (targetDate: Dayjs) =>
-					billRcAccount(client, accountId, targetDate),
-				postInvoice: (invoiceId: string) => postRcInvoice(client, invoiceId),
+					generateInvoice(client, {
+						accountId,
+						invoiceDate: dayjs(),
+						targetDate,
+					}),
+				postInvoice: (invoiceId: string) => postInvoice(client, invoiceId),
 				pause: async (effectiveDate: Dayjs) =>
 					pauseRc(client, await readSubscription(), effectiveDate),
 				scheduleAmountChange: async ({

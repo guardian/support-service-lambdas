@@ -1,13 +1,11 @@
+import dayjs from 'dayjs';
 import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
-import { doQueryWithPageLimit } from '@modules/zuora/query';
+import { getInvoiceServiceStartDates } from '@modules/zuora/invoiceServiceStartDates';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { PermanentError } from '../../../src/refund/permanentError';
 import { getInvoiceServiceStartDate } from '../../../src/refund/zuora/invoiceServiceStartDate';
 
-jest.mock('@modules/zuora/query', () => ({
-	...jest.requireActual<object>('@modules/zuora/query'),
-	doQueryWithPageLimit: jest.fn(),
-}));
+jest.mock('@modules/zuora/invoiceServiceStartDates');
 
 const zuoraClient = {} as ZuoraClient;
 const subscriptionNumber = subscriptionNumberSchema.parse('A-S00123456');
@@ -19,11 +17,11 @@ describe('getInvoiceServiceStartDate', () => {
 
 	it('returns the earliest service start date', async () => {
 		jest
-			.mocked(doQueryWithPageLimit)
+			.mocked(getInvoiceServiceStartDates)
 			.mockResolvedValue([
-				{ ServiceStartDate: '2026-11-01' },
-				{ ServiceStartDate: '2026-10-01' },
-				{ ServiceStartDate: '2026-12-01' },
+				dayjs('2026-11-01'),
+				dayjs('2026-10-01'),
+				dayjs('2026-12-01'),
 			]);
 
 		const date = await getInvoiceServiceStartDate(
@@ -36,7 +34,7 @@ describe('getInvoiceServiceStartDate', () => {
 	});
 
 	it('fails permanently if the invoice has no items for the subscription', async () => {
-		jest.mocked(doQueryWithPageLimit).mockResolvedValue([]);
+		jest.mocked(getInvoiceServiceStartDates).mockResolvedValue([]);
 
 		await expect(
 			getInvoiceServiceStartDate(zuoraClient, subscriptionNumber, 'invoice-1'),

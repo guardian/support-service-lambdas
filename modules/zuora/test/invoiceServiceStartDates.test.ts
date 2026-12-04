@@ -16,9 +16,6 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-// taken from unmerged PR #3960
-// Adapted tests exercise the real bounded reader and Dayjs start dates, rather than
-// mocking doQuery and expecting PermanentError for unrelated or multi-page invoices.
 describe('getInvoiceServiceStartDates', () => {
 	it('returns subscription-specific service dates without conflating due dates', async () => {
 		const fetch = jest.spyOn(global, 'fetch').mockResolvedValueOnce(

@@ -1,13 +1,8 @@
 import type { Dayjs } from 'dayjs';
-import dayjs from 'dayjs';
-import { z } from 'zod';
-import { sortBy } from '@modules/arrayFunctions';
 import type { SubscriptionNumber } from '@modules/zuora/identifiers';
-import { doQueryWithPageLimit, zoql } from '@modules/zuora/query';
+import { getInvoiceServiceStartDates } from '@modules/zuora/invoiceServiceStartDates';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { PermanentError } from '../permanentError';
-
-const serviceStartDateRecordSchema = z.object({ ServiceStartDate: z.string() });
 
 /**
  * The start of the earliest period the subscription's items on an invoice pay for.
@@ -17,20 +12,16 @@ export async function getInvoiceServiceStartDate(
 	subscriptionNumber: SubscriptionNumber,
 	invoiceId: string,
 ): Promise<Dayjs> {
-	const records = await doQueryWithPageLimit(
+	const dates = await getInvoiceServiceStartDates(
 		zuoraClient,
-		zoql`select ServiceStartDate from InvoiceItem where InvoiceId = ${invoiceId} and SubscriptionNumber = ${subscriptionNumber}`,
-		serviceStartDateRecordSchema,
-		1,
+		subscriptionNumber,
+		invoiceId,
 	);
-	const earliest = sortBy(
-		records,
-		({ ServiceStartDate }) => ServiceStartDate,
-	)[0];
+	const earliest = dates.sort((a, b) => a.valueOf() - b.valueOf())[0];
 	if (earliest === undefined) {
 		throw new PermanentError(
 			`Invoice ${invoiceId} has no items for subscription ${subscriptionNumber}`,
 		);
 	}
-	return dayjs(earliest.ServiceStartDate);
+	return earliest;
 }
