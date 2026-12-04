@@ -1063,7 +1063,6 @@ const cancellationApi: HandlerDefinition = {
 		'cancellation-api-refund-check-payment-settlement-',
 		'cancellation-api-refund-create-refund-',
 		'cancellation-api-refund-balance-invoices-',
-		'cancellation-api-refund-get-cancellation-reason-',
 		'cancellation-api-refund-backdate-cancellation-',
 		'cancellation-api-refund-send-payment-failed-email-',
 	],

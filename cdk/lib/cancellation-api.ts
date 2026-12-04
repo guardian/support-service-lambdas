@@ -119,12 +119,6 @@ export class CancellationApi extends SrStack {
 			'balanceInvoices',
 			'brings the paid and negative invoice balances to zero',
 		);
-		const getCancellationReasonLambda = refundLambda(
-			'GetCancellationReasonLambda',
-			'get-cancellation-reason',
-			'getCancellationReason',
-			'reads the cancellation reasons before backdating',
-		);
 		const backdateCancellationLambda = refundLambda(
 			'BackdateCancellationLambda',
 			'backdate-cancellation',
@@ -191,8 +185,7 @@ export class CancellationApi extends SrStack {
 				)
 				.when(
 					when('$states.input.status = "Failed"'),
-					step('GetCancellationReason', getCancellationReasonLambda)
-						.next(step('BackdateCancellation', backdateCancellationLambda))
+					step('BackdateCancellation', backdateCancellationLambda)
 						.next(step('CalculateCredit', calculateRefundLambda))
 						.next(balanceInvoices),
 					{ comment: 'Failed' },

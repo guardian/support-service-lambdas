@@ -157,8 +157,7 @@ flowchart TD
     status -->|"Settled, refund due"| refund["CreateRefund"]
     status -->|"Settled, no refund due"| done(["Succeed"])
     refund --> balance
-    status -->|"Failed"| reason["GetCancellationReason"]
-    reason --> backdate["BackdateCancellation"]
+    status -->|"Failed"| backdate["BackdateCancellation"]
     backdate --> credit["CalculateCredit"]
     credit --> balance
     balance --> failed{"Backdated after a failed payment?"}
@@ -169,7 +168,7 @@ flowchart TD
     classDef task fill:#0d47a1,stroke:#002171,color:#ffffff,font-weight:bold
     classDef terminal fill:#1b5e20,stroke:#003300,color:#ffffff,font-weight:bold
     classDef decision fill:#e65100,stroke:#ac1900,color:#ffffff,font-weight:bold
-    class gen,calc,check,refund,balance,wait,reason,backdate,credit,email task
+    class gen,calc,check,refund,balance,wait,backdate,credit,email task
     class start,done terminal
     class due,zero,status,failed decision
 ```
