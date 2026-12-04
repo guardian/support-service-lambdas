@@ -5,6 +5,15 @@
       "@modules/*": [
         "../../modules/*"
       ],
+      "@modules/aws/*": [
+        "../../modules/aws/src/*"
+      ],
+      "@modules/logger/*": [
+        "../../modules/logger/src/*"
+      ],
+      "@modules/bigquery/*": [
+        "../../modules/bigquery/src/*"
+      ],
       "@modules/slot-spend/*": [
         "../../modules/slot-spend/src/*"
       ]
