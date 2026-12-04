@@ -1,8 +1,7 @@
 import { z } from 'zod';
-import { doQuery, zoql } from '@modules/zuora/query';
+import { doQueryWithPageLimit, zoql } from '@modules/zuora/query';
 import { doRefund } from '@modules/zuora/refund';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
-import { PermanentError } from '../permanentError';
 
 export type Refund = {
 	id: string;
@@ -24,11 +23,6 @@ const toRefund = ({
 	id: Id,
 	amount: Amount,
 	status: Status,
-});
-
-const refundQueryResponseSchema = z.object({
-	done: z.boolean(),
-	records: z.array(refundRecordSchema).default([]),
 });
 
 const createRefundResponseSchema = z.object({
@@ -78,13 +72,11 @@ export async function getRefundsByComment(
 	zuoraClient: ZuoraClient,
 	comment: string,
 ): Promise<Refund[]> {
-	const { done, records } = await doQuery(
+	const records = await doQueryWithPageLimit(
 		zuoraClient,
 		zoql`select Id, Amount, Status from Refund where Comment = ${comment}`,
-		refundQueryResponseSchema,
+		refundRecordSchema,
+		1,
 	);
-	if (!done) {
-		throw new PermanentError(`Too many refunds with comment ${comment}`);
-	}
 	return records.map(toRefund);
 }

@@ -1,9 +1,8 @@
 import { z } from 'zod';
 import { maxBy } from '@modules/arrayFunctions';
-import { doQuery, zoql } from '@modules/zuora/query';
+import { doQueryWithPageLimit, zoql } from '@modules/zuora/query';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import type { SettlementPayment } from '../paymentSettlement';
-import { PermanentError } from '../permanentError';
 
 export type InvoicePayment = SettlementPayment & {
 	id: string;
@@ -11,17 +10,10 @@ export type InvoicePayment = SettlementPayment & {
 	amount: number;
 };
 
-const invoicePaymentQueryResponseSchema = z.object({
-	done: z.boolean(),
-	records: z
-		.array(
-			z.object({
-				PaymentId: z.string(),
-				Amount: z.number(),
-				CreatedDate: z.string(),
-			}),
-		)
-		.default([]),
+const invoicePaymentRecordSchema = z.object({
+	PaymentId: z.string(),
+	Amount: z.number(),
+	CreatedDate: z.string(),
 });
 
 const paymentSchema = z.object({
@@ -41,14 +33,12 @@ export async function getLatestInvoicePayment(
 	zuoraClient: ZuoraClient,
 	invoiceId: string,
 ): Promise<InvoicePayment | undefined> {
-	const { done, records } = await doQuery(
+	const records = await doQueryWithPageLimit(
 		zuoraClient,
 		zoql`select PaymentId, Amount, CreatedDate from InvoicePayment where InvoiceId = ${invoiceId}`,
-		invoicePaymentQueryResponseSchema,
+		invoicePaymentRecordSchema,
+		1,
 	);
-	if (!done) {
-		throw new PermanentError(`Too many payments for invoice ${invoiceId}`);
-	}
 	const latest = maxBy(records, ({ CreatedDate }) => Date.parse(CreatedDate));
 	if (latest === undefined) {
 		return undefined;

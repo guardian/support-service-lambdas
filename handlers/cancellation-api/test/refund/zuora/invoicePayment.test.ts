@@ -1,11 +1,10 @@
-import { doQuery } from '@modules/zuora/query';
+import { doQueryWithPageLimit } from '@modules/zuora/query';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
-import { PermanentError } from '../../../src/refund/permanentError';
 import { getLatestInvoicePayment } from '../../../src/refund/zuora/invoicePayment';
 
 jest.mock('@modules/zuora/query', () => ({
 	...jest.requireActual<object>('@modules/zuora/query'),
-	doQuery: jest.fn(),
+	doQueryWithPageLimit: jest.fn(),
 }));
 
 const get = jest.fn();
@@ -17,26 +16,23 @@ describe('getLatestInvoicePayment', () => {
 	});
 
 	it('returns the most recently applied payment with its payment method type', async () => {
-		jest.mocked(doQuery).mockResolvedValue({
-			done: true,
-			records: [
-				{
-					PaymentId: 'failed',
-					Amount: 12,
-					CreatedDate: '2026-11-01T10:00:00.000+00:00',
-				},
-				{
-					PaymentId: 'retry',
-					Amount: 12,
-					CreatedDate: '2026-11-05T10:00:00.000+00:00',
-				},
-				{
-					PaymentId: 'older',
-					Amount: 12,
-					CreatedDate: '2026-10-01T10:00:00.000+00:00',
-				},
-			],
-		});
+		jest.mocked(doQueryWithPageLimit).mockResolvedValue([
+			{
+				PaymentId: 'failed',
+				Amount: 12,
+				CreatedDate: '2026-11-01T10:00:00.000+00:00',
+			},
+			{
+				PaymentId: 'retry',
+				Amount: 12,
+				CreatedDate: '2026-11-05T10:00:00.000+00:00',
+			},
+			{
+				PaymentId: 'older',
+				Amount: 12,
+				CreatedDate: '2026-10-01T10:00:00.000+00:00',
+			},
+		]);
 		get.mockImplementation((path: string) =>
 			Promise.resolve(
 				path === '/v1/object/payment/retry'
@@ -64,16 +60,13 @@ describe('getLatestInvoicePayment', () => {
 	});
 
 	it('returns the amount applied to the invoice, not the whole payment', async () => {
-		jest.mocked(doQuery).mockResolvedValue({
-			done: true,
-			records: [
-				{
-					PaymentId: 'split',
-					Amount: 10,
-					CreatedDate: '2026-11-05T10:00:00.000+00:00',
-				},
-			],
-		});
+		jest.mocked(doQueryWithPageLimit).mockResolvedValue([
+			{
+				PaymentId: 'split',
+				Amount: 10,
+				CreatedDate: '2026-11-05T10:00:00.000+00:00',
+			},
+		]);
 		get.mockImplementation((path: string) =>
 			Promise.resolve(
 				path === '/v1/object/payment/split'
@@ -94,31 +87,11 @@ describe('getLatestInvoicePayment', () => {
 	});
 
 	it('returns undefined if the invoice has no payments', async () => {
-		jest.mocked(doQuery).mockResolvedValue({ done: true, records: [] });
+		jest.mocked(doQueryWithPageLimit).mockResolvedValue([]);
 
 		expect(
 			await getLatestInvoicePayment(zuoraClient, 'invoice-1'),
 		).toBeUndefined();
-		expect(get).not.toHaveBeenCalled();
-	});
-
-	it('fails permanently without fetching a payment if there are more payments than one page', async () => {
-		jest.mocked(doQuery).mockResolvedValue({
-			done: false,
-			records: [
-				{
-					PaymentId: 'older',
-					Amount: 12,
-					CreatedDate: '2026-10-01T10:00:00.000+00:00',
-				},
-			],
-		});
-
-		await expect(
-			getLatestInvoicePayment(zuoraClient, 'invoice-1'),
-		).rejects.toThrow(
-			new PermanentError('Too many payments for invoice invoice-1'),
-		);
 		expect(get).not.toHaveBeenCalled();
 	});
 });

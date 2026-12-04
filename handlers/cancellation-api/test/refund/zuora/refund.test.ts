@@ -1,7 +1,6 @@
-import { doQuery } from '@modules/zuora/query';
+import { doQueryWithPageLimit } from '@modules/zuora/query';
 import { doRefund } from '@modules/zuora/refund';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
-import { PermanentError } from '../../../src/refund/permanentError';
 import {
 	createRefund,
 	getRefund,
@@ -10,7 +9,7 @@ import {
 
 jest.mock('@modules/zuora/query', () => ({
 	...jest.requireActual<object>('@modules/zuora/query'),
-	doQuery: jest.fn(),
+	doQueryWithPageLimit: jest.fn(),
 }));
 jest.mock('@modules/zuora/refund');
 
@@ -70,35 +69,21 @@ describe('getRefundsByComment', () => {
 	});
 
 	it('maps the refunds with the comment', async () => {
-		jest.mocked(doQuery).mockResolvedValue({
-			done: true,
-			records: [{ Id: 'refund-1', Amount: 12, Status: 'Processed' }],
-		});
+		jest
+			.mocked(doQueryWithPageLimit)
+			.mockResolvedValue([{ Id: 'refund-1', Amount: 12, Status: 'Processed' }]);
 
 		expect(await getRefundsByComment(zuoraClient, 'refund-key')).toEqual([
 			{ id: 'refund-1', amount: 12, status: 'Processed' },
 		]);
-		expect(jest.mocked(doQuery).mock.calls[0]?.[1]).toBe(
+		expect(jest.mocked(doQueryWithPageLimit).mock.calls[0]?.[1]).toBe(
 			"select Id, Amount, Status from Refund where Comment = 'refund-key'",
 		);
 	});
 
 	it('returns no refunds if there are none with the comment', async () => {
-		jest.mocked(doQuery).mockResolvedValue({ done: true, records: [] });
+		jest.mocked(doQueryWithPageLimit).mockResolvedValue([]);
 
 		expect(await getRefundsByComment(zuoraClient, 'refund-key')).toEqual([]);
-	});
-
-	it('fails permanently if there are more refunds than one page', async () => {
-		jest.mocked(doQuery).mockResolvedValue({
-			done: false,
-			records: [{ Id: 'refund-1', Amount: 12, Status: 'Processed' }],
-		});
-
-		await expect(
-			getRefundsByComment(zuoraClient, 'refund-key'),
-		).rejects.toThrow(
-			new PermanentError('Too many refunds with comment refund-key'),
-		);
 	});
 });
