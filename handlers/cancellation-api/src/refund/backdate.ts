@@ -35,11 +35,15 @@ export function planBackdate({
 		);
 	}
 	if (cancellationOrderExists) {
-		return cancellationDate.isAfter(unpaidPeriodStart, 'day')
-			? { action: 'deleteAndRecancel', backdated: true }
-			: { action: 'none', backdated: false };
+		if (cancellationDate.isAfter(unpaidPeriodStart, 'day')) {
+			// cancelled after the unpaid period started, so move it back to the start
+			return { action: 'deleteAndRecancel', backdated: true };
+		}
+		// already cancelled at or before the unpaid period started, so the original cancellation stands
+		return { action: 'none', backdated: false };
 	}
 	if (cancellationDate.isSame(unpaidPeriodStart, 'day')) {
+		// a previous run deleted the order and re-cancelled, so this is a retry
 		return { action: 'none', backdated: true };
 	}
 	throw new PermanentError(
