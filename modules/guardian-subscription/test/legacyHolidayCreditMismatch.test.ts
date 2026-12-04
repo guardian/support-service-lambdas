@@ -1,6 +1,7 @@
 import { generateProductCatalog } from '@modules/product-catalog/generateProductCatalog';
 import { zuoraSubscriptionSchema } from '@modules/zuora/types';
 import { zuoraCatalogSchema } from '@modules/zuora-catalog/zuoraCatalogSchema';
+import contributionJson from '../../../handlers/product-switch-api/test/fixtures/subscription.json';
 import zuoraCatalogFixture from '../../zuora-catalog/test/fixtures/catalog-prod.json';
 import { GuardianSubscriptionParser } from '../src/guardianSubscriptionParser';
 import echoLegacyWithMissingChargesJson from './fixtures/echoLegacyWithMissingCharges.json';
@@ -12,6 +13,34 @@ const guardianSubscriptionParser = new GuardianSubscriptionParser(
 	zuoraCatalog,
 	productCatalog,
 );
+
+test('can opt in to dropping charge-less plans without weakening the default charge join', () => {
+	const subscription = zuoraSubscriptionSchema.parse(contributionJson);
+	const emptyPlans = subscription.ratePlans.map((plan) => ({
+		...plan,
+		id: 'charge-less-plan',
+		ratePlanCharges: [],
+	}));
+	const mixed = {
+		...subscription,
+		ratePlans: [...subscription.ratePlans, ...emptyPlans],
+	};
+
+	expect(() =>
+		guardianSubscriptionParser.toGuardianSubscription(mixed),
+	).toThrow('Failed to join charges');
+	expect(
+		guardianSubscriptionParser.toGuardianSubscription(mixed, {
+			dropRatePlansWithoutCharges: true,
+		}),
+	).toMatchObject({ ratePlans: [{ productKey: 'Contribution' }] });
+	expect(
+		guardianSubscriptionParser.toGuardianSubscription(
+			{ ...subscription, ratePlans: emptyPlans },
+			{ dropRatePlansWithoutCharges: true },
+		),
+	).toMatchObject({ ratePlans: [], productsNotInCatalog: [] });
+});
 
 test("discards the known broken legacy holiday credit, while retaining the subscription's other rate plans", () => {
 	const subscription = zuoraSubscriptionSchema.parse(

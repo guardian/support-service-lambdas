@@ -17,7 +17,7 @@ import { updateSubscription } from '@modules/zuora/subscription';
 import type { CancellationServices } from '..';
 import { disableCancellationAutoPay } from '../cancellationAutoPay';
 import { getPaidPeriodEnd, getUnpaidPeriodStart } from '../cancellationDates';
-import { getCancellationProduct } from '../getCancellationProduct';
+import { getCurrentCancellationPlan } from '../getCurrentCancellationPlan';
 import {
 	type CancellationResponse,
 	cancellationResponses,
@@ -35,24 +35,22 @@ export async function cancelHandler(
 	}
 	const now = services.now();
 	const today = now.startOf('day');
-	if (
-		getCancellationProduct(services, subscription, today) !== 'Contribution'
-	) {
+	const plan = getCurrentCancellationPlan(services, subscription, today);
+	const subscriptionNumber = request.params.subscriptionNumber;
+	if (plan !== undefined && plan.productKey !== 'Contribution') {
 		throw new ValidationError(
 			'Cancellation is currently only supported for recurring contributions',
 		);
 	}
-	const subscriptionNumber = request.params.subscriptionNumber;
-	const unpaidPeriodStart = await getUnpaidPeriodStart(
-		services.zuoraClient,
-		subscriptionNumber,
-		account.basicInfo.id,
-		now,
-	);
 	const zuoraCancellationDate =
-		unpaidPeriodStart ??
-		(await getPaidPeriodEnd(services, subscriptionNumber, now)) ??
-		today; // if the sub hasn't been invoiced, cancel in zuora today
+		plan === undefined
+			? today
+			: ((await getUnpaidPeriodStart(
+					services.zuoraClient,
+					subscriptionNumber,
+					account.basicInfo.id,
+					now,
+				)) ?? getPaidPeriodEnd(Object.values(plan.ratePlanCharges), now));
 
 	await updateSubscription(services.zuoraClient, subscriptionNumber, {
 		CancellationReason__c: 'Customer',
@@ -84,7 +82,7 @@ export async function cancelHandler(
 					{
 						first_name: account.billToContact.firstName,
 						last_name: account.billToContact.lastName,
-						product_type: 'Contribution',
+						product_type: plan?.productKey ?? 'Subscription',
 					},
 					{ IdentityUserId: account.basicInfo.identityId },
 				),
@@ -126,5 +124,5 @@ const route = createRoute({
 
 export const cancelEndpoint = defineOpenAPIRoute({
 	route,
-	handler: withJsonHandler(withSubscription(cancelHandler)),
+	handler: withJsonHandler(withSubscription(cancelHandler, 'current-segment')),
 });

@@ -9,7 +9,7 @@ import {
 	withSubscription,
 } from '@modules/routing/withMMAIdentityCheck';
 import type { CancellationServices } from '..';
-import { getCancellationProduct } from '../getCancellationProduct';
+import { getCurrentCancellationPlan } from '../getCurrentCancellationPlan';
 import {
 	type CancellationResponse,
 	cancellationResponses,
@@ -25,15 +25,17 @@ export function previewHandler(
 	if (subscription.status === 'Cancelled') {
 		throw new ValidationError('Subscription is already cancelled');
 	}
-	if (
-		getCancellationProduct(services, subscription, services.now()) !==
-		'Contribution'
-	) {
-		throw new ValidationError(
-			'Cancellation preview is currently only supported for recurring contributions',
-		);
+	const plan = getCurrentCancellationPlan(
+		services,
+		subscription,
+		services.now(),
+	);
+	if (plan === undefined || plan.productKey === 'Contribution') {
+		return Promise.resolve({ type: 'immediate', willRefund: false });
 	}
-	return Promise.resolve({ type: 'immediate', willRefund: false });
+	throw new ValidationError(
+		'Cancellation preview is currently only supported for recurring contributions',
+	);
 }
 
 const route = createRoute({
@@ -57,5 +59,5 @@ const route = createRoute({
 
 export const previewEndpoint = defineOpenAPIRoute({
 	route,
-	handler: withJsonHandler(withSubscription(previewHandler)),
+	handler: withJsonHandler(withSubscription(previewHandler, 'current-segment')),
 });
