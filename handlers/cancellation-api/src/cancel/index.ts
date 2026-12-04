@@ -1,11 +1,16 @@
 import { z } from 'zod';
+import { EventBridgeService } from '@modules/aws/eventBridgeService';
+import type { EmailMessageWithUserId } from '@modules/email/email';
+import { sendEmail } from '@modules/email/email';
 import { GuardianSubscriptionParser } from '@modules/guardian-subscription/guardianSubscriptionParser';
+import { logger } from '@modules/logger/logger';
 import { getProductCatalogFromApi } from '@modules/product-catalog/api';
 import {
 	type ApiDefinition,
 	ApiGatewayHandler,
 } from '@modules/routing/apiGatewayHandler';
 import type { HandlerEnv } from '@modules/routing/lambdaHandler';
+import { SubscriptionEventService } from '@modules/subscription-events/producer/subscriptionEventService';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getZuoraCatalogFromS3 } from '@modules/zuora-catalog/S3';
 import { cancelEndpoint } from './endpoints/cancel';
@@ -36,6 +41,11 @@ export type CancellationServices = {
 		'toGuardianSubscription'
 	>;
 	now: HandlerEnv<void>['now'];
+	sendEmail: (message: EmailMessageWithUserId) => Promise<unknown>;
+	subscriptionEvents: Pick<
+		SubscriptionEventService,
+		'publishCancellationEvent'
+	>;
 };
 
 export async function buildCancellationServices({
@@ -54,5 +64,11 @@ export async function buildCancellationServices({
 			productCatalog,
 		),
 		now,
+		sendEmail: (message) => sendEmail(stage, message, logger.log.bind(logger)),
+		subscriptionEvents: new SubscriptionEventService(
+			EventBridgeService.create(),
+			stage,
+			'lambda:cancellation-api',
+		),
 	};
 }

@@ -13,8 +13,10 @@ This handler contains
 when an identity ID is supplied, and accepts active recurring contributions.
 It returns `{ "type": "immediate", "willRefund": false }` without making changes.
 Unsupported products and already-cancelled subscriptions return 400.
-Execute still returns a fixed example: cancellation, emails and events are not
-implemented; do not connect real customer journeys yet.
+Execute cancels RCs in Zuora and sends confirmation emails and cancellation
+events. Its response is always immediate/no-refund, even when the internal
+Zuora cancellation date is future-dated or backdated. Do not connect real
+customer journeys yet.
 
 `immediate` means access ends today (entitlement updates usually propagate within
 a day); `scheduled` includes the future `accessEndDate`.
@@ -38,25 +40,34 @@ not encrypted; this does not persist request parameter values.
 
 ### Local development and testing
 
+Run these commands from the handler root (`handlers/cancellation-api`).
+
 ```sh
 # Requires Janus credentials for shared Zuora secrets and the Zuora catalogue.
-pnpm --filter cancellation-api local
+pnpm local
 # Open http://localhost:8787/explorer
 
 curl -X POST http://localhost:8787/subscriptions/A-S12345678/preview-cancellation \
   -H 'Content-Type: application/json' -H 'x-identity-id: 123456789' -d '{}'
 
-pnpm --filter cancellation-api test
-pnpm --filter cancellation-api type-check
-pnpm --filter cancellation-api fix-formatting
-pnpm --filter cancellation-api lint --fix
-pnpm --filter cancellation-api cdk:test
+pnpm test
+pnpm type-check
+pnpm fix-formatting
+pnpm lint --fix
+pnpm cdk:test
 ```
 
 When deployed, base URLs are
 https://cancellation-api-code.support.guardianapis.com and
 https://cancellation-api.support.guardianapis.com. The explorer and API calls
 use the same origin, including when accessed through an API Gateway stage URL.
+
+### RC cancellation integration tests
+
+See the [integration test guide](test/integration/README.md) for Janus Local Dev
+credentials, local runs, optional deployment to CODE, and the six scenarios.
+Both modes mutate real CODE data and send emails/events; these are not isolated
+local tests.
 
 OpenAPI and the interactive explorer are generated from the schemas; there is no
 separate YAML contract to maintain.

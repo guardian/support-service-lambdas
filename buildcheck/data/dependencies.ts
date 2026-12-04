@@ -24,6 +24,8 @@ export const dep = separateDepRecords({
 	'@google-cloud/bigquery': '^7.9.3',
 	stripe: '^18.5.0',
 	...awsClients([
+		'client-api-gateway',
+		'client-cloudformation',
 		'client-cloudwatch',
 		'credential-providers',
 		'client-sqs',

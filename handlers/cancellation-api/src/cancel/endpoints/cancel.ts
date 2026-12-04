@@ -1,24 +1,102 @@
 import { createRoute, defineOpenAPIRoute, z } from '@hono/zod-openapi';
+import dayjs from 'dayjs';
+import { buildEmailMessage, DataExtensionNames } from '@modules/email/email';
+import { ValidationError } from '@modules/errors';
 import { logger } from '@modules/logger/logger';
 import {
 	type JsonRequest,
 	withJsonHandler,
 } from '@modules/routing/withJsonHandler';
+import {
+	type SubscriptionAndAccount,
+	withSubscription,
+} from '@modules/routing/withMMAIdentityCheck';
+import { runAllOrThrow } from '@modules/runAllOrThrow';
+import { cancelSubscription } from '@modules/zuora/orders/cancelSubscription';
+import { updateSubscription } from '@modules/zuora/subscription';
 import type { CancellationServices } from '..';
+import { disableCancellationAutoPay } from '../cancellationAutoPay';
+import { getPaidPeriodEnd, getUnpaidPeriodStart } from '../cancellationDates';
+import { getCancellationProduct } from '../getCancellationProduct';
 import {
 	type CancellationResponse,
 	cancellationResponses,
-	exampleResponse,
 	identityHeadersSchema,
 	subscriptionPathSchema,
 } from './cancellationContract';
 
-export function cancelHandler(
-	_services: CancellationServices,
+export async function cancelHandler(
+	services: CancellationServices,
 	request: JsonRequest<typeof route>,
+	{ subscription, account }: SubscriptionAndAccount,
 ): Promise<CancellationResponse> {
-	logger.log('cancel endpoint', request.body);
-	return Promise.resolve(exampleResponse);
+	if (subscription.status === 'Cancelled') {
+		throw new Error('Subscription is already cancelled');
+	}
+	const now = services.now();
+	const today = now.startOf('day');
+	if (
+		getCancellationProduct(services, subscription, today) !== 'Contribution'
+	) {
+		throw new ValidationError(
+			'Cancellation is currently only supported for recurring contributions',
+		);
+	}
+	const subscriptionNumber = request.params.subscriptionNumber;
+	const unpaidPeriodStart = await getUnpaidPeriodStart(
+		services.zuoraClient,
+		subscriptionNumber,
+		account.basicInfo.id,
+		now,
+	);
+	const zuoraCancellationDate =
+		unpaidPeriodStart ??
+		(await getPaidPeriodEnd(services, subscriptionNumber, now)) ??
+		today; // if the sub hasn't been invoiced, cancel in zuora today
+
+	await updateSubscription(services.zuoraClient, subscriptionNumber, {
+		CancellationReason__c: 'Customer',
+		UserCancellationReason__c: request.body.reason,
+	});
+
+	const orderNumber = await cancelSubscription(services.zuoraClient, {
+		accountNumber: subscription.accountNumber,
+		subscriptionNumber,
+		orderDate: today,
+		cancellationEffectiveDate: zuoraCancellationDate,
+		termEndDate: dayjs(subscription.termEndDate),
+	});
+	logger.log('Cancellation order completed', { orderNumber });
+
+	await runAllOrThrow(`Post-cancellation actions for order ${orderNumber}`, {
+		'AutoPay update': () =>
+			disableCancellationAutoPay(
+				services.zuoraClient,
+				subscription.accountNumber,
+				subscriptionNumber,
+				today,
+			),
+		'confirmation email': () =>
+			services.sendEmail(
+				buildEmailMessage(
+					account.billToContact.workEmail,
+					DataExtensionNames.subscriptionCancelledEmail,
+					{
+						first_name: account.billToContact.firstName,
+						last_name: account.billToContact.lastName,
+						product_type: 'Contribution',
+					},
+					{ IdentityUserId: account.basicInfo.identityId },
+				),
+			),
+		'cancellation event': () =>
+			services.subscriptionEvents.publishCancellationEvent({
+				subscriptionNumber,
+				orderNumber,
+				allowUserNotifications: true,
+			}),
+	});
+	return { type: 'immediate', willRefund: false };
 }
 
 const route = createRoute({
@@ -37,7 +115,7 @@ const route = createRoute({
 			content: {
 				'application/json': {
 					schema: z.strictObject({
-						reason: z.string().trim().min(1).optional(),
+						reason: z.string().trim().min(1),
 					}),
 				},
 			},
@@ -48,5 +126,5 @@ const route = createRoute({
 
 export const cancelEndpoint = defineOpenAPIRoute({
 	route,
-	handler: withJsonHandler(cancelHandler),
+	handler: withJsonHandler(withSubscription(cancelHandler)),
 });

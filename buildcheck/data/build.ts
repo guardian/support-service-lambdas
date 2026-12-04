@@ -1065,10 +1065,15 @@ const cancellationApi: HandlerDefinition = {
 		...dep['@hono/zod-openapi'],
 	},
 	devDependencies: {
+		...dep['@aws-sdk/client-api-gateway'],
+		...dep['@aws-sdk/client-cloudformation'],
 		...devDeps['@types/aws-lambda'],
 		...devDeps.tsx,
 	},
 	moduleDependencies: [
+		moduleAws,
+		moduleEmail,
+		moduleSubscriptionEvents,
 		moduleLogger,
 		moduleRouting,
 		moduleIdentity,

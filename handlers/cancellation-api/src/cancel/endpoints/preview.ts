@@ -1,7 +1,5 @@
 import { createRoute, defineOpenAPIRoute, z } from '@hono/zod-openapi';
 import { ValidationError } from '@modules/errors';
-import { getSinglePlanFlattenedSubscriptionOrThrow } from '@modules/guardian-subscription/getSinglePlanFlattenedSubscriptionOrThrow';
-import { SubscriptionFilter } from '@modules/guardian-subscription/subscriptionFilter';
 import {
 	type JsonRequest,
 	withJsonHandler,
@@ -11,6 +9,7 @@ import {
 	withSubscription,
 } from '@modules/routing/withMMAIdentityCheck';
 import type { CancellationServices } from '..';
+import { getCancellationProduct } from '../getCancellationProduct';
 import {
 	type CancellationResponse,
 	cancellationResponses,
@@ -26,15 +25,10 @@ export function previewHandler(
 	if (subscription.status === 'Cancelled') {
 		throw new ValidationError('Subscription is already cancelled');
 	}
-	const guardianSubscription =
-		services.subscriptionParser.toGuardianSubscription(subscription);
-	const currentSubscription =
-		SubscriptionFilter.activeNonEndedSubscriptionFilter(
-			services.now(),
-		).filterSubscription(guardianSubscription);
-	const { ratePlan } =
-		getSinglePlanFlattenedSubscriptionOrThrow(currentSubscription);
-	if (ratePlan.productKey !== 'Contribution') {
+	if (
+		getCancellationProduct(services, subscription, services.now()) !==
+		'Contribution'
+	) {
 		throw new ValidationError(
 			'Cancellation preview is currently only supported for recurring contributions',
 		);

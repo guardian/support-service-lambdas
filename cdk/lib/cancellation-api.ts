@@ -1,7 +1,9 @@
 import type { App } from 'aws-cdk-lib';
 import { Duration } from 'aws-cdk-lib';
 import {
+	AllowBusPutEventsPolicy,
 	AllowS3CatalogReadPolicy,
+	AllowSqsSendPolicy,
 	AllowZuoraOAuthSecretsPolicy,
 } from './cdk/policies';
 import { SrApiLambda } from './cdk/SrApiLambda';
@@ -30,6 +32,8 @@ export class CancellationApi extends SrStack {
 		lambda.addPolicies(
 			new AllowZuoraOAuthSecretsPolicy(this),
 			new AllowS3CatalogReadPolicy(this),
+			AllowSqsSendPolicy.create(this, 'braze-emails'),
+			new AllowBusPutEventsPolicy(this, 'cancellations-bus'),
 		);
 		lambda.addPublicPath('explorer');
 		lambda.addPublicPath('openapi.json');
