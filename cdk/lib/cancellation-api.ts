@@ -245,8 +245,7 @@ export class CancellationApi extends SrStack {
 			evaluationPeriods: 1,
 			comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
 			alarmName: `${this.stage}: cancellation-api refund workflow execution failed`,
-			alarmDescription:
-				'A cancellation refund workflow execution failed, so a refund, invoice balancing or failed payment backdating may be incomplete. Find the failed execution in the Step Functions console: its error says which step failed and why, or it timed out still waiting for the payment to settle. Once the cause is fixed, redrive the execution to resume from the failed step.',
+			alarmDescription: `A cancellation refund workflow execution failed, so a refund, invoice balancing or failed payment backdating may be incomplete. Find the failed execution in the Step Functions console: its error says which step failed and why, or it timed out still waiting for the payment to settle. Once the cause is fixed, redrive the execution to resume from the failed step. https://${this.region}.console.aws.amazon.com/states/home?region=${this.region}#/statemachines/view/${stateMachine.stateMachineArn}`,
 			// log links for all eight Lambdas would exceed the 256 character tag limit, and the failed execution links to the failing step's logs
 			lambdaFunctionNames: [],
 		});

@@ -2814,7 +2814,25 @@ exports[`The Cancellation api stack matches the snapshot 1`] = `
             ],
           },
         ],
-        "AlarmDescription": "A cancellation refund workflow execution failed, so a refund, invoice balancing or failed payment backdating may be incomplete. Find the failed execution in the Step Functions console: its error says which step failed and why, or it timed out still waiting for the payment to settle. Once the cause is fixed, redrive the execution to resume from the failed step.",
+        "AlarmDescription": {
+          "Fn::Join": [
+            "",
+            [
+              "A cancellation refund workflow execution failed, so a refund, invoice balancing or failed payment backdating may be incomplete. Find the failed execution in the Step Functions console: its error says which step failed and why, or it timed out still waiting for the payment to settle. Once the cause is fixed, redrive the execution to resume from the failed step. https://",
+              {
+                "Ref": "AWS::Region",
+              },
+              ".console.aws.amazon.com/states/home?region=",
+              {
+                "Ref": "AWS::Region",
+              },
+              "#/statemachines/view/",
+              {
+                "Ref": "RefundStateMachine935BA4E6",
+              },
+            ],
+          ],
+        },
         "AlarmName": "CODE: cancellation-api refund workflow execution failed",
         "ComparisonOperator": "GreaterThanOrEqualToThreshold",
         "EvaluationPeriods": 1,
@@ -6408,7 +6426,25 @@ exports[`The Cancellation api stack matches the snapshot 2`] = `
             ],
           },
         ],
-        "AlarmDescription": "A cancellation refund workflow execution failed, so a refund, invoice balancing or failed payment backdating may be incomplete. Find the failed execution in the Step Functions console: its error says which step failed and why, or it timed out still waiting for the payment to settle. Once the cause is fixed, redrive the execution to resume from the failed step.",
+        "AlarmDescription": {
+          "Fn::Join": [
+            "",
+            [
+              "A cancellation refund workflow execution failed, so a refund, invoice balancing or failed payment backdating may be incomplete. Find the failed execution in the Step Functions console: its error says which step failed and why, or it timed out still waiting for the payment to settle. Once the cause is fixed, redrive the execution to resume from the failed step. https://",
+              {
+                "Ref": "AWS::Region",
+              },
+              ".console.aws.amazon.com/states/home?region=",
+              {
+                "Ref": "AWS::Region",
+              },
+              "#/statemachines/view/",
+              {
+                "Ref": "RefundStateMachine935BA4E6",
+              },
+            ],
+          ],
+        },
         "AlarmName": "PROD: cancellation-api refund workflow execution failed",
         "ComparisonOperator": "GreaterThanOrEqualToThreshold",
         "EvaluationPeriods": 1,
