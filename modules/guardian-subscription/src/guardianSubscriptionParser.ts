@@ -156,7 +156,22 @@ export class GuardianSubscriptionParser {
 	 */
 	toGuardianSubscription(
 		zuoraSubscription: ZuoraSubscription,
+		{
+			dropRatePlansWithoutCharges = false,
+		}: {
+			dropRatePlansWithoutCharges?: boolean;
+		} = {},
 	): GuardianSubscriptionMultiPlan {
+		if (dropRatePlansWithoutCharges) {
+			const { ratePlans, ...subscription } = zuoraSubscription;
+			const nonEmptyPlans = ratePlans.filter(
+				({ ratePlanCharges }) => ratePlanCharges.length > 0,
+			);
+			if (nonEmptyPlans.length === 0) {
+				return { ...subscription, ratePlans: [], productsNotInCatalog: [] };
+			}
+			zuoraSubscription = { ...subscription, ratePlans: nonEmptyPlans };
+		}
 		const {
 			ratePlans: guardianRatePlans,
 			productsNotInCatalog,

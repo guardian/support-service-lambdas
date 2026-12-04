@@ -10,6 +10,7 @@ import type { Stage } from '@modules/stage';
 import { getAccount } from '@modules/zuora/account';
 import { ZuoraError } from '@modules/zuora/errors/zuoraError';
 import { getSubscription } from '@modules/zuora/subscription';
+import { zuoraSubscriptionSchema } from '@modules/zuora/types/objects';
 import type {
 	ZuoraAccount,
 	ZuoraSubscription,
@@ -34,12 +35,14 @@ export function withSubscription<
 		request: Request,
 		context: SubscriptionAndAccount,
 	) => Promise<Result>,
+	chargeDetail?: 'current-segment',
 ): (services: Services, request: Request) => Promise<Result> {
 	return async (services, request) => {
 		const context = await loadMmaSubscription(
 			services.zuoraClient,
 			request.params.subscriptionNumber,
 			request.headers,
+			chargeDetail,
 		);
 		return handler(services, request, context);
 	};
@@ -66,12 +69,15 @@ async function loadMmaSubscription(
 	zuoraClient: ZuoraClient,
 	subscriptionNumber: string,
 	headers: APIGatewayProxyEventHeaders,
+	chargeDetail?: 'current-segment',
 ): Promise<SubscriptionAndAccount> {
 	logger.mutableAddContext(subscriptionNumber);
 	logger.log('Getting the subscription and account details from Zuora');
 	const subscription = await getSubscription(
 		zuoraClient,
 		subscriptionNumber,
+		zuoraSubscriptionSchema,
+		chargeDetail,
 	).catch((error: unknown) => {
 		if (
 			error instanceof ZuoraError &&

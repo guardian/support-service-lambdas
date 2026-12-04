@@ -14,6 +14,7 @@ import {
 import type { ZuoraSubscription } from '@modules/zuora/types';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { zuoraCatalogSchema } from '@modules/zuora-catalog/zuoraCatalogSchema';
+import legacyHolidayCreditJson from '../../../modules/guardian-subscription/test/fixtures/legacyHolidayCreditMismatchSubscription.json';
 import catalogJson from '../../../modules/zuora-catalog/test/fixtures/catalog-prod.json';
 import accountJson from '../../product-switch-api/test/fixtures/account.json';
 import supporterPlusJson from '../../product-switch-api/test/fixtures/already-switched-subscription.json';
@@ -116,6 +117,35 @@ function preview(identityId?: string) {
 	});
 }
 
+function unrecognisedPlan(subscription: ZuoraSubscription) {
+	const product = getIfDefined(
+		catalog.products.find(({ name }) => name === 'Staff Membership'),
+		'Missing Staff Membership catalogue fixture',
+	);
+	const plan = getIfDefined(product.productRatePlans[0], 'Missing plan');
+	const template = getIfDefined(
+		subscription.ratePlans[0],
+		'Missing template plan',
+	);
+	const charge = getIfDefined(
+		template.ratePlanCharges[0],
+		'Missing template charge',
+	);
+	return {
+		...template,
+		id: 'unrecognised-plan',
+		productId: product.id,
+		productName: product.name,
+		productRatePlanId: plan.id,
+		ratePlanName: plan.name,
+		ratePlanCharges: plan.productRatePlanCharges.map((catalogCharge) => ({
+			...charge,
+			productRatePlanChargeId: catalogCharge.id,
+			name: catalogCharge.name,
+		})),
+	};
+}
+
 describe('Cancellation API preview', () => {
 	beforeEach(() => {
 		jest.spyOn(logger, 'log').mockImplementation(() => undefined);
@@ -146,7 +176,7 @@ describe('Cancellation API preview', () => {
 			});
 			expect(get).toHaveBeenNthCalledWith(
 				1,
-				'v1/subscriptions/A-S12345678',
+				'v1/subscriptions/A-S12345678?charge-detail=current-segment',
 				zuoraSubscriptionSchema,
 			);
 			expect(get).toHaveBeenCalledTimes(2);
@@ -156,12 +186,17 @@ describe('Cancellation API preview', () => {
 
 	it('previews an RC with a pending amount change', async () => {
 		const subscription = zuoraSubscriptionSchema.parse(subscriptionJson);
-		for (const ratePlan of subscription.ratePlans) {
-			for (const charge of ratePlan.ratePlanCharges) {
-				charge.effectiveStartDate = new Date('2024-07-10');
-				charge.price = 75;
-			}
-		}
+		subscription.ratePlans.push(
+			...subscription.ratePlans.map((plan) => ({
+				...plan,
+				id: 'future-plan',
+				ratePlanCharges: plan.ratePlanCharges.map((charge) => ({
+					...charge,
+					effectiveStartDate: new Date('2024-07-10'),
+					price: 75,
+				})),
+			})),
+		);
 		jest
 			.spyOn(zuoraClient, 'get')
 			.mockResolvedValueOnce(subscription)
@@ -176,7 +211,27 @@ describe('Cancellation API preview', () => {
 		});
 	});
 
-	it('rejects a pending subscription card as unsupported rather than failing conversion', async () => {
+	it('previews immediate/no-refund when an upcoming S+ plan has no current charges', async () => {
+		const subscription = zuoraSubscriptionSchema.parse(supporterPlusJson);
+		subscription.ratePlans = subscription.ratePlans.map((plan) => ({
+			...plan,
+			ratePlanCharges: [],
+		}));
+		const get = jest
+			.spyOn(zuoraClient, 'get')
+			.mockResolvedValueOnce(subscription)
+			.mockResolvedValueOnce(account);
+		const response = await preview(account.basicInfo.identityId);
+
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({
+			type: 'immediate',
+			willRefund: false,
+		});
+		expect(get).toHaveBeenCalledTimes(2);
+	});
+
+	it('rejects a current subscription card as unsupported rather than failing conversion', async () => {
 		const product = getIfDefined(
 			catalog.products.find(({ name }) => name === 'Newspaper Digital Voucher'),
 			'Subscription card product missing from catalogue fixture',
@@ -194,7 +249,7 @@ describe('Cancellation API preview', () => {
 			templatePlan.ratePlanCharges[0],
 			'Missing template charge',
 		);
-		subscription.customerAcceptanceDate = new Date('2024-06-15');
+		subscription.customerAcceptanceDate = new Date('2024-06-10');
 		subscription.ratePlans = [
 			{
 				...templatePlan,
@@ -273,7 +328,7 @@ describe('Cancellation API preview', () => {
 		expect(await response.json()).toEqual({ message });
 	});
 
-	it('reloads customer data and reevaluates the clock per request, excluding the charge end date', async () => {
+	it('treats an RC with charges ending today as no current plan', async () => {
 		const subscription = zuoraSubscriptionSchema.parse(subscriptionJson);
 		const get = jest
 			.spyOn(zuoraClient, 'get')
@@ -284,9 +339,13 @@ describe('Cancellation API preview', () => {
 		now
 			.mockReturnValueOnce(dayjs('2025-05-08T23:59:59Z'))
 			.mockReturnValueOnce(dayjs('2025-05-09T00:00:00Z'));
-
 		expect((await preview()).status).toBe(200);
-		expect((await preview()).status).toBe(400);
+		const response = await preview();
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({
+			type: 'immediate',
+			willRefund: false,
+		});
 		expect(get).toHaveBeenCalledTimes(4);
 	});
 });
@@ -294,9 +353,7 @@ describe('Cancellation API preview', () => {
 describe('Cancellation API execute', () => {
 	let subscription = zuoraSubscriptionSchema.parse(subscriptionJson);
 	let balance: number;
-	let currentSegment: ZuoraSubscription;
 	let currentSegmentReads: number;
-	let failCurrentSegment: boolean;
 	let invoiceItems: Array<{
 		ServiceStartDate: string;
 	}>;
@@ -347,14 +404,12 @@ describe('Cancellation API execute', () => {
 	beforeEach(() => {
 		subscription = zuoraSubscriptionSchema.parse(subscriptionJson);
 		balance = 0;
-		currentSegment = zuoraSubscriptionSchema.parse(subscriptionJson);
-		for (const plan of currentSegment.ratePlans) {
+		for (const plan of subscription.ratePlans) {
 			for (const charge of plan.ratePlanCharges) {
 				charge.chargedThroughDate = new Date('2024-07-01');
 			}
 		}
 		currentSegmentReads = 0;
-		failCurrentSegment = false;
 		invoiceItems = [
 			{
 				ServiceStartDate: '2024-06-01',
@@ -403,13 +458,11 @@ describe('Cancellation API execute', () => {
 					requestUrl.searchParams.get('charge-detail') === 'current-segment'
 				) {
 					currentSegmentReads++;
-					return failCurrentSegment
-						? jsonResponse({ message: 'Current segment unavailable' }, 500)
-						: jsonResponse(currentSegment);
+					return jsonResponse(subscription);
 				}
-				return jsonResponse(
-					options?.method === 'PUT' ? { success: true } : subscription,
-				);
+				if (options?.method === 'PUT') {
+					return jsonResponse({ success: true });
+				}
 			}
 			if (path.startsWith('/v1/accounts/')) {
 				return jsonResponse(
@@ -447,7 +500,6 @@ describe('Cancellation API execute', () => {
 
 	it('cancels a contribution paused by a 100% discount using the main plan paid-through date', async () => {
 		subscription = withPauseDiscount(subscription);
-		currentSegment = withPauseDiscount(currentSegment);
 		expect((await cancel()).status).toBe(200);
 		expect(currentSegmentReads).toBe(1);
 		expectCancellationDate('2024-07-01');
@@ -455,20 +507,93 @@ describe('Cancellation API execute', () => {
 		expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
 	});
 
-	it.each(['no plans', 'no charge segments'])(
-		'cancels today when the current segment has %s',
+	it.each([
+		'no plans',
+		'no charge segments',
+		'charges ending today',
+		'a future S+ plan',
+		'only the discarded holiday credit',
+	])('cancels today when the current segment has %s', async (scenario) => {
+		if (scenario === 'no plans') {
+			subscription.ratePlans = [];
+		} else if (scenario === 'no charge segments') {
+			subscription.ratePlans = subscription.ratePlans.map((plan) => ({
+				...plan,
+				ratePlanCharges: [],
+			}));
+		} else if (scenario === 'charges ending today') {
+			for (const { ratePlanCharges } of subscription.ratePlans) {
+				for (const charge of ratePlanCharges) {
+					charge.effectiveEndDate = new Date('2024-06-10');
+				}
+			}
+		} else if (scenario === 'only the discarded holiday credit') {
+			subscription.ratePlans = zuoraSubscriptionSchema
+				.parse(legacyHolidayCreditJson)
+				.ratePlans.filter(({ productName }) => productName === 'Discounts');
+			for (const { ratePlanCharges } of subscription.ratePlans) {
+				for (const charge of ratePlanCharges) {
+					charge.effectiveStartDate = new Date('2024-06-01');
+					charge.effectiveEndDate = new Date('2024-07-01');
+				}
+			}
+		} else {
+			subscription = zuoraSubscriptionSchema.parse(supporterPlusJson);
+			for (const charge of subscription.ratePlans.flatMap(
+				(plan) => plan.ratePlanCharges,
+			)) {
+				charge.effectiveStartDate = new Date('2024-07-10');
+			}
+		}
+		balance = 10;
+		const response = await cancel();
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({
+			type: 'immediate',
+			willRefund: false,
+		});
+		expectCancellationDate('2024-06-10');
+		expect(currentSegmentReads).toBe(1);
+		expect(calls.some(({ path }) => path === '/v1/action/query')).toBe(false);
+		expect(
+			sendEmail.mock.calls[0]?.[0].To.ContactAttributes.SubscriberAttributes,
+		).toMatchObject({ product_type: 'Subscription' });
+		expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(['discount', 'unrecognised product'])(
+		'returns 500 on preview and execute for current charges from only a %s',
 		async (scenario) => {
-			currentSegment.ratePlans =
-				scenario === 'no plans'
-					? []
-					: currentSegment.ratePlans.map((plan) => ({
-							...plan,
-							ratePlanCharges: [],
-						}));
-			expect((await cancel()).status).toBe(200);
-			expectCancellationDate('2024-06-10');
+			if (scenario === 'discount') {
+				subscription.ratePlans = withPauseDiscount(
+					subscription,
+				).ratePlans.filter(({ productName }) => productName === 'Discounts');
+			} else {
+				subscription.ratePlans = [unrecognisedPlan(subscription)];
+			}
+
+			expect((await preview()).status).toBe(500);
+			expect((await cancel()).status).toBe(500);
+			expect(errorLog).toHaveBeenLastCalledWith(
+				'API request failed',
+				new Error(
+					'Subscription has current charges but no recognised main product',
+				),
+			);
+			expect(calls).toHaveLength(4);
+			expect(calls.every(({ method }) => method === 'GET')).toBe(true);
+			expect(sendEmail).not.toHaveBeenCalled();
+			expect(publishCancellationEvent).not.toHaveBeenCalled();
 		},
 	);
+
+	it('uses the RC paid-through date even with an additional unrecognised current plan', async () => {
+		subscription.ratePlans.push(unrecognisedPlan(subscription));
+
+		expect((await preview()).status).toBe(200);
+		expect((await cancel()).status).toBe(200);
+		expectCancellationDate('2024-07-01');
+	});
 
 	it.each([account.basicInfo.identityId, undefined])(
 		'cancels a paid RC for owner/CSR %s at period end, responding immediate/no-refund',
@@ -537,7 +662,7 @@ describe('Cancellation API execute', () => {
 		balance = 10;
 		now.mockReturnValue(dayjs('2024-06-02'));
 		expect((await cancel()).status).toBe(200);
-		expect(currentSegmentReads).toBe(0);
+		expect(currentSegmentReads).toBe(1);
 		expectCancellationDate('2024-06-01');
 		expect(sendEmail).toHaveBeenCalledTimes(1);
 		expect(
@@ -545,13 +670,13 @@ describe('Cancellation API execute', () => {
 		).not.toHaveProperty('cancellation_effective_date');
 	});
 
-	it('uses the earliest matching unpaid service start without reading current segments', async () => {
+	it('uses the earliest matching unpaid service start', async () => {
 		balance = 10;
 		invoiceItems.push({
 			ServiceStartDate: '2024-05-01',
 		});
 		expect((await cancel()).status).toBe(200);
-		expect(currentSegmentReads).toBe(0);
+		expect(currentSegmentReads).toBe(1);
 		expectCancellationDate('2024-05-01');
 	});
 
@@ -564,9 +689,10 @@ describe('Cancellation API execute', () => {
 	});
 
 	it('propagates a failed current-segment read without mutations or notifications', async () => {
-		failCurrentSegment = true;
+		failurePath = '/v1/subscriptions/A-S12345678';
+		failureMethod = 'GET';
 		expect((await cancel()).status).toBe(500);
-		expect(calls.some(({ method }) => method === 'PUT')).toBe(false);
+		expect(calls).toHaveLength(1);
 		expect(sendEmail).not.toHaveBeenCalled();
 		expect(publishCancellationEvent).not.toHaveBeenCalled();
 	});
@@ -594,6 +720,15 @@ describe('Cancellation API execute', () => {
 
 	it('rejects S+ before invoice reads or mutations', async () => {
 		subscription = zuoraSubscriptionSchema.parse(supporterPlusJson);
+		expect((await cancel()).status).toBe(400);
+		expect(calls).toHaveLength(2);
+		expect(sendEmail).not.toHaveBeenCalled();
+	});
+
+	it('rejects multiple current main plans before invoice reads or mutations', async () => {
+		subscription.ratePlans.push(
+			...subscription.ratePlans.map((plan) => ({ ...plan, id: 'other-plan' })),
+		);
 		expect((await cancel()).status).toBe(400);
 		expect(calls).toHaveLength(2);
 		expect(sendEmail).not.toHaveBeenCalled();
