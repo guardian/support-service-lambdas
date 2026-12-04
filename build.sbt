@@ -604,6 +604,7 @@ lazy val `delivery-problem-credit-processor` = lambdaProject(
   Seq(
     scalaLambda,
     circe,
+    circeParser,
     zio,
     sttpAsyncHttpClientBackendCats,
     scalatest,
