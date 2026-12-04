@@ -14,8 +14,8 @@ export type PaymentFailedInvoiceItem = {
 export type PaymentFailedEmailData = {
 	subscriptionNumber: string;
 	unpaidInvoiceId: string;
-	sfContactId: string | undefined;
-	emailAddress: string | undefined;
+	sfContactId: string;
+	emailAddress: string;
 	firstName: string;
 	lastName: string;
 	// the method the failed payment was taken with
@@ -44,12 +44,6 @@ export function buildPaymentFailedEmail({
 	paymentMethod,
 	invoiceItems,
 }: PaymentFailedEmailData): EmailMessageWithUserId {
-	if (!emailAddress) {
-		throw new PermanentError('The account has no email address');
-	}
-	if (!sfContactId) {
-		throw new PermanentError('The account has no Salesforce contact');
-	}
 	const charge = sortBy(
 		invoiceItems.filter(({ ChargeAmount }) => ChargeAmount > 0),
 		({ ServiceStartDate }) => ServiceStartDate,

@@ -82,6 +82,12 @@ export async function getPaymentFailedEmailData(
 		zoql`select WorkEmail, FirstName, LastName from Contact where Id = ${account.BillToId}`,
 		contactSchema,
 	);
+	if (!contact.WorkEmail) {
+		throw new PermanentError('The account has no email address');
+	}
+	if (!account.sfContactId__c) {
+		throw new PermanentError('The account has no Salesforce contact');
+	}
 	// the failed payment's method, as the customer may have changed their default since
 	const { PaymentMethodId } = await queryOne(
 		zuoraClient,
@@ -103,8 +109,8 @@ export async function getPaymentFailedEmailData(
 	return {
 		subscriptionNumber,
 		unpaidInvoiceId,
-		sfContactId: account.sfContactId__c ?? undefined,
-		emailAddress: contact.WorkEmail ?? undefined,
+		sfContactId: account.sfContactId__c,
+		emailAddress: contact.WorkEmail,
 		firstName: contact.FirstName,
 		lastName: contact.LastName,
 		paymentMethod: {
