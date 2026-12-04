@@ -146,6 +146,31 @@ function unrecognisedPlan(subscription: ZuoraSubscription) {
 	};
 }
 
+function supporterPlusPreviewSubscription({
+	lastPlanAddedDate,
+	chargedThroughDate,
+}: {
+	lastPlanAddedDate?: string | null;
+	chargedThroughDate: string | null;
+}) {
+	return zuoraSubscriptionSchema.parse({
+		...supporterPlusJson,
+		...(lastPlanAddedDate === undefined
+			? {}
+			: { LastPlanAddedDate__c: lastPlanAddedDate }),
+		ratePlans: supporterPlusJson.ratePlans.map((plan) => ({
+			...plan,
+			ratePlanCharges: plan.ratePlanCharges.map((charge) =>
+				charge.name === 'Supporter Plus Monthly Charge'
+					? { ...charge, chargedThroughDate }
+					: charge.name === 'Contribution'
+						? { ...charge, chargedThroughDate: '2024-09-06' }
+						: charge,
+			),
+		})),
+	});
+}
+
 describe('Cancellation API preview', () => {
 	beforeEach(() => {
 		jest.spyOn(logger, 'log').mockImplementation(() => undefined);
@@ -212,7 +237,10 @@ describe('Cancellation API preview', () => {
 	});
 
 	it('previews immediate/no-refund when an upcoming S+ plan has no current charges', async () => {
-		const subscription = zuoraSubscriptionSchema.parse(supporterPlusJson);
+		const subscription = supporterPlusPreviewSubscription({
+			lastPlanAddedDate: '2024-06-09',
+			chargedThroughDate: null,
+		});
 		subscription.ratePlans = subscription.ratePlans.map((plan) => ({
 			...plan,
 			ratePlanCharges: [],
@@ -229,6 +257,77 @@ describe('Cancellation API preview', () => {
 			willRefund: false,
 		});
 		expect(get).toHaveBeenCalledTimes(2);
+	});
+
+	it.each([true, false])(
+		'previews S+ with one subscription lookup (refund due: %s)',
+		async (willRefund) => {
+			const subscription = supporterPlusPreviewSubscription({
+				lastPlanAddedDate: willRefund ? '2024-05-27' : undefined,
+				chargedThroughDate: willRefund ? null : '2024-07-06',
+			});
+			if (!willRefund) {
+				const plan = getIfDefined(
+					subscription.ratePlans.find(
+						({ productName }) => productName === 'Supporter Plus',
+					),
+					'Missing S+ fixture plan',
+				);
+				subscription.ratePlans.push({
+					...plan,
+					id: 'future-s-plus-plan',
+					ratePlanCharges: plan.ratePlanCharges.map((charge) => ({
+						...charge,
+						effectiveStartDate: new Date('2024-06-11'),
+						chargedThroughDate: new Date('2024-10-06'),
+					})),
+				});
+			}
+			const get = jest
+				.spyOn(zuoraClient, 'get')
+				.mockResolvedValueOnce(subscription)
+				.mockResolvedValueOnce(account);
+			const mutate = jest
+				.spyOn(zuoraClient, 'fetch')
+				.mockRejectedValue(new Error('Unexpected Zuora call'));
+
+			const response = await preview(account.basicInfo.identityId);
+
+			expect(response.status).toBe(200);
+			expect(await response.json()).toEqual(
+				willRefund
+					? { type: 'immediate', willRefund: true }
+					: { type: 'scheduled', accessEndDate: '2024-07-06' },
+			);
+			expect(get).toHaveBeenNthCalledWith(
+				1,
+				'v1/subscriptions/A-S12345678?charge-detail=current-segment',
+				zuoraSubscriptionSchema,
+			);
+			expect(get).toHaveBeenCalledTimes(2);
+			expect(mutate).not.toHaveBeenCalled();
+			expect(sendEmail).not.toHaveBeenCalled();
+			expect(publishCancellationEvent).not.toHaveBeenCalled();
+		},
+	);
+
+	it('rejects S+ when only some of the catalogue-matched charges are current', async () => {
+		const subscription = supporterPlusPreviewSubscription({
+			chargedThroughDate: '2024-07-06',
+		});
+		const topUp = getIfDefined(
+			subscription.ratePlans
+				.flatMap(({ ratePlanCharges }) => ratePlanCharges)
+				.find(({ name }) => name === 'Contribution'),
+			'Missing S+ fixture top-up',
+		);
+		topUp.effectiveEndDate = new Date('2024-06-10');
+		jest
+			.spyOn(zuoraClient, 'get')
+			.mockResolvedValueOnce(subscription)
+			.mockResolvedValueOnce(account);
+
+		expect((await preview(account.basicInfo.identityId)).status).toBe(500);
 	});
 
 	it('rejects a current subscription card as unsupported rather than failing conversion', async () => {
@@ -275,8 +374,7 @@ describe('Cancellation API preview', () => {
 
 		expect(response.status).toBe(400);
 		expect(await response.json()).toEqual({
-			message:
-				'Cancellation preview is currently only supported for recurring contributions',
+			message: 'Cancellation api not supported for SubscriptionCard',
 		});
 	});
 
@@ -304,28 +402,24 @@ describe('Cancellation API preview', () => {
 		},
 	);
 
-	it.each([
-		{
-			name: 'already-cancelled subscriptions',
-			subscription: { ...subscriptionJson, status: 'Cancelled', ratePlans: [] },
-			message: 'Subscription is already cancelled',
-		},
-		{
-			name: 'S+ subscriptions, even with a contribution charge',
-			subscription: supporterPlusJson,
-			message:
-				'Cancellation preview is currently only supported for recurring contributions',
-		},
-	])('rejects $name', async ({ subscription, message }) => {
+	it('rejects preview of an already-cancelled subscription', async () => {
 		jest
 			.spyOn(zuoraClient, 'get')
-			.mockResolvedValueOnce(zuoraSubscriptionSchema.parse(subscription))
+			.mockResolvedValueOnce(
+				zuoraSubscriptionSchema.parse({
+					...subscriptionJson,
+					status: 'Cancelled',
+					ratePlans: [],
+				}),
+			)
 			.mockResolvedValueOnce(account);
 
 		const response = await preview(account.basicInfo.identityId);
 
 		expect(response.status).toBe(400);
-		expect(await response.json()).toEqual({ message });
+		expect(await response.json()).toEqual({
+			message: 'Subscription is already cancelled',
+		});
 	});
 
 	it('treats an RC with charges ending today as no current plan', async () => {

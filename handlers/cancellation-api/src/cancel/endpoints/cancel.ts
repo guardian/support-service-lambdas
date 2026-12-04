@@ -17,12 +17,14 @@ import { updateSubscription } from '@modules/zuora/subscription';
 import type { CancellationServices } from '..';
 import { disableCancellationAutoPay } from '../cancellationAutoPay';
 import { getPaidPeriodEnd, getUnpaidPeriodStart } from '../cancellationDates';
+import { getCancellationDecision } from '../cancellationRules/cancellationCatalog';
 import { getCurrentCancellationPlan } from '../getCurrentCancellationPlan';
 import {
 	type CancellationResponse,
 	cancellationResponses,
 	identityHeadersSchema,
 	subscriptionPathSchema,
+	toCancellationResponse,
 } from './cancellationContract';
 
 export async function cancelHandler(
@@ -36,21 +38,25 @@ export async function cancelHandler(
 	const now = services.now();
 	const today = now.startOf('day');
 	const plan = getCurrentCancellationPlan(services, subscription, today);
-	const subscriptionNumber = request.params.subscriptionNumber;
-	if (plan !== undefined && plan.productKey !== 'Contribution') {
-		throw new ValidationError(
-			'Cancellation is currently only supported for recurring contributions',
-		);
+	if (plan?.productKey === 'SupporterPlus') {
+		throw new ValidationError('S+ execute cancellation is todo in the next PR');
 	}
-	const zuoraCancellationDate =
-		plan === undefined
+	const { backdate, outcome } = getCancellationDecision(
+		plan,
+		subscription.LastPlanAddedDate__c,
+		today,
+	);
+	const subscriptionNumber = request.params.subscriptionNumber;
+	const cancellationEffectiveDate =
+		backdate ??
+		(plan === undefined
 			? today
 			: ((await getUnpaidPeriodStart(
 					services.zuoraClient,
 					subscriptionNumber,
 					account.basicInfo.id,
 					now,
-				)) ?? getPaidPeriodEnd(Object.values(plan.ratePlanCharges), now));
+				)) ?? getPaidPeriodEnd(Object.values(plan.ratePlanCharges), now)));
 
 	await updateSubscription(services.zuoraClient, subscriptionNumber, {
 		CancellationReason__c: 'Customer',
@@ -61,7 +67,7 @@ export async function cancelHandler(
 		accountNumber: subscription.accountNumber,
 		subscriptionNumber,
 		orderDate: today,
-		cancellationEffectiveDate: zuoraCancellationDate,
+		cancellationEffectiveDate,
 		termEndDate: dayjs(subscription.termEndDate),
 	});
 	logger.log('Cancellation order completed', { orderNumber });
@@ -94,7 +100,7 @@ export async function cancelHandler(
 				allowUserNotifications: true,
 			}),
 	});
-	return { type: 'immediate', willRefund: false };
+	return toCancellationResponse(outcome);
 }
 
 const route = createRoute({
