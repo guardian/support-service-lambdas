@@ -60,10 +60,7 @@ export async function getLatestInvoicePayment(
 	};
 }
 
-const paymentInvoicesQueryResponseSchema = z.object({
-	done: z.boolean(),
-	records: z.array(z.object({ InvoiceId: z.string() })).default([]),
-});
+const paymentInvoiceRecordSchema = z.object({ InvoiceId: z.string() });
 
 /**
  * Gets the invoices a payment was applied to.
@@ -72,14 +69,12 @@ export async function getPaymentInvoiceIds(
 	zuoraClient: ZuoraClient,
 	paymentId: string,
 ): Promise<string[]> {
-	const { done, records } = await doQuery(
+	const records = await doQueryWithPageLimit(
 		zuoraClient,
-		`select InvoiceId from InvoicePayment where PaymentId = '${paymentId}'`,
-		paymentInvoicesQueryResponseSchema,
+		zoql`select InvoiceId from InvoicePayment where PaymentId = ${paymentId}`,
+		paymentInvoiceRecordSchema,
+		1,
 	);
-	if (!done) {
-		throw new PermanentError(`Too many invoices for payment ${paymentId}`);
-	}
 	return [...new Set(records.map(({ InvoiceId }) => InvoiceId))];
 }
 
