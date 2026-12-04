@@ -8,7 +8,7 @@ const nothingToBillMessage =
 
 const generateResponseSchema = z.tuple([
 	z.union([
-		z.object({ Success: z.literal(true), Id: z.string() }),
+		z.object({ Success: z.literal(true), Id: z.string().min(1) }),
 		z.object({
 			Success: z.literal(false),
 			Errors: z
