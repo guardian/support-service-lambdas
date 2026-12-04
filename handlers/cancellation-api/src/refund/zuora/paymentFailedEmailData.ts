@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { SubscriptionNumber } from '@modules/zuora/identifiers';
-import { doQuery, zoql } from '@modules/zuora/query';
+import { doQueryWithPageLimit, zoql } from '@modules/zuora/query';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import type {
 	PaymentFailedEmailData,
@@ -8,18 +8,16 @@ import type {
 } from '../paymentFailedEmail';
 import { PermanentError } from '../permanentError';
 
-const queryResponseSchema = <T extends z.ZodTypeAny>(recordSchema: T) =>
-	z.object({ records: z.array(recordSchema).default([]) });
-
 async function queryOne<T>(
 	zuoraClient: ZuoraClient,
 	query: string,
 	recordSchema: z.ZodType<T>,
 ): Promise<T> {
-	const { records } = await doQuery(
+	const records = await doQueryWithPageLimit(
 		zuoraClient,
 		query,
-		queryResponseSchema(recordSchema),
+		recordSchema,
+		1,
 	);
 	const [record] = records;
 	if (records.length !== 1 || record === undefined) {
@@ -95,10 +93,11 @@ export async function getPaymentFailedEmailData(
 		zoql`select Type, CreditCardType, CreditCardExpirationMonth, CreditCardExpirationYear from PaymentMethod where Id = ${PaymentMethodId}`,
 		paymentMethodSchema,
 	);
-	const { records: invoiceItems } = await doQuery(
+	const invoiceItems = await doQueryWithPageLimit(
 		zuoraClient,
 		zoql`select ProductName, ChargeAmount, ServiceStartDate, ServiceEndDate from InvoiceItem where InvoiceId = ${unpaidInvoiceId} and SubscriptionNumber = ${subscriptionNumber}`,
-		queryResponseSchema(invoiceItemSchema),
+		invoiceItemSchema,
+		1,
 	);
 
 	return {
