@@ -79,11 +79,13 @@ Example path: /subscriptions/A-S00974337/invitations
       "primaryIdentityId": "20012345",
       "secondaryIdentityId": "30067890",
       "invitedDate": "2026-06-12",
-      "expiryDate": 1781222400000
+      "expiryDate": 1781222400
     }
   ]
 }
 ```
+
+`expiryDate` is in epoch **seconds**, because it is also the DynamoDB TTL attribute.
 
 ### List secondary users for a primary subscription
 
