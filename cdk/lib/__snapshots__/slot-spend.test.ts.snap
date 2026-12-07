@@ -8,6 +8,7 @@ exports[`The slot-spend stack matches the snapshot 1`] = `
       "GuLambdaFunction",
       "GuLambdaFunction",
       "GuLambdaFunction",
+      "GuStringParameter",
     ],
     "gu:cdk:version": "TEST",
   },
@@ -16,6 +17,10 @@ exports[`The slot-spend stack matches the snapshot 1`] = `
       "Default": "/account/services/artifact.bucket",
       "Description": "SSM parameter containing the S3 bucket name holding distribution artifacts",
       "Type": "AWS::SSM::Parameter::Value<String>",
+    },
+    "OphanAccountId": {
+      "Description": "ID of the ophan aws account",
+      "Type": "String",
     },
   },
   "Resources": {
@@ -978,6 +983,97 @@ exports[`The slot-spend stack matches the snapshot 1`] = `
       },
       "Type": "AWS::IAM::Policy",
     },
+    "airflowrole1D6500BF": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:",
+                      {
+                        "Ref": "AWS::Partition",
+                      },
+                      ":iam::",
+                      {
+                        "Ref": "OphanAccountId",
+                      },
+                      ":root",
+                    ],
+                  ],
+                },
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "Policies": [
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": "states:StartExecution",
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Ref": "SlotSpendStateMachineCODEAC262452",
+                  },
+                },
+                {
+                  "Action": "states:DescribeExecution",
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Join": [
+                      "",
+                      [
+                        "arn:aws:states:eu-west-1:",
+                        {
+                          "Ref": "AWS::AccountId",
+                        },
+                        ":execution:",
+                        {
+                          "Fn::GetAtt": [
+                            "SlotSpendStateMachineCODEAC262452",
+                            "Name",
+                          ],
+                        },
+                        ":*",
+                      ],
+                    ],
+                  },
+                },
+              ],
+              "Version": "2012-10-17",
+            },
+            "PolicyName": "invokeStateMachinePolicy",
+          },
+        ],
+        "RoleName": "slot-spend-ophan-role-CODE",
+        "Tags": [
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "support",
+          },
+          {
+            "Key": "Stage",
+            "Value": "CODE",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Role",
+    },
   },
 }
 `;
@@ -990,6 +1086,7 @@ exports[`The slot-spend stack matches the snapshot 2`] = `
       "GuLambdaFunction",
       "GuLambdaFunction",
       "GuLambdaFunction",
+      "GuStringParameter",
     ],
     "gu:cdk:version": "TEST",
   },
@@ -998,6 +1095,10 @@ exports[`The slot-spend stack matches the snapshot 2`] = `
       "Default": "/account/services/artifact.bucket",
       "Description": "SSM parameter containing the S3 bucket name holding distribution artifacts",
       "Type": "AWS::SSM::Parameter::Value<String>",
+    },
+    "OphanAccountId": {
+      "Description": "ID of the ophan aws account",
+      "Type": "String",
     },
   },
   "Resources": {
@@ -1959,6 +2060,97 @@ exports[`The slot-spend stack matches the snapshot 2`] = `
         ],
       },
       "Type": "AWS::IAM::Policy",
+    },
+    "airflowrole1D6500BF": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:",
+                      {
+                        "Ref": "AWS::Partition",
+                      },
+                      ":iam::",
+                      {
+                        "Ref": "OphanAccountId",
+                      },
+                      ":root",
+                    ],
+                  ],
+                },
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "Policies": [
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": "states:StartExecution",
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Ref": "SlotSpendStateMachinePROD4D439BDD",
+                  },
+                },
+                {
+                  "Action": "states:DescribeExecution",
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Join": [
+                      "",
+                      [
+                        "arn:aws:states:eu-west-1:",
+                        {
+                          "Ref": "AWS::AccountId",
+                        },
+                        ":execution:",
+                        {
+                          "Fn::GetAtt": [
+                            "SlotSpendStateMachinePROD4D439BDD",
+                            "Name",
+                          ],
+                        },
+                        ":*",
+                      ],
+                    ],
+                  },
+                },
+              ],
+              "Version": "2012-10-17",
+            },
+            "PolicyName": "invokeStateMachinePolicy",
+          },
+        ],
+        "RoleName": "slot-spend-ophan-role-PROD",
+        "Tags": [
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "support",
+          },
+          {
+            "Key": "Stage",
+            "Value": "PROD",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Role",
     },
   },
 }
