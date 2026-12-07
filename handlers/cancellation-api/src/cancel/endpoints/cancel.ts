@@ -54,7 +54,6 @@ export async function cancelHandler(
 			: ((await getUnpaidPeriodStart(
 					services.zuoraClient,
 					subscriptionNumber,
-					account.basicInfo.id,
 					now,
 				)) ?? getPaidPeriodEnd(Object.values(plan.ratePlanCharges), now)));
 
