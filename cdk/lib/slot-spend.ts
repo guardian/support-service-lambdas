@@ -1,5 +1,6 @@
 import type { GuStackProps } from '@guardian/cdk/lib/constructs/core';
 import { GuStack } from '@guardian/cdk/lib/constructs/core';
+import { GuStringParameter } from '@guardian/cdk/lib/constructs/core';
 import { GuLambdaFunction } from '@guardian/cdk/lib/constructs/lambda';
 import { type App, Duration, RemovalPolicy } from 'aws-cdk-lib';
 import {
@@ -8,6 +9,13 @@ import {
 	Table,
 	TableEncryption,
 } from 'aws-cdk-lib/aws-dynamodb';
+import {
+	AccountPrincipal,
+	Effect,
+	PolicyDocument,
+	PolicyStatement,
+	Role,
+} from 'aws-cdk-lib/aws-iam';
 import { Architecture, LoggingFormat } from 'aws-cdk-lib/aws-lambda';
 import {
 	DefinitionBody,
@@ -85,19 +93,53 @@ export class SlotSpend extends GuStack {
 			lambdaFunction: updateLambda,
 		});
 
-		new StateMachine(this, `SlotSpendStateMachine${this.stage}`, {
-			definitionBody: DefinitionBody.fromChainable(
-				getTestsTask
-					.next(
-						queryLambdaTask.addRetry({
-							errors: [Errors.ALL],
-							interval: Duration.minutes(2),
-							maxAttempts: 5,
-							backoffRate: 2,
-						}),
-					)
-					.next(updateLambdaTask),
-			),
+		const stateMachine = new StateMachine(
+			this,
+			`SlotSpendStateMachine${this.stage}`,
+			{
+				definitionBody: DefinitionBody.fromChainable(
+					getTestsTask
+						.next(
+							queryLambdaTask.addRetry({
+								errors: [Errors.ALL],
+								interval: Duration.minutes(2),
+								maxAttempts: 5,
+								backoffRate: 2,
+							}),
+						)
+						.next(updateLambdaTask),
+				),
+			},
+		);
+
+		// Give ophan aws account permission to trigger the state machine (for airflow)
+		const ophanAccountId = new GuStringParameter(this, 'OphanAccountId', {
+			description: 'ID of the ophan aws account',
+		});
+
+		const invokeStateMachinePolicy = new PolicyDocument({
+			statements: [
+				new PolicyStatement({
+					effect: Effect.ALLOW,
+					actions: ['states:StartExecution'],
+					resources: [stateMachine.stateMachineArn],
+				}),
+				new PolicyStatement({
+					effect: Effect.ALLOW,
+					actions: ['states:DescribeExecution'],
+					resources: [
+						`arn:aws:states:eu-west-1:${this.account}:execution:${stateMachine.stateMachineName}:*`,
+					],
+				}),
+			],
+		});
+
+		new Role(this, 'airflow-role', {
+			roleName: `${appName}-ophan-role-${this.stage}`,
+			assumedBy: new AccountPrincipal(ophanAccountId.valueAsString),
+			inlinePolicies: {
+				invokeStateMachinePolicy,
+			},
 		});
 	}
 }
