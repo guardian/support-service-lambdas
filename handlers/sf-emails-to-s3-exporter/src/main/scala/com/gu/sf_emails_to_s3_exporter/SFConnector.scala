@@ -64,19 +64,20 @@ object SFConnector extends LazyLogging {
 
     safely(
       Http(s"${salesforceConfig.authUrl}/services/oauth2/token")
-        .postForm(
-          Seq(
-            "grant_type" -> "password",
-            "client_id" -> salesforceConfig.clientId,
-            "client_secret" -> salesforceConfig.clientSecret,
-            "username" -> salesforceConfig.userName,
-            "password" -> s"${salesforceConfig.password}${salesforceConfig.token}",
-          ),
-        )
+        .postForm(authParameters(salesforceConfig))
         .asString
         .body,
     )
   }
+
+  private[sf_emails_to_s3_exporter] def authParameters(
+      salesforceConfig: SalesforceConfig,
+  ): Seq[(String, String)] =
+    Seq(
+      "grant_type" -> "client_credentials",
+      "client_id" -> salesforceConfig.clientId,
+      "client_secret" -> salesforceConfig.clientSecret,
+    )
 
   def deleteQueueItemsInSf(
       sfAuthDetails: SfAuthDetails,
