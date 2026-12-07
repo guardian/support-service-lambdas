@@ -739,8 +739,9 @@ components:
           format: date-time
           example: '2026-06-12T00:00:00.000Z'
         expiryDate:
+          description: Expiry time in epoch seconds (also the DynamoDB TTL)
           type: number
-          example: 1781222400000
+          example: 1781222400
         cancelledBy:
           type: string
           enum:
@@ -794,8 +795,9 @@ components:
           format: date-time
           example: '2026-06-12T00:00:00.000Z'
         expiryDate:
+          description: Expiry time in epoch seconds (also the DynamoDB TTL)
           type: number
-          example: 1781222400000
+          example: 1781222400
         invitationCode:
           type: string
           description: The invitation code that was accepted to create this secondary user.

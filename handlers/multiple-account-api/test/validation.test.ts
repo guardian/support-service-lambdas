@@ -139,7 +139,7 @@ describe('validateInvitationInformation', () => {
 		secondaryUserEmail: 'secondary@example.com',
 		secondaryIdentityId,
 		invitedDate: '2026-06-12T00:00:00.000Z',
-		expiryDate: 1781222400000,
+		expiryDate: 1781222400,
 	});
 
 	const buildRepositories = ({
