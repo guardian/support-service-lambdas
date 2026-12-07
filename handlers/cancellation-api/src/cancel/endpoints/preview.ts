@@ -9,12 +9,14 @@ import {
 	withSubscription,
 } from '@modules/routing/withMMAIdentityCheck';
 import type { CancellationServices } from '..';
+import { getCancellationDecision } from '../cancellationRules/cancellationCatalog';
 import { getCurrentCancellationPlan } from '../getCurrentCancellationPlan';
 import {
 	type CancellationResponse,
 	cancellationResponses,
 	identityHeadersSchema,
 	subscriptionPathSchema,
+	toCancellationResponse,
 } from './cancellationContract';
 
 export function previewHandler(
@@ -25,17 +27,14 @@ export function previewHandler(
 	if (subscription.status === 'Cancelled') {
 		throw new ValidationError('Subscription is already cancelled');
 	}
-	const plan = getCurrentCancellationPlan(
-		services,
-		subscription,
-		services.now(),
+	const today = services.now().startOf('day');
+	const plan = getCurrentCancellationPlan(services, subscription, today);
+	const { outcome } = getCancellationDecision(
+		plan,
+		subscription.LastPlanAddedDate__c,
+		today,
 	);
-	if (plan === undefined || plan.productKey === 'Contribution') {
-		return Promise.resolve({ type: 'immediate', willRefund: false });
-	}
-	throw new ValidationError(
-		'Cancellation preview is currently only supported for recurring contributions',
-	);
+	return Promise.resolve(toCancellationResponse(outcome));
 }
 
 const route = createRoute({
