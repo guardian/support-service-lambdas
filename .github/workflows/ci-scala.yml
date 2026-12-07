@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   gu-cdk-build:
+    name: ${{ matrix.subproject }}
     strategy:
       fail-fast: false
       matrix:
@@ -39,14 +40,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Setup Java
-        uses: actions/setup-java@v6.0.1
+        uses: actions/setup-java@v6.3.0
         with:
           distribution: 'corretto'
           java-version: '21'
+          check-latest: true
           cache: 'sbt'
 
       - name: Setup SBT
-        uses: sbt/setup-sbt@v1.5.11
+        uses: sbt/setup-sbt@v1.5.16
 
       - name: Run tests and build subproject JAR
         run: sbt "project ${{ matrix.subproject }}" test assembly
@@ -55,13 +57,13 @@ jobs:
         shell: bash
       - uses: actions/setup-node@v7
         with:
-          node-version-file: '.tool-versions'
+          node-version-file: 'mise.toml'
           cache: 'pnpm'
       - run: pnpm install
-      - run: pnpm --filter cdk package
+      - run: pnpm --filter cdk package ${{ matrix.subproject }}
 
       - name: Upload to Riff-Raff
-        uses: guardian/actions-riff-raff@v4.3.3
+        uses: guardian/actions-riff-raff@v4.3.7
         with:
           githubToken: ${{ secrets.GITHUB_TOKEN }}
           roleArn: ${{ secrets.GU_RIFF_RAFF_ROLE_ARN }}
@@ -76,6 +78,7 @@ jobs:
             ${{ matrix.subproject }}:
               - /tmp/${{ matrix.subproject }}.jar
   build:
+    name: ${{ matrix.subproject }}
     strategy:
       fail-fast: false
       matrix:
@@ -108,20 +111,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Setup Java
-        uses: actions/setup-java@v6.0.1
+        uses: actions/setup-java@v6.3.0
         with:
           distribution: 'corretto'
           java-version: '21'
+          check-latest: true
           cache: 'sbt'
 
       - name: Setup SBT
-        uses: sbt/setup-sbt@v1.5.11
+        uses: sbt/setup-sbt@v1.5.16
 
       - name: run tests and Build jar
         run: sbt "project ${{ matrix.subproject }}" test assembly
 
       - name: Upload to Riff-Raff
-        uses: guardian/actions-riff-raff@v4.3.3
+        uses: guardian/actions-riff-raff@v4.3.7
         with:
           githubToken: ${{ secrets.GITHUB_TOKEN }}
           roleArn: ${{ secrets.GU_RIFF_RAFF_ROLE_ARN }}

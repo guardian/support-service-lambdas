@@ -284,7 +284,7 @@ lazy val `google-bigquery` = library(
 
 lazy val `zuora-baton` = library(
   project in file("lib/zuora-baton"),
-  Seq(zuora, `config-core`),
+  Seq(zuora, `config-core`, testDep),
 )
   .settings(
     libraryDependencies ++= Seq(playJson),
@@ -327,7 +327,7 @@ lazy val `credit-processor` = library(
   ),
 )
   .settings(
-    libraryDependencies ++= Seq(parallelCollections) ++ logging,
+    libraryDependencies ++= Seq(parallelCollections, scalatest) ++ logging,
     dependencyOverrides ++= jacksonDependencies,
   )
 
@@ -377,6 +377,7 @@ lazy val `zuora-auto-cancel` = lambdaProject(
   Seq(
     awsLambda,
     awsEvents,
+    awsEventBridge,
     okhttp3,
     scalatest,
     stripe,
@@ -482,6 +483,7 @@ lazy val `zuora-sar` = lambdaProject(
     `effects-lambda`,
   ),
 )
+  .settings(Test / unmanagedSourceDirectories += baseDirectory.value / "src/local")
 
 lazy val `dev-env-cleaner` = lambdaProject(
   "dev-env-cleaner",
@@ -602,6 +604,7 @@ lazy val `delivery-problem-credit-processor` = lambdaProject(
   Seq(
     scalaLambda,
     circe,
+    circeParser,
     zio,
     sttpAsyncHttpClientBackendCats,
     scalatest,
@@ -711,6 +714,7 @@ lazy val `delivery-records-api` = lambdaProject(
   "delivery-records-api",
   "API for accessing delivery records in Salesforce",
   Seq(
+    awsSecretsManager,
     http4sDsl,
     http4sCirce,
     http4sServer,
@@ -720,7 +724,6 @@ lazy val `delivery-records-api` = lambdaProject(
     diffx,
   ),
   Seq(
-    `effects-s3`,
     `config-core`,
     `salesforce-sttp-client`,
     `salesforce-sttp-test-stub` % Test,

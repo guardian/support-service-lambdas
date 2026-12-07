@@ -5,10 +5,10 @@ import cats.effect.{ContextShift, IO}
 import cats.syntax.all._
 import com.gu.creditprocessor.Processor.CreditProductForSubscription
 import com.gu.creditprocessor.{ProcessResult, Processor}
-import com.gu.effects.GetFromS3
+import com.gu.effects.{GetFromS3, GetFromSecretsManager}
 import com.gu.fulfilmentdates.{FulfilmentDates, FulfilmentDatesFetcher}
 import com.gu.salesforce.sttp.SalesforceClient
-import com.gu.salesforce.{RecordsWrapperCaseClass, SFAuthConfig}
+import com.gu.salesforce.{RecordsWrapperCaseClass, SalesforceClientCredentials}
 import com.gu.util.Logging
 import com.gu.util.config.ConfigReads.ConfigFailure
 import com.gu.util.config.{ConfigLocation, LoadConfigModule, Stage}
@@ -40,11 +40,10 @@ object DeliveryCreditProcessor extends Logging {
 
   private lazy val stage = Stage()
 
-  private lazy val sfConfig: Task[SFAuthConfig] =
-    config(
-      LoadConfigModule(stage, GetFromS3.fetchString)
-        .load[SFAuthConfig](ConfigLocation("sfAuth", 1), SFAuthConfig.reads),
-    )
+  private lazy val sfConfig: Task[SalesforceClientCredentials] =
+    ZIO
+      .fromEither(SalesforceCredentials.load(stage, GetFromSecretsManager.fetchString))
+      .mapError(error => new RuntimeException(error.message))
 
   private lazy val zuoraConfig: Task[HolidayStopProcessorZuoraConfig] =
     config(
@@ -99,7 +98,7 @@ object DeliveryCreditProcessor extends Logging {
     } yield results
 
   def processProduct(
-      sfAuthConfig: SFAuthConfig,
+      sfAuthConfig: SalesforceClientCredentials,
       zuoraConfig: HolidayStopProcessorZuoraConfig,
       zuoraAccessToken: AccessToken,
       getRemainingTimeInMillis: () => Int,
@@ -170,7 +169,7 @@ object DeliveryCreditProcessor extends Logging {
     invoiceDate = InvoiceDate(addedCharge.effectiveStartDate),
   )
 
-  def getCreditRequestsFromSalesforce(sfAuthConfig: SFAuthConfig)(
+  def getCreditRequestsFromSalesforce(sfAuthConfig: SalesforceClientCredentials)(
       productType: ZuoraProductType,
       unused: List[LocalDate],
   ): SalesforceApiResponse[List[DeliveryCreditRequest]] = {
@@ -223,7 +222,7 @@ object DeliveryCreditProcessor extends Logging {
       Invoice_Date__c: LocalDate,
   )
 
-  def writeCreditResultsToSalesforce(sfAuthConfig: SFAuthConfig)(
+  def writeCreditResultsToSalesforce(sfAuthConfig: SalesforceClientCredentials)(
       results: List[DeliveryCreditResult],
   ): SalesforceApiResponse[_] = {
 

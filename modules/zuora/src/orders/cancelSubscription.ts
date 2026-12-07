@@ -1,16 +1,25 @@
 import type { Dayjs } from 'dayjs';
+import { z } from 'zod';
 import { getInvoice } from '@modules/zuora/invoice';
 import { zuoraDateFormat } from '@modules/zuora/utils';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
+import { orderNumberSchema } from '../identifiers';
 import { createOrderAsynchronously } from './asyncOrderRequests';
-import type { CancelSubscriptionOrderAction } from './orderActions';
+import type {
+	CancelSubscriptionOrderAction,
+	OrderAction,
+} from './orderActions';
+import { singleTriggerDate } from './orderActions';
 import type { CreateOrderRequest } from './orderRequests';
+import { executeOrderRequest } from './orderRequests';
 
 export type CancellationOrderInput = {
 	accountNumber: string;
 	subscriptionNumber: string;
 	orderDate: Dayjs;
 	cancellationEffectiveDate: Dayjs;
+	// defaults to true
+	runBilling?: boolean;
 };
 
 const cancellationAction = (
@@ -44,10 +53,53 @@ export const buildCancellationOrderRequest = (
 		},
 	],
 	processingOptions: {
-		runBilling: true,
+		runBilling: input.runBilling ?? true,
 		collectPayment: false,
 	},
 });
+
+const cancellationOrderResponseSchema = z.object({
+	success: z.literal(true),
+	orderNumber: orderNumberSchema,
+	status: z.literal('Completed'),
+});
+
+export function buildCancellationOrder(
+	input: CancellationOrderInput & { termEndDate: Dayjs },
+): CreateOrderRequest {
+	const actions: OrderAction[] = [];
+	if (input.cancellationEffectiveDate.isAfter(input.termEndDate, 'day')) {
+		actions.push({
+			type: 'RenewSubscription',
+			triggerDates: singleTriggerDate(input.orderDate),
+		});
+	}
+	actions.push(cancellationAction(input.cancellationEffectiveDate));
+	return {
+		orderDate: zuoraDateFormat(input.orderDate),
+		existingAccountNumber: input.accountNumber,
+		subscriptions: [
+			{
+				subscriptionNumber: input.subscriptionNumber,
+				orderActions: actions,
+			},
+		],
+		processingOptions: { runBilling: false, collectPayment: false },
+	};
+}
+
+export async function cancelSubscription(
+	zuoraClient: ZuoraClient,
+	input: CancellationOrderInput & { termEndDate: Dayjs },
+) {
+	return (
+		await executeOrderRequest(
+			zuoraClient,
+			buildCancellationOrder(input),
+			cancellationOrderResponseSchema,
+		)
+	).orderNumber;
+}
 
 export const zeroOrOneInvoiceNumber = (
 	invoiceNumbers: string[] | undefined,

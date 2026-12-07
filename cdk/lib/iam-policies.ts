@@ -22,15 +22,27 @@ export class IamPolicies extends SrStack {
 				new AllowS3GetPolicy('gu-reader-revenue-private', [
 					'*/DEV/*',
 					'*/CODE/*',
+					'stripe/test-stripe-regular.private.conf',
 				]),
 				new AllowS3GetPolicy('membership-private', ['DEV/*', 'CODE/*']),
 				new AllowCodeParameterStoreReadPolicy(this),
 				new AllowCodeSecretsManagerReadPolicy(this),
-				new AllowS3GetPolicy('gu-zuora-catalog', [`PROD/Zuora-CODE/*`]),
+				// Needed by zuora-catalog / update-catalog-fixtures
+				new AllowS3GetPolicy('gu-zuora-catalog', [
+					'PROD/Zuora-CODE/catalog.json',
+					'PROD/Zuora-PROD/catalog.json',
+				]),
 				getSupportAdminConsoleBucketPolicy(),
 				new AllowDynamoTableFullAccessPolicy(this),
 				...getManageFrontendPolicies(this.region, this.account),
 				...getSupportFrontendPolicies(this.region, this.account),
+				...getPaymentApiPolicies(this.region, this.account),
+				new PolicyStatement({
+					actions: ['events:PutEvents'],
+					resources: [
+						`arn:aws:events:${this.region}:${this.account}:event-bus/cancellations-bus-CODE`,
+					],
+				}),
 				new PolicyStatement({
 					actions: ['cloudwatch:PutMetricData'],
 					resources: ['*'],
@@ -42,7 +54,76 @@ export class IamPolicies extends SrStack {
 				]),
 			],
 		});
+
+		new GuDeveloperPolicyExperimental(this, 'EmailRemindersCodeReadPolicy', {
+			friendlyName:
+				'Email reminders CODE' +
+				(stage === 'PROD' ? '' : ` ${stage} (for testing the policy itself)`),
+			grantId: 'membership-email-reminders-code-read',
+			withoutPolicyChecks: true,
+			statements: getEmailRemindersCodeReadPolicies(this.region, this.account),
+		});
 	}
+}
+
+// Start and read the CODE email-reminders executions, and read their logs and S3 files, e.g. to re-run a day and check its summary.
+// Also read the CODE Zuora credentials it uses, to query CODE Zuora directly when checking its data
+function getEmailRemindersCodeReadPolicies(
+	region: string,
+	account: string,
+): [PolicyStatement, ...PolicyStatement[]] {
+	const stateMachine = 'email-reminders-CODE';
+	const bucket = 'support-code-email-reminders-bucket83908e77-wbpyibtmlipm';
+	return [
+		new PolicyStatement({
+			actions: ['states:ListStateMachines'],
+			resources: ['*'],
+		}),
+		new PolicyStatement({
+			actions: [
+				'states:StartExecution',
+				'states:DescribeStateMachine',
+				'states:ListExecutions',
+				'states:DescribeExecution',
+				'states:GetExecutionHistory',
+				'states:ListMapRuns',
+				'states:DescribeMapRun',
+			],
+			resources: [
+				`arn:aws:states:${region}:${account}:stateMachine:${stateMachine}`,
+				`arn:aws:states:${region}:${account}:execution:${stateMachine}:*`,
+				// the distributed map's child executions
+				`arn:aws:states:${region}:${account}:execution:${stateMachine}/*:*`,
+				`arn:aws:states:${region}:${account}:express:${stateMachine}/*:*`,
+				`arn:aws:states:${region}:${account}:mapRun:${stateMachine}/*`,
+			],
+		}),
+		new PolicyStatement({
+			actions: [
+				'logs:DescribeLogStreams',
+				'logs:GetLogEvents',
+				'logs:FilterLogEvents',
+				'logs:StartQuery',
+				'logs:GetQueryResults',
+			],
+			resources: [
+				`arn:aws:logs:${region}:${account}:log-group:/aws/lambda/email-reminders-*-CODE:*`,
+				`arn:aws:logs:${region}:${account}:log-group:support-CODE-email-reminders-*:*`,
+			],
+		}),
+		new PolicyStatement({
+			actions: ['s3:ListBucket'],
+			resources: [`arn:aws:s3:::${bucket}`],
+		}),
+		new AllowS3GetPolicy(bucket, ['*']),
+		new PolicyStatement({
+			actions: ['secretsmanager:GetSecretValue'],
+			resources: [
+				// Secrets Manager appends a random suffix to the ARN
+				`arn:aws:secretsmanager:${region}:${account}:secret:CODE/Zuora-OAuth/SupportServiceLambdas-*`,
+			],
+		}),
+	];
 }
 
 class AllowSqsSendPolicy extends PolicyStatement {
@@ -83,6 +164,15 @@ class AllowCodeParameterStoreReadPolicy extends PolicyStatement {
 				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/admin-console/CODE/*`,
 				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/membership/support-dotcom-components/CODE`,
 				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/membership/support-dotcom-components/CODE/*`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/app-config/dev/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/contributions-store-queue/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/email-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/gocardless-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/identity-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/ophan-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/paypal-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/recaptcha-config/test/`,
+				`arn:aws:ssm:${scope.region}:${scope.account}:parameter/payment-api/stripe-config/test/`,
 			],
 		});
 	}
@@ -179,6 +269,17 @@ function getSupportFrontendPolicies(region: string, account: string) {
 	});
 
 	return [allowInvokeLambda, stateMachinePolicy];
+}
+
+function getPaymentApiPolicies(region: string, account: string) {
+	const eventBusPolicy = new PolicyStatement({
+		actions: ['events:PutEvents'],
+		resources: [
+			`arn:aws:events:${region}:${account}:event-bus/acquisitions-bus-CODE`,
+		],
+	});
+
+	return [eventBusPolicy];
 }
 
 function getSupportAdminConsoleBucketPolicy() {

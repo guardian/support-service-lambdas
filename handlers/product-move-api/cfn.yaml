@@ -3,9 +3,9 @@ Description: Endpoints to handle product movement, initially recurring contribut
   to digi sub
 Parameters:
   DeployBucket:
-    Description: Bucket to copy files to
-    Type: String
-    Default: support-service-lambdas-dist
+    Description: Bucket containing the deployment artifacts
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /account/services/artifact.bucket
   Stack:
     Description: Stack name
     Type: String
@@ -171,8 +171,7 @@ Resources:
                   - dynamodb:PutItem
                   - dynamodb:UpdateItem
                 Resource:
-                  - Fn::ImportValue:
-                      Fn::Sub: supporter-product-data-tables-${Stage}-SupporterProductDataTable
+                  - Fn::Sub: arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/SupporterProductData-${Stage}
         - PolicyName: ProductMoveApiLambdaRolePolicy4
           PolicyDocument:
             Statement:
