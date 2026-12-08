@@ -40,8 +40,7 @@ const query = `
 SELECT
   channel,
   test_name,
-  sum(total_spend),
-  max(timestamp)
+  sum(total_spend)
 FROM intermediate.slot_spend_hourly
 WHERE test_name IN UNNEST(@names)
 AND channel = @channel
