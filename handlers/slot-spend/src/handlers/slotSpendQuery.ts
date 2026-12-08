@@ -14,14 +14,14 @@ export const handler = async (event: Payload) => {
 			`/slot-spend/${stageFromEnvironment()}/gcp-wif-credentials-config`,
 		);
 
-		const projectId: string = `datatech-platform-prod`;
+		const projectId: string = `datatech-platform-${stageFromEnvironment().toLowerCase()}`;
 		const authClient = await buildAuthClient(gcpConfig);
 		const bigQueryClient = new BigQuery({ projectId, authClient });
 		const options = {
 			query: query,
 			params: {
 				names: event.testNames,
-				channel: 'Inline1',
+				channel: 'ACQUISITIONS_INLINE',
 			},
 		};
 
@@ -40,7 +40,7 @@ const query = `
 SELECT
   channel,
   test_name,
-  sum(total_spend)
+  sum(total_spend),
 FROM intermediate.slot_spend_hourly
 WHERE test_name IN UNNEST(@names)
 AND channel = @channel
