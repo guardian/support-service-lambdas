@@ -56,10 +56,6 @@ export class CancellationApi extends SrStack {
 
 		const refundWorkflow = this.createRefundWorkflow(brazeEmailsPolicy);
 		refundWorkflow.grantStartExecution(lambda);
-		lambda.addEnvironment(
-			'REFUND_STATE_MACHINE_ARN',
-			refundWorkflow.stateMachineArn,
-		);
 	}
 
 	private createRefundWorkflow(

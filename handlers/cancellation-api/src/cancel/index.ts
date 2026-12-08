@@ -15,6 +15,10 @@ import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getZuoraCatalogFromS3 } from '@modules/zuora-catalog/S3';
 import { cancelEndpoint } from './endpoints/cancel';
 import { previewEndpoint } from './endpoints/preview';
+import {
+	createRefundWorkflowStarter,
+	type StartRefundWorkflow,
+} from './startRefundWorkflow';
 
 export const configSchema = z.void();
 
@@ -41,6 +45,7 @@ export type CancellationServices = {
 		'toGuardianSubscription'
 	>;
 	now: HandlerEnv<void>['now'];
+	startRefundWorkflow: StartRefundWorkflow;
 	sendEmail: (message: EmailMessageWithUserId) => Promise<unknown>;
 	subscriptionEvents: Pick<
 		SubscriptionEventService,
@@ -64,6 +69,7 @@ export async function buildCancellationServices({
 			productCatalog,
 		),
 		now,
+		startRefundWorkflow: createRefundWorkflowStarter(stage),
 		sendEmail: (message) => sendEmail(stage, message, logger.log.bind(logger)),
 		subscriptionEvents: new SubscriptionEventService(
 			EventBridgeService.create(),

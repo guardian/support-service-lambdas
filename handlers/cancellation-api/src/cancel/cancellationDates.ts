@@ -2,12 +2,68 @@ import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import { distinct, getSingleOrThrow } from '@modules/arrayFunctions';
 import type { SubscriptionNumber } from '@modules/zuora/identifiers';
+import {
+	type AccountPaymentGateway,
+	isDirectDebitPaymentMethod,
+	paymentMethodFromGateway,
+} from '@modules/zuora/paymentMethodFromGateway';
 import type { RatePlanCharge } from '@modules/zuora/types';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getPositiveInvoices } from '../refund/latestInvoice';
 import { getInvoiceServiceStartDate } from '../refund/zuora/invoiceServiceStartDate';
 import { getSubscriptionInvoiceItems } from '../refund/zuora/subscriptionInvoiceItems';
 import { getPostedInvoiceBalances } from '../refund/zuora/unpaidInvoices';
+import type { WorkflowTrigger } from './startRefundWorkflow';
+
+export type CancellationTiming = {
+	effectiveDate: Dayjs;
+	workflowTrigger?: WorkflowTrigger;
+};
+
+export async function getPaymentBasedCancellationTiming(
+	zuoraClient: ZuoraClient,
+	{
+		subscriptionNumber,
+		charges,
+		gateway,
+		now,
+	}: {
+		subscriptionNumber: SubscriptionNumber;
+		charges: RatePlanCharge[];
+		gateway: AccountPaymentGateway;
+		now: Dayjs;
+	},
+): Promise<CancellationTiming> {
+	const summary = await getRecentInvoiceSummary(
+		zuoraClient,
+		subscriptionNumber,
+		now,
+	);
+	const unpaidInvoiceId = getUnpaidInvoiceId(summary, subscriptionNumber);
+	if (unpaidInvoiceId !== undefined) {
+		return {
+			effectiveDate: await getInvoiceServiceStartDate(
+				zuoraClient,
+				subscriptionNumber,
+				unpaidInvoiceId,
+			),
+			workflowTrigger: 'Backdate-PaymentFailure',
+		};
+	}
+
+	const effectiveDate = getPaidPeriodEnd(charges, now);
+	const { latestInvoice } = summary;
+	if (
+		!latestInvoice ||
+		!isDirectDebitPaymentMethod(paymentMethodFromGateway(gateway))
+	) {
+		return { effectiveDate };
+	}
+	const invoiceAge = now.startOf('day').diff(latestInvoice.invoiceDate, 'day');
+	return invoiceAge >= 0 && invoiceAge < 30
+		? { effectiveDate, workflowTrigger: 'Check-DirectDebit' }
+		: { effectiveDate };
+}
 
 export function getPaidPeriodEnd(charges: RatePlanCharge[], now: Dayjs): Dayjs {
 	const today = now.startOf('day');
@@ -46,9 +102,14 @@ export async function getRecentInvoiceSummary(
 		positiveInvoices.map(({ invoiceId }) => invoiceId),
 	);
 	const postedById = new Map(
-		posted.map(({ Id, Amount, Balance }) => [
+		posted.map(({ Id, Amount, Balance, InvoiceDate }) => [
 			Id,
-			{ id: Id, amount: Amount, balance: Balance },
+			{
+				id: Id,
+				amount: Amount,
+				balance: Balance,
+				invoiceDate: InvoiceDate,
+			},
 		]),
 	);
 	const [latest, previous] = positiveInvoices
@@ -68,11 +129,21 @@ export async function findUnpaidInvoiceId(
 	subscriptionNumber: SubscriptionNumber,
 	now: Dayjs,
 ): Promise<string | undefined> {
-	const { latestInvoice, previousInvoice } = await getRecentInvoiceSummary(
+	const summary = await getRecentInvoiceSummary(
 		zuoraClient,
 		subscriptionNumber,
 		now,
 	);
+	return getUnpaidInvoiceId(summary, subscriptionNumber);
+}
+
+function getUnpaidInvoiceId(
+	{
+		latestInvoice,
+		previousInvoice,
+	}: Awaited<ReturnType<typeof getRecentInvoiceSummary>>,
+	subscriptionNumber: SubscriptionNumber,
+): string | undefined {
 	if (latestInvoice === undefined || latestInvoice.balance <= 0) {
 		return undefined;
 	}
@@ -82,19 +153,4 @@ export async function findUnpaidInvoiceId(
 		);
 	}
 	return latestInvoice.id;
-}
-
-export async function getUnpaidPeriodStart(
-	zuoraClient: ZuoraClient,
-	subscriptionNumber: SubscriptionNumber,
-	now: Dayjs,
-): Promise<Dayjs | undefined> {
-	const invoiceId = await findUnpaidInvoiceId(
-		zuoraClient,
-		subscriptionNumber,
-		now,
-	);
-	return invoiceId === undefined
-		? undefined
-		: getInvoiceServiceStartDate(zuoraClient, subscriptionNumber, invoiceId);
 }

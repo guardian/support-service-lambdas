@@ -18,6 +18,12 @@ jest.mock('../../../src/refund/zuora/unpaidInvoices');
 const zuoraClient = {} as ZuoraClient;
 const subscriptionNumber = subscriptionNumberSchema.parse('A-S00123456');
 const today = dayjs('2026-12-01');
+const postedInvoice = (Id: string, Balance = 0) => ({
+	Id,
+	Amount: 12,
+	Balance,
+	InvoiceDate: dayjs('2026-11-01'),
+});
 
 const subscriptionItem = (InvoiceId: string, ChargeAmount: number) =>
 	subscriptionInvoiceItemSchema.parse({
@@ -50,7 +56,7 @@ describe('checkPaymentSettlement', () => {
 		mockInvoiceItems();
 		jest
 			.mocked(getPostedInvoiceBalances)
-			.mockResolvedValue([{ Id: 'paid', Amount: 12, Balance: 0 }]);
+			.mockResolvedValue([postedInvoice('paid')]);
 		jest.mocked(getLatestInvoicePayment).mockResolvedValue({
 			id: 'payment-1',
 			amount: 12,
@@ -103,7 +109,7 @@ describe('checkPaymentSettlement', () => {
 		]);
 		jest
 			.mocked(getPostedInvoiceBalances)
-			.mockResolvedValue([{ Id: 'current', Amount: 12, Balance: 0 }]);
+			.mockResolvedValue([postedInvoice('current')]);
 
 		expect(
 			await checkPaymentSettlement(zuoraClient, { subscriptionNumber }, today),
@@ -137,10 +143,9 @@ describe('checkPaymentSettlement', () => {
 				ChargeDate: '2026-11-15T00:00:00.000Z',
 			},
 		]);
-		jest.mocked(getPostedInvoiceBalances).mockResolvedValue([
-			{ Id: 'paid', Amount: 12, Balance: 0 },
-			{ Id: 'newer', Amount: 12, Balance: 12 },
-		]);
+		jest
+			.mocked(getPostedInvoiceBalances)
+			.mockResolvedValue([postedInvoice('paid'), postedInvoice('newer', 12)]);
 		await expect(
 			checkPaymentSettlement(zuoraClient, refundDue, today),
 		).rejects.toThrow(

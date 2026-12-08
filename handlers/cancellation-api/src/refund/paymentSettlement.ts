@@ -1,3 +1,4 @@
+import { isDirectDebitPaymentMethod } from '@modules/zuora/paymentMethodFromGateway';
 import { PermanentError } from './permanentError';
 /**
  * Decides whether the payment for an invoice has settled, so the workflow knows whether to refund, keep waiting,
@@ -14,8 +15,6 @@ export type SettlementPayment = {
 	gatewayState: string;
 	paymentMethodType: string;
 };
-
-const directDebitPaymentMethodType = 'BankTransfer';
 
 export function getPaymentSettlementStatus({
 	invoiceAmount,
@@ -40,7 +39,7 @@ export function getPaymentSettlementStatus({
 		case 'Processing':
 			return 'Pending';
 		case 'Processed':
-			return paymentMethodType === directDebitPaymentMethodType
+			return isDirectDebitPaymentMethod(paymentMethodType)
 				? getDirectDebitSettlementStatus(gatewayState)
 				: 'Settled';
 		default:

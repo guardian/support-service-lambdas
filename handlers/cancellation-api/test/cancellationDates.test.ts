@@ -58,9 +58,24 @@ it.each([true, false])(
 				done: true,
 				records: hasPostedInvoices
 					? [
-							{ Id: 'oldest', Amount: 10, Balance: 10 },
-							{ Id: 'latest', Amount: 10, Balance: 0 },
-							{ Id: 'previous', Amount: 10, Balance: 0 },
+							{
+								Id: 'oldest',
+								Amount: 10,
+								Balance: 10,
+								InvoiceDate: dayjs('2026-10-01'),
+							},
+							{
+								Id: 'latest',
+								Amount: 10,
+								Balance: 0,
+								InvoiceDate: dayjs('2026-12-01'),
+							},
+							{
+								Id: 'previous',
+								Amount: 10,
+								Balance: 0,
+								InvoiceDate: dayjs('2026-11-01'),
+							},
 						]
 					: [],
 			});
@@ -76,10 +91,20 @@ it.each([true, false])(
 				ChargeAmount: 1000,
 			})),
 			latestInvoice: hasPostedInvoices
-				? { id: 'latest', amount: 10, balance: 0 }
+				? {
+						id: 'latest',
+						amount: 10,
+						balance: 0,
+						invoiceDate: dayjs('2026-12-01'),
+					}
 				: undefined,
 			previousInvoice: hasPostedInvoices
-				? { id: 'previous', amount: 10, balance: 0 }
+				? {
+						id: 'previous',
+						amount: 10,
+						balance: 0,
+						invoiceDate: dayjs('2026-11-01'),
+					}
 				: undefined,
 		});
 		expect(post).toHaveBeenCalledTimes(2);

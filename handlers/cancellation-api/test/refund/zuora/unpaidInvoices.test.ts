@@ -1,3 +1,4 @@
+import dayjs from 'dayjs';
 import { doQueryWithPageLimit } from '@modules/zuora/query';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getUnpaidInvoiceIds } from '../../../src/refund/zuora/unpaidInvoices';
@@ -16,9 +17,19 @@ describe('getUnpaidInvoiceIds', () => {
 
 	it('returns only the invoices with a positive balance', async () => {
 		jest.mocked(doQueryWithPageLimit).mockResolvedValue([
-			{ Id: 'unpaid', Amount: 12, Balance: 12 },
-			{ Id: 'paid', Amount: 12, Balance: 0 },
-			{ Id: 'overpaid', Amount: 12, Balance: -1 },
+			{
+				Id: 'unpaid',
+				Amount: 12,
+				Balance: 12,
+				InvoiceDate: dayjs('2026-12-01'),
+			},
+			{ Id: 'paid', Amount: 12, Balance: 0, InvoiceDate: dayjs('2026-12-01') },
+			{
+				Id: 'overpaid',
+				Amount: 12,
+				Balance: -1,
+				InvoiceDate: dayjs('2026-12-01'),
+			},
 		]);
 
 		await expect(
@@ -26,7 +37,7 @@ describe('getUnpaidInvoiceIds', () => {
 		).resolves.toEqual(['unpaid']);
 		expect(doQueryWithPageLimit).toHaveBeenCalledWith(
 			zuoraClient,
-			"select Id, Amount, Balance from Invoice where Id = 'unpaid' and Status = 'Posted' or Id = 'paid' and Status = 'Posted' or Id = 'overpaid' and Status = 'Posted'",
+			"select Id, Amount, Balance, InvoiceDate from Invoice where Id = 'unpaid' and Status = 'Posted' or Id = 'paid' and Status = 'Posted' or Id = 'overpaid' and Status = 'Posted'",
 			expect.anything(),
 			1,
 		);

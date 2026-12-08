@@ -14,9 +14,13 @@ import {
 import { runAllOrThrow } from '@modules/runAllOrThrow';
 import { cancelSubscription } from '@modules/zuora/orders/cancelSubscription';
 import { updateSubscription } from '@modules/zuora/subscription';
+import { zuoraDateFormat } from '@modules/zuora/utils';
 import type { CancellationServices } from '..';
 import { disableCancellationAutoPay } from '../cancellationAutoPay';
-import { getPaidPeriodEnd, getUnpaidPeriodStart } from '../cancellationDates';
+import {
+	type CancellationTiming,
+	getPaymentBasedCancellationTiming,
+} from '../cancellationDates';
 import { getCancellationDecision } from '../cancellationRules/cancellationCatalog';
 import { getCurrentCancellationPlan } from '../getCurrentCancellationPlan';
 import {
@@ -47,15 +51,26 @@ export async function cancelHandler(
 		today,
 	);
 	const subscriptionNumber = request.params.subscriptionNumber;
-	const cancellationEffectiveDate =
-		backdate ??
-		(plan === undefined
-			? today
-			: ((await getUnpaidPeriodStart(
-					services.zuoraClient,
-					subscriptionNumber,
-					now,
-				)) ?? getPaidPeriodEnd(Object.values(plan.ratePlanCharges), now)));
+	let timing: CancellationTiming;
+	if (backdate !== undefined) {
+		// cooling off refund
+		timing = {
+			effectiveDate: backdate,
+			workflowTrigger: 'Backdate-Product',
+		};
+	} else if (plan === undefined) {
+		// free trial or before first delivery
+		timing = { effectiveDate: today };
+	} else {
+		// normal forward dated
+		// need to check for possible payment failure
+		timing = await getPaymentBasedCancellationTiming(services.zuoraClient, {
+			subscriptionNumber,
+			charges: Object.values(plan.ratePlanCharges),
+			gateway: account.billingAndPayment.paymentGateway,
+			now,
+		});
+	}
 
 	await updateSubscription(services.zuoraClient, subscriptionNumber, {
 		CancellationReason__c: 'Customer',
@@ -66,12 +81,28 @@ export async function cancelHandler(
 		accountNumber: subscription.accountNumber,
 		subscriptionNumber,
 		orderDate: today,
-		cancellationEffectiveDate,
+		cancellationEffectiveDate: timing.effectiveDate,
 		termEndDate: dayjs(subscription.termEndDate),
 	});
 	logger.log('Cancellation order completed', { orderNumber });
 
+	const { workflowTrigger } = timing;
 	await runAllOrThrow(`Post-cancellation actions for order ${orderNumber}`, {
+		...(plan && workflowTrigger
+			? {
+					'refund workflow start': () =>
+						services.startRefundWorkflow(
+							{
+								subscriptionNumber,
+								accountNumber: subscription.accountNumber,
+								cancellationOrderNumber: orderNumber,
+								cancellationBillingDate: zuoraDateFormat(today),
+								refundDue: outcome.type === 'immediate' && outcome.willRefund,
+							},
+							{ product: plan.productKey, trigger: workflowTrigger },
+						),
+				}
+			: {}),
 		'AutoPay update': () =>
 			disableCancellationAutoPay(
 				services.zuoraClient,

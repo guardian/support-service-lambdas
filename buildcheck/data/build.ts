@@ -1068,6 +1068,8 @@ const cancellationApi: HandlerDefinition = {
 	],
 	entryPoints: ['src/cancel/index.ts', 'src/refund/handlers/*.ts'],
 	dependencies: {
+		...dep['@aws-sdk/client-sfn'],
+		...dep['@aws-sdk/client-sts'],
 		...dep.zod,
 		...dep.dayjs,
 		...dep.hono,

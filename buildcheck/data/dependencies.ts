@@ -35,6 +35,7 @@ export const dep = separateDepRecords({
 		'util-dynamodb',
 		'client-secrets-manager',
 		'client-sfn',
+		'client-sts',
 		'client-sns',
 		'client-lambda',
 		'client-eventbridge',

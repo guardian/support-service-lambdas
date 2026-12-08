@@ -1438,9 +1438,6 @@ exports[`The Cancellation api stack matches the snapshot 1`] = `
           "Variables": {
             "APP": "cancellation-api",
             "NODE_OPTIONS": "--enable-source-maps",
-            "REFUND_STATE_MACHINE_ARN": {
-              "Ref": "RefundStateMachine935BA4E6",
-            },
             "STACK": "support",
             "STAGE": "CODE",
           },
@@ -5050,9 +5047,6 @@ exports[`The Cancellation api stack matches the snapshot 2`] = `
           "Variables": {
             "APP": "cancellation-api",
             "NODE_OPTIONS": "--enable-source-maps",
-            "REFUND_STATE_MACHINE_ARN": {
-              "Ref": "RefundStateMachine935BA4E6",
-            },
             "STACK": "support",
             "STAGE": "PROD",
           },
