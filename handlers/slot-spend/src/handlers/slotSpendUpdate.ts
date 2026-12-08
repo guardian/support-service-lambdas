@@ -38,7 +38,7 @@ const getBudgetFromChannelTestsTable = async (row: Row) => {
 	const channelTestsGetCommand = new GetItemCommand({
 		TableName: channelTestsTableName,
 		Key: {
-			channel: { S: row.channel },
+			channel: { S: 'Inline1' },
 			name: { S: row.test_name },
 		},
 		ProjectionExpression: 'variants',
@@ -52,7 +52,7 @@ const updateChannelTestsTable = async (row: Row) => {
 	const channelTestsUpdateCommand = new UpdateItemCommand({
 		TableName: channelTestsTableName,
 		Key: {
-			channel: { S: row.channel },
+			channel: { S: 'Inline1' },
 			name: { S: row.test_name },
 		},
 		UpdateExpression: 'SET #status = :status',
@@ -72,6 +72,8 @@ export const handler = async (event: Payload) => {
 			await updateSlotSpendTable(row);
 
 			const budget = await getBudgetFromChannelTestsTable(row);
+			console.log(`Total Spend: ${row.total_spend}`);
+			console.log(`Budget: ${budget}`);
 			if (row.total_spend > budget) {
 				await updateChannelTestsTable(row);
 			}
