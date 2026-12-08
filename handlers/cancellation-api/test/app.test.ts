@@ -1,3 +1,7 @@
+import {
+	StartExecutionCommand,
+	type StartExecutionCommandOutput,
+} from '@aws-sdk/client-sfn';
 import dayjs from 'dayjs';
 import { z } from 'zod';
 import type { EmailMessageWithUserId } from '@modules/email/email';
@@ -20,6 +24,12 @@ import accountJson from '../../product-switch-api/test/fixtures/account.json';
 import supporterPlusJson from '../../product-switch-api/test/fixtures/already-switched-subscription.json';
 import subscriptionJson from '../../product-switch-api/test/fixtures/subscription.json';
 import { api } from '../src/cancel';
+import * as cancellationCatalog from '../src/cancel/cancellationRules/cancellationCatalog';
+import {
+	createRefundWorkflowStarter,
+	type StartRefundWorkflow,
+} from '../src/cancel/startRefundWorkflow';
+import { refundWorkflowInputSchema } from '../src/refund/refundWorkflowInput';
 
 jest.mock('@hono/aws-lambda', () => ({ handle: jest.fn() }));
 
@@ -38,6 +48,10 @@ const sendEmail = jest.fn<Promise<unknown>, [EmailMessageWithUserId]>(() =>
 	Promise.resolve(undefined),
 );
 const publishCancellationEvent = jest.fn(() => Promise.resolve(undefined));
+const startRefundWorkflow = jest.fn<
+	Promise<void>,
+	Parameters<StartRefundWorkflow>
+>(() => Promise.resolve());
 const app = createSrApi(
 	api,
 	{
@@ -45,6 +59,7 @@ const app = createSrApi(
 		subscriptionParser,
 		now,
 		sendEmail,
+		startRefundWorkflow,
 		subscriptionEvents: { publishCancellationEvent },
 	},
 	'CODE',
@@ -54,6 +69,63 @@ const missingSubscription = new ZuoraError(
 	'Cannot find entity by key',
 	{ status: 200, responseBody: {}, responseHeaders: {} },
 	[{ code: '50000040', message: 'Cannot find entity by key' }],
+);
+
+it.each([
+	[
+		'CODE',
+		'arn:aws:states:eu-west-1:123456789012:stateMachine:cancellation-api-refund-CODE',
+	],
+	[
+		'PROD',
+		'arn:aws:states:eu-west-1:123456789012:stateMachine:cancellation-api-refund-PROD',
+	],
+] as const)(
+	'starts the %s workflow with the selected product in a non-PII execution name',
+	async (stage, arn) => {
+		const send = jest.fn<
+			Promise<StartExecutionCommandOutput>,
+			[StartExecutionCommand]
+		>(() =>
+			Promise.resolve({
+				executionArn: `${arn}:execution`,
+				startDate: new Date(),
+				$metadata: {},
+			}),
+		);
+		const input = refundWorkflowInputSchema.parse({
+			subscriptionNumber: 'A-S12345678',
+			accountNumber: 'A00000001',
+			cancellationOrderNumber: 'O-123',
+			cancellationBillingDate: '2024-06-10',
+			refundDue: false,
+		});
+		const getAccountId = jest.fn(() => Promise.resolve('123456789012'));
+		const startWorkflow = createRefundWorkflowStarter(
+			stage,
+			{ send },
+			getAccountId,
+		);
+		expect(getAccountId).not.toHaveBeenCalled();
+		const context = {
+			product: 'GuardianWeeklyRestOfWorld',
+			trigger: 'Backdate-PaymentFailure',
+		} as const;
+		await Promise.all([
+			startWorkflow(input, context),
+			startWorkflow(input, context),
+		]);
+		expect(getAccountId).toHaveBeenCalledTimes(1);
+		expect(send).toHaveBeenCalledTimes(2);
+		const command = send.mock.calls[0]?.[0];
+		expect(command).toBeInstanceOf(StartExecutionCommand);
+		expect(command?.input.stateMachineArn).toBe(arn);
+		expect(command?.input.name).toMatch(
+			/^GuardianWeeklyRestOfWorld-Backdate-PaymentFailure-[A-Za-z0-9_-]{20}$/,
+		);
+		expect(command?.input.name?.length).toBeLessThanOrEqual(80);
+		expect(command?.input.input).toBe(JSON.stringify(input));
+	},
 );
 
 function withPauseDiscount(subscription: ZuoraSubscription): ZuoraSubscription {
@@ -386,11 +458,28 @@ describe('Cancellation API preview', () => {
 				.mockResolvedValueOnce({
 					done: true,
 					records: [
-						{ Id: 'oldest', Amount: 10, Balance: oldestBalance },
-						{ Id: 'older', Amount: 10, Balance: olderBalance },
+						{
+							Id: 'oldest',
+							Amount: 10,
+							Balance: oldestBalance,
+							InvoiceDate: dayjs('2024-04-06'),
+						},
+						{
+							Id: 'older',
+							Amount: 10,
+							Balance: olderBalance,
+							InvoiceDate: dayjs('2024-05-06'),
+						},
 						...(latestBalance === null
 							? []
-							: [{ Id: 'latest', Amount: 10, Balance: latestBalance }]),
+							: [
+									{
+										Id: 'latest',
+										Amount: 10,
+										Balance: latestBalance,
+										InvoiceDate: dayjs('2024-06-06'),
+									},
+								]),
 					],
 				});
 			const fetch = jest
@@ -553,6 +642,8 @@ describe('Cancellation API preview', () => {
 describe('Cancellation API execute', () => {
 	let subscription = zuoraSubscriptionSchema.parse(subscriptionJson);
 	let balance: number;
+	let invoiceDate: string;
+	let paymentGateway: typeof account.billingAndPayment.paymentGateway;
 	let unpaidInvoiceIds: string[];
 	let subscriptionInvoiceItems: Array<ReturnType<typeof invoiceItem>>;
 	let currentSegmentReads: number;
@@ -607,6 +698,8 @@ describe('Cancellation API execute', () => {
 	beforeEach(() => {
 		subscription = zuoraSubscriptionSchema.parse(subscriptionJson);
 		balance = 0;
+		invoiceDate = '2024-06-01';
+		paymentGateway = account.billingAndPayment.paymentGateway;
 		for (const plan of subscription.ratePlans) {
 			for (const charge of plan.ratePlanCharges) {
 				charge.chargedThroughDate = new Date('2024-07-01');
@@ -636,6 +729,7 @@ describe('Cancellation API execute', () => {
 		calls = [];
 		now.mockReset().mockReturnValue(dayjs('2024-06-10'));
 		sendEmail.mockReset().mockResolvedValue(undefined);
+		startRefundWorkflow.mockReset().mockResolvedValue(undefined);
 		publishCancellationEvent.mockReset().mockResolvedValue(undefined);
 		jest.spyOn(logger, 'log').mockImplementation(() => undefined);
 		errorLog.mockClear();
@@ -674,7 +768,15 @@ describe('Cancellation API execute', () => {
 			}
 			if (path.startsWith('/v1/accounts/')) {
 				return jsonResponse(
-					options?.method === 'PUT' ? { success: true } : accountJson,
+					options?.method === 'PUT'
+						? { success: true }
+						: {
+								...accountJson,
+								billingAndPayment: {
+									...accountJson.billingAndPayment,
+									paymentGateway,
+								},
+							},
 				);
 			}
 			if (path === '/v1/action/query') {
@@ -691,6 +793,7 @@ describe('Cancellation API execute', () => {
 									([, Id]) => ({
 										Id,
 										Amount: 10,
+										InvoiceDate: invoiceDate,
 										Balance: Id && unpaidInvoiceIds.includes(Id) ? balance : 0,
 									}),
 								),
@@ -868,16 +971,102 @@ describe('Cancellation API execute', () => {
 		},
 	);
 
+	it.each([true, false])(
+		'starts the workflow for a product-rule backdate (refund due: %s)',
+		async (willRefund) => {
+			jest
+				.spyOn(cancellationCatalog, 'getCancellationDecision')
+				.mockReturnValue({
+					backdate: dayjs('2024-06-01'),
+					outcome: { type: 'immediate', willRefund },
+				});
+
+			expect((await cancel()).status).toBe(200);
+			expectCancellationDate('2024-06-01');
+			expect(calls.some(({ path }) => path === '/v1/action/query')).toBe(false);
+			expect(startRefundWorkflow).toHaveBeenCalledWith(
+				expect.objectContaining({
+					cancellationOrderNumber: 'O-123',
+					cancellationBillingDate: '2024-06-10',
+					refundDue: willRefund,
+				}),
+				{ product: 'Contribution', trigger: 'Backdate-Product' },
+			);
+		},
+	);
+
 	it('backdates outstanding debt without a grace period or a date in the email', async () => {
 		balance = 10;
+		paymentGateway = 'GoCardless';
 		now.mockReturnValue(dayjs('2024-06-02'));
 		expect((await cancel()).status).toBe(200);
 		expect(currentSegmentReads).toBe(1);
 		expectCancellationDate('2024-06-01');
+		expect(startRefundWorkflow).toHaveBeenCalledTimes(1);
+		expect(startRefundWorkflow).toHaveBeenCalledWith(
+			{
+				subscriptionNumber: 'A-S12345678',
+				accountNumber: subscription.accountNumber,
+				cancellationOrderNumber: 'O-123',
+				cancellationBillingDate: '2024-06-02',
+				refundDue: false,
+			},
+			{ product: 'Contribution', trigger: 'Backdate-PaymentFailure' },
+		);
 		expect(sendEmail).toHaveBeenCalledTimes(1);
 		expect(
 			sendEmail.mock.calls[0]?.[0].To.ContactAttributes.SubscriberAttributes,
 		).not.toHaveProperty('cancellation_effective_date');
+	});
+
+	it.each([
+		{ gateway: 'GoCardless', date: '2024-05-28', starts: true },
+		{
+			gateway: 'Stripe Bank Transfer - GNM Membership',
+			date: '2024-06-01',
+			starts: true,
+		},
+		{ gateway: 'GoCardless', date: '2024-05-27', starts: false },
+		{ gateway: 'PayPal Express', date: '2024-06-01', starts: false },
+	] as const)(
+		'checks recent paid RC invoices for $gateway on $date',
+		async ({ gateway, date, starts }) => {
+			paymentGateway = gateway;
+			invoiceDate = date;
+			expect((await cancel()).status).toBe(200);
+			expectCancellationDate('2024-07-01');
+			expect(
+				calls.filter(({ path }) => path === '/v1/action/query'),
+			).toHaveLength(2);
+			expect(calls.some(({ path }) => path.includes('payment'))).toBe(false);
+			if (starts) {
+				expect(startRefundWorkflow).toHaveBeenCalledWith(
+					expect.objectContaining({
+						refundDue: false,
+						cancellationBillingDate: '2024-06-10',
+					}),
+					{ product: 'Contribution', trigger: 'Check-DirectDebit' },
+				);
+			} else {
+				expect(startRefundWorkflow).not.toHaveBeenCalled();
+			}
+		},
+	);
+
+	it('attempts the other follow-ups even if workflow start fails', async () => {
+		balance = 10;
+		startRefundWorkflow.mockRejectedValue(new Error('Workflow unavailable'));
+		expect((await cancel()).status).toBe(500);
+		expectCancellationDate('2024-06-01');
+		expect(startRefundWorkflow).toHaveBeenCalledTimes(1);
+		expect(sendEmail).toHaveBeenCalledTimes(1);
+		expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+		expect(
+			calls.some(
+				({ path, method }) =>
+					path.startsWith('/v1/accounts/') && method === 'PUT',
+			),
+		).toBe(true);
 	});
 
 	it('uses the earliest matching unpaid service start', async () => {
@@ -1053,10 +1242,12 @@ describe('Cancellation API execute', () => {
 		{ success: true, status: 'Pending', orderNumber: 'O-123' },
 		{ success: true, status: 'Completed' },
 	])('does not notify for unconfirmed order response %j', async (result) => {
+		balance = 10;
 		orderResponse = result;
 		expect((await cancel()).status).toBe(500);
 		expect(sendEmail).not.toHaveBeenCalled();
 		expect(publishCancellationEvent).not.toHaveBeenCalled();
+		expect(startRefundWorkflow).not.toHaveBeenCalled();
 		expect(
 			calls.some(({ path }) => path.startsWith('/v1/subscriptions/accounts/')),
 		).toBe(false);

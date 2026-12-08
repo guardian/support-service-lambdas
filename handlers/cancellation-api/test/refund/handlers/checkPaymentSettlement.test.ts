@@ -18,6 +18,19 @@ jest.mock('../../../src/refund/zuora/unpaidInvoices');
 const zuoraClient = {} as ZuoraClient;
 const subscriptionNumber = subscriptionNumberSchema.parse('A-S00123456');
 const today = dayjs('2026-12-01');
+const postedInvoice = (Id: string, Balance = 0) => ({
+	Id,
+	Amount: 12,
+	Balance,
+	InvoiceDate: dayjs('2026-11-01'),
+});
+const pendingPayment = {
+	id: 'payment-1',
+	amount: 12,
+	status: 'Processed',
+	gatewayState: 'Submitted',
+	paymentMethodType: 'BankTransfer',
+};
 
 const subscriptionItem = (InvoiceId: string, ChargeAmount: number) =>
 	subscriptionInvoiceItemSchema.parse({
@@ -50,14 +63,8 @@ describe('checkPaymentSettlement', () => {
 		mockInvoiceItems();
 		jest
 			.mocked(getPostedInvoiceBalances)
-			.mockResolvedValue([{ Id: 'paid', Amount: 12, Balance: 0 }]);
-		jest.mocked(getLatestInvoicePayment).mockResolvedValue({
-			id: 'payment-1',
-			amount: 12,
-			status: 'Processed',
-			gatewayState: 'Submitted',
-			paymentMethodType: 'BankTransfer',
-		});
+			.mockResolvedValue([postedInvoice('paid')]);
+		jest.mocked(getLatestInvoicePayment).mockResolvedValue(pendingPayment);
 	});
 
 	const refundDue = {
@@ -103,7 +110,7 @@ describe('checkPaymentSettlement', () => {
 		]);
 		jest
 			.mocked(getPostedInvoiceBalances)
-			.mockResolvedValue([{ Id: 'current', Amount: 12, Balance: 0 }]);
+			.mockResolvedValue([postedInvoice('current')]);
 
 		expect(
 			await checkPaymentSettlement(zuoraClient, { subscriptionNumber }, today),
@@ -115,6 +122,45 @@ describe('checkPaymentSettlement', () => {
 		});
 		expect(disableInvoiceAutoPay).toHaveBeenCalledWith(zuoraClient, 'current');
 		expect(getSubscriptionInvoiceItems).toHaveBeenCalledTimes(1);
+		expect(getLatestInvoicePayment).toHaveBeenCalledTimes(1);
+		expect(
+			jest.mocked(getLatestInvoicePayment).mock.invocationCallOrder[0],
+		).toBeLessThan(
+			jest.mocked(disableInvoiceAutoPay).mock.invocationCallOrder[0]!,
+		);
+	});
+
+	it.each([
+		{ label: 'no payment', payment: undefined },
+		{
+			label: 'a settled Direct Debit',
+			payment: { ...pendingPayment, gatewayState: 'Settled' },
+		},
+		{
+			label: 'a card payment',
+			payment: { ...pendingPayment, paymentMethodType: 'CreditCard' },
+		},
+	])(
+		'exits without invoice writes at zero balance with $label',
+		async ({ payment }) => {
+			jest.mocked(getLatestInvoicePayment).mockResolvedValue(payment);
+			await expect(
+				checkPaymentSettlement(zuoraClient, { subscriptionNumber }, today),
+			).resolves.toMatchObject({ status: 'Settled' });
+			expect(disableInvoiceAutoPay).not.toHaveBeenCalled();
+			expect(getInvoiceItems).not.toHaveBeenCalled();
+		},
+	);
+
+	it('still disables invoice AutoPay for a balance owed without a payment', async () => {
+		jest
+			.mocked(getPostedInvoiceBalances)
+			.mockResolvedValue([postedInvoice('paid', 12)]);
+		jest.mocked(getLatestInvoicePayment).mockResolvedValue(undefined);
+		await expect(
+			checkPaymentSettlement(zuoraClient, { subscriptionNumber }, today),
+		).resolves.toMatchObject({ status: 'Failed' });
+		expect(disableInvoiceAutoPay).toHaveBeenCalledWith(zuoraClient, 'paid');
 	});
 
 	it('stops before changing AutoPay if no posted positive invoice exists', async () => {
@@ -137,10 +183,9 @@ describe('checkPaymentSettlement', () => {
 				ChargeDate: '2026-11-15T00:00:00.000Z',
 			},
 		]);
-		jest.mocked(getPostedInvoiceBalances).mockResolvedValue([
-			{ Id: 'paid', Amount: 12, Balance: 0 },
-			{ Id: 'newer', Amount: 12, Balance: 12 },
-		]);
+		jest
+			.mocked(getPostedInvoiceBalances)
+			.mockResolvedValue([postedInvoice('paid'), postedInvoice('newer', 12)]);
 		await expect(
 			checkPaymentSettlement(zuoraClient, refundDue, today),
 		).rejects.toThrow(

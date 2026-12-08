@@ -101,12 +101,15 @@ do not need a key.
 ## 2. Refund workflow
 
 A Step Functions state machine, `cancellation-api-refund-{stage}`, that settles
-the money after a subscription has been cancelled. The cancel endpoint exists
-but does not start the workflow yet. It has start permission and the ARN in
-`REFUND_STATE_MACHINE_ARN`. For now, start executions manually
-(see [Testing the workflow](#testing-the-workflow)).
+the money after a subscription has been cancelled. For RC, execute starts it
+with `refundDue: false` after a confirmed order if it backdated to an unpaid
+invoice or the latest posted positive invoice is less than 14 days old and
+the account's current gateway indicates Direct Debit. The API constructs the
+state machine ARN from the stage and AWS caller account, resolved once on
+the first workflow start. Local integration tests stub the start;
+deployed CODE runs use the real workflow.
 
-When the workflow is connected, the planned trigger is a refund due or a
+For the later S+ execute integration, the planned trigger is a refund due or a
 latest posted positive invoice that `getPaymentSettlementStatus` does not classify
 as `Settled`, regardless of payment method. This includes unpaid card invoices,
 not just unsettled Direct Debit. See the
@@ -127,7 +130,10 @@ Input (see `src/refund/refundWorkflowInput.ts`):
 1. If a refund is due, generate and post the cancellation (negative) invoice, and calculate the refund: the total,
    including tax, of the invoice being refunded. If it's zero, just balance the invoices.
 2. Select the latest posted positive invoice. If a refund is due and its invoice ID doesn't match, stop for manual
-   recovery. Use the amount and balance from selection, then turn off AutoPay before checking the payment.
+   recovery. Use the amount and balance from selection. If no refund is due
+   and there is no outstanding balance, check the payment first and exit
+   unless it is an unsettled Direct Debit. Otherwise, turn off invoice AutoPay
+   and continue the settlement check.
    - **Pending** (an unsettled Direct Debit or a payment still processing): wait 24 hours and check again.
    - **Settled**: refund the payment if a refund is due, then balance the invoices.
    - **Failed**, or nothing paid on an owed invoice: backdate the cancellation to the start of the unpaid period, calculate

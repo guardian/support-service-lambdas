@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import { z } from 'zod';
+import { Lazy } from '@modules/lazy';
 import { logger } from '@modules/logger/logger';
 import { stageFromEnvironment } from '@modules/stage';
 import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
@@ -7,7 +8,10 @@ import { disableInvoiceAutoPay } from '@modules/zuora/invoice';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getRecentInvoiceSummary } from '../../cancel/cancellationDates';
 import type { PaymentSettlementStatus } from '../paymentSettlement';
-import { getPaymentSettlementStatus } from '../paymentSettlement';
+import {
+	getPaymentSettlementStatus,
+	isUnsettledDirectDebit,
+} from '../paymentSettlement';
 import { PermanentError } from '../permanentError';
 import { getLatestInvoicePayment } from '../zuora/invoicePayment';
 import { assertInvoicesOnlyForSubscription } from '../zuora/singleSubscriptionInvoices';
@@ -64,6 +68,18 @@ export async function checkPaymentSettlement(
 			`Invoice ${paidInvoiceId} selected for refund is not the latest posted positive invoice (${invoiceId})`,
 		);
 	}
+	const payment = new Lazy(
+		() => getLatestInvoicePayment(zuoraClient, invoiceId),
+		'getLatestInvoicePayment',
+	);
+	if (
+		paidInvoiceId === undefined &&
+		balance <= 0 &&
+		!isUnsettledDirectDebit(await payment.get())
+	) {
+		return { invoiceId, status: 'Settled' };
+	}
+
 	// Check that all invoice items in this invoice are for the cancelled subscription,
 	// otherwise throw and leave for manual handling
 	await assertInvoicesOnlyForSubscription(
@@ -81,7 +97,7 @@ export async function checkPaymentSettlement(
 	// it is also returned from getRecentInvoiceSummary above
 	// Keep the workflow in its wait loop while either payment is pending; recheck both on each pass.
 	await disableInvoiceAutoPay(zuoraClient, invoiceId);
-	const latestPayment = await getLatestInvoicePayment(zuoraClient, invoiceId);
+	const latestPayment = await payment.get();
 	const status = getPaymentSettlementStatus({
 		invoiceAmount: amount,
 		invoiceBalance: balance,

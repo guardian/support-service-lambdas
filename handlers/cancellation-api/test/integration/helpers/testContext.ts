@@ -10,6 +10,7 @@ import { isDiscount, isNotRemovedOrDiscount } from '@modules/zuora/rateplan';
 import { getSubscription } from '@modules/zuora/subscription';
 import { getInvoiceSchema, type ZuoraSubscription } from '@modules/zuora/types';
 import { buildCancellationServices } from '../../../src/cancel';
+import type { StartRefundWorkflow } from '../../../src/cancel/startRefundWorkflow';
 import {
 	generateInvoice,
 	postInvoice,
@@ -89,13 +90,19 @@ export async function createTestContext() {
 		salesforceAccountId: referenceAccount.basicInfo.crmId,
 		salesforceContactId: referenceAccount.basicInfo.sfContactId__c,
 	};
+	const startRefundWorkflow = jest.fn<
+		Promise<void>,
+		Parameters<StartRefundWorkflow>
+	>(() => Promise.resolve());
 	const cancelRc = await createCancellationCaller(
-		services,
+		{ ...services, startRefundWorkflow },
 		user.identityId,
 		config.target,
 	);
 
 	return {
+		target: config.target,
+		startRefundWorkflow,
 		async createRc({
 			accountNumber,
 			...options

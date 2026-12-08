@@ -31,7 +31,9 @@ shared-account scenario adds another RC to a newly created test account.
 ## Local or deployed CODE
 
 `target: 'local'` runs the checked-out API in process with CODE/sandbox services.
-No local HTTP server or deployment is needed.
+No local HTTP server or deployment is needed. It records refund-workflow
+start requests without starting executions. The deployed CODE target does
+start the workflow for qualifying cancellations.
 
 For `target: 'deployed-code'`, deploy your branch's TypeScript CI build through
 [Riff-Raff](https://riffraff.gutools.co.uk/), project

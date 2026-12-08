@@ -1,3 +1,4 @@
+import dayjs from 'dayjs';
 import { z } from 'zod';
 import { doQueryWithPageLimit, zoqlString } from '@modules/zuora/query';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
@@ -6,6 +7,7 @@ const invoiceBalanceRecordSchema = z.object({
 	Id: z.string(),
 	Amount: z.number(),
 	Balance: z.number(),
+	InvoiceDate: z.iso.date().transform((date) => dayjs(date)),
 });
 
 /**
@@ -34,7 +36,7 @@ export async function getPostedInvoiceBalances(
 	);
 	return doQueryWithPageLimit(
 		zuoraClient,
-		`select Id, Amount, Balance from Invoice where ${filters.join(' or ')}`,
+		`select Id, Amount, Balance, InvoiceDate from Invoice where ${filters.join(' or ')}`,
 		invoiceBalanceRecordSchema,
 		1,
 	);

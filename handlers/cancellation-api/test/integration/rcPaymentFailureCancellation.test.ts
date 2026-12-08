@@ -4,7 +4,7 @@
 import dayjs from 'dayjs';
 import { createTestContext } from './helpers/testContext';
 
-it('backdates an RC in early payment failure without billing or balancing the unpaid invoice', async () => {
+it('backdates an RC in early payment failure and hands billing off to the workflow', async () => {
 	const today = dayjs().startOf('day');
 	const startDate = today.subtract(1, 'day');
 	const context = await createTestContext();
@@ -23,6 +23,16 @@ it('backdates an RC in early payment failure without billing or balancing the un
 		startDate.format('YYYY-MM-DD'),
 	);
 
-	expect((await rc.getInvoice()).balance).toBe(rc.invoice.balance);
-	expect(await rc.getInvoiceIds()).toEqual(invoiceIdsBefore);
+	if (context.target === 'local') {
+		expect(context.startRefundWorkflow).toHaveBeenCalledWith(
+			expect.objectContaining({
+				subscriptionNumber: rc.subscriptionNumber,
+				cancellationBillingDate: today.format('YYYY-MM-DD'),
+				refundDue: false,
+			}),
+			{ product: 'Contribution', trigger: 'Backdate-PaymentFailure' },
+		);
+		expect((await rc.getInvoice()).balance).toBe(rc.invoice.balance);
+		expect(await rc.getInvoiceIds()).toEqual(invoiceIdsBefore);
+	}
 }, 300_000);
