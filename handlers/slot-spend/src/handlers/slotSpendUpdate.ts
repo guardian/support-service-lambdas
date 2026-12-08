@@ -6,12 +6,9 @@ import {
 import { stageFromEnvironment } from '@modules/stage';
 
 interface Row {
-	timestamp: number;
 	channel: string;
 	test_name: string;
-	inserts: number;
-	views: number;
-	totalSpend: number;
+	total_spend: number;
 }
 
 interface Payload {
@@ -29,10 +26,9 @@ const updateSlotSpendTable = async (row: Row) => {
 			channel: { S: row.channel },
 			testName: { S: row.test_name },
 		},
-		UpdateExpression: 'SET spend = :spend, last_modified = :last_modified',
+		UpdateExpression: 'SET spend = :spend',
 		ExpressionAttributeValues: {
-			':spend': { N: row.totalSpend.toString() },
-			':last_modified': { S: Date.now().toString() },
+			':spend': { N: row.total_spend.toString() },
 		},
 	});
 	await dynamoClient.send(slotSpendUpdateCommand);
@@ -76,7 +72,7 @@ export const handler = async (event: Payload) => {
 			await updateSlotSpendTable(row);
 
 			const budget = await getBudgetFromChannelTestsTable(row);
-			if (row.totalSpend > budget) {
+			if (row.total_spend > budget) {
 				await updateChannelTestsTable(row);
 			}
 		}),
