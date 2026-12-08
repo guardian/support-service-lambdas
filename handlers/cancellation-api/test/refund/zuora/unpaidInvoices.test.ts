@@ -16,9 +16,9 @@ describe('getUnpaidInvoiceIds', () => {
 
 	it('returns only the invoices with a positive balance', async () => {
 		jest.mocked(doQueryWithPageLimit).mockResolvedValue([
-			{ Id: 'unpaid', Balance: 12 },
-			{ Id: 'paid', Balance: 0 },
-			{ Id: 'overpaid', Balance: -1 },
+			{ Id: 'unpaid', Amount: 12, Balance: 12 },
+			{ Id: 'paid', Amount: 12, Balance: 0 },
+			{ Id: 'overpaid', Amount: 12, Balance: -1 },
 		]);
 
 		await expect(
@@ -26,7 +26,7 @@ describe('getUnpaidInvoiceIds', () => {
 		).resolves.toEqual(['unpaid']);
 		expect(doQueryWithPageLimit).toHaveBeenCalledWith(
 			zuoraClient,
-			"select Id, Balance from Invoice where Id = 'unpaid' or Id = 'paid' or Id = 'overpaid'",
+			"select Id, Amount, Balance from Invoice where Id = 'unpaid' and Status = 'Posted' or Id = 'paid' and Status = 'Posted' or Id = 'overpaid' and Status = 'Posted'",
 			expect.anything(),
 			1,
 		);

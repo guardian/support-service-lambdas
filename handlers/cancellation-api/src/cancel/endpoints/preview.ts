@@ -9,6 +9,7 @@ import {
 	withSubscription,
 } from '@modules/routing/withMMAIdentityCheck';
 import type { CancellationServices } from '..';
+import { findUnpaidInvoiceId } from '../cancellationDates';
 import { getCancellationDecision } from '../cancellationRules/cancellationCatalog';
 import { getCurrentCancellationPlan } from '../getCurrentCancellationPlan';
 import {
@@ -19,9 +20,9 @@ import {
 	toCancellationResponse,
 } from './cancellationContract';
 
-export function previewHandler(
+export async function previewHandler(
 	services: CancellationServices,
-	_request: JsonRequest<typeof route>,
+	request: JsonRequest<typeof route>,
 	{ subscription }: SubscriptionAndAccount,
 ): Promise<CancellationResponse> {
 	if (subscription.status === 'Cancelled') {
@@ -34,7 +35,17 @@ export function previewHandler(
 		subscription.LastPlanAddedDate__c,
 		today,
 	);
-	return Promise.resolve(toCancellationResponse(outcome));
+	if (
+		outcome.type === 'scheduled' &&
+		(await findUnpaidInvoiceId(
+			services.zuoraClient,
+			request.params.subscriptionNumber,
+			today,
+		))
+	) {
+		return { type: 'immediate', willRefund: false };
+	}
+	return toCancellationResponse(outcome);
 }
 
 const route = createRoute({

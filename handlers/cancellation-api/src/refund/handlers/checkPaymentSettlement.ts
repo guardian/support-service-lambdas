@@ -3,19 +3,19 @@ import { z } from 'zod';
 import { logger } from '@modules/logger/logger';
 import { stageFromEnvironment } from '@modules/stage';
 import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
-import { disableInvoiceAutoPay, getInvoice } from '@modules/zuora/invoice';
+import { disableInvoiceAutoPay } from '@modules/zuora/invoice';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
-import { getLatestPositiveInvoiceId } from '../latestInvoice';
+import { getRecentInvoiceSummary } from '../../cancel/cancellationDates';
 import type { PaymentSettlementStatus } from '../paymentSettlement';
 import { getPaymentSettlementStatus } from '../paymentSettlement';
+import { PermanentError } from '../permanentError';
 import { getLatestInvoicePayment } from '../zuora/invoicePayment';
 import { assertInvoicesOnlyForSubscription } from '../zuora/singleSubscriptionInvoices';
-import { getSubscriptionInvoiceItems } from '../zuora/subscriptionInvoiceItems';
 import { parseStepInput } from './stepInput';
 
 const checkPaymentSettlementInputSchema = z.object({
 	subscriptionNumber: subscriptionNumberSchema,
-	// set when a refund is due, otherwise the latest positive invoice is checked
+	// set when a refund is due, otherwise the latest posted positive invoice is checked
 	paidInvoiceId: z.string().min(1).optional(),
 	// the cancellation invoice, set when a refund is due
 	negativeInvoiceId: z.string().min(1).optional(),
@@ -51,14 +51,19 @@ export async function checkPaymentSettlement(
 	}: CheckPaymentSettlementInput,
 	today: dayjs.Dayjs,
 ): Promise<CheckPaymentSettlementOutput> {
-	const subscriptionInvoiceItems = await getSubscriptionInvoiceItems(
-		zuoraClient,
-		subscriptionNumber,
-		today,
-	);
-	// with no refund due there's no paid invoice, so check the one paying for the current period
-	const invoiceId =
-		paidInvoiceId ?? getLatestPositiveInvoiceId(subscriptionInvoiceItems);
+	const { latestInvoice, subscriptionInvoiceItems } =
+		await getRecentInvoiceSummary(zuoraClient, subscriptionNumber, today);
+	if (latestInvoice === undefined) {
+		throw new PermanentError(
+			`Subscription ${subscriptionNumber} has no posted positive invoice`,
+		);
+	}
+	const { id: invoiceId, amount, balance } = latestInvoice;
+	if (paidInvoiceId !== undefined && paidInvoiceId !== invoiceId) {
+		throw new PermanentError(
+			`Invoice ${paidInvoiceId} selected for refund is not the latest posted positive invoice (${invoiceId})`,
+		);
+	}
 	// Check that all invoice items in this invoice are for the cancelled subscription,
 	// otherwise throw and leave for manual handling
 	await assertInvoicesOnlyForSubscription(
@@ -71,8 +76,11 @@ export async function checkPaymentSettlement(
 	// Turn off AutoPay before fetching the payment, so after a Direct Debit fails to settle a payment run can't take a
 	// new one. Otherwise we could keep waiting on new payments indefinitely, or backdate the cancellation and zero the
 	// invoice while a new payment is in progress. Card payments are already settled by now, so it makes no difference.
+
+	// TODO disable auto pay and check settlement for the immediately previous posted positive invoice too.
+	// it is also returned from getRecentInvoiceSummary above
+	// Keep the workflow in its wait loop while either payment is pending; recheck both on each pass.
 	await disableInvoiceAutoPay(zuoraClient, invoiceId);
-	const { amount, balance } = await getInvoice(zuoraClient, invoiceId);
 	const latestPayment = await getLatestInvoicePayment(zuoraClient, invoiceId);
 	const status = getPaymentSettlementStatus({
 		invoiceAmount: amount,

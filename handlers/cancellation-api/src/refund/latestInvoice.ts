@@ -8,27 +8,28 @@ export function getOtherPositiveInvoiceIds(
 	invoiceItems: SubscriptionInvoiceItem[],
 	invoiceId: string,
 ): string[] {
-	return groupByInvoice(invoiceItems)
-		.filter(
-			(invoice) =>
-				invoice.invoiceId !== invoiceId && invoiceTotalPence(invoice) > 0,
-		)
-		.map((invoice) => invoice.invoiceId);
+	return getPositiveInvoices(invoiceItems)
+		.map(({ invoiceId }) => invoiceId)
+		.filter((id) => id !== invoiceId);
 }
 
 export function getLatestPositiveInvoiceId(
 	invoiceItems: SubscriptionInvoiceItem[],
 ): string {
 	const latest = maxBy(
-		groupByInvoice(invoiceItems).filter(
-			(invoice) => invoiceTotalPence(invoice) > 0,
-		),
+		getPositiveInvoices(invoiceItems),
 		({ chargeDate }) => chargeDate,
 	);
 	if (latest === undefined) {
 		throw new Error('Subscription has no positive invoice');
 	}
 	return latest.invoiceId;
+}
+
+export function getPositiveInvoices(invoiceItems: SubscriptionInvoiceItem[]) {
+	return groupByInvoice(invoiceItems).filter(
+		(invoice) => invoiceTotalPence(invoice) > 0,
+	);
 }
 
 /**

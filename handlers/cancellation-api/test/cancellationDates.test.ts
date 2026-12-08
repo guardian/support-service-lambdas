@@ -1,17 +1,90 @@
 import dayjs from 'dayjs';
 import { GuardianSubscriptionParser } from '@modules/guardian-subscription/guardianSubscriptionParser';
 import { generateProductCatalog } from '@modules/product-catalog/generateProductCatalog';
+import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
 import { zuoraSubscriptionSchema } from '@modules/zuora/types';
+import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { zuoraCatalogSchema } from '@modules/zuora-catalog/zuoraCatalogSchema';
 import zuoraCatalogJson from '../../../modules/zuora-catalog/test/fixtures/catalog-prod.json';
 import supporterPlusJson from '../../product-switch-api/test/fixtures/already-switched-subscription.json';
 import subscriptionJson from '../../product-switch-api/test/fixtures/subscription.json';
-import { getPaidPeriodEnd } from '../src/cancel/cancellationDates';
+import {
+	getPaidPeriodEnd,
+	getRecentInvoiceSummary,
+} from '../src/cancel/cancellationDates';
 import { supporterPlus } from '../src/cancel/cancellationRules/supporterPlus';
 import { getCurrentCancellationPlan } from '../src/cancel/getCurrentCancellationPlan';
 
 const now = dayjs('2026-12-02T14:00:00');
 const today = now.startOf('day');
+
+it.each([true, false])(
+	'returns the two latest posted invoices and retains all subscription items (posted: %s)',
+	async (hasPostedInvoices) => {
+		const client = new ZuoraClient({
+			getAuthorisation: () =>
+				Promise.reject(new Error('Unexpected Zuora request')),
+		});
+		const items = [
+			{
+				Id: 'item-1',
+				InvoiceId: 'previous',
+				ChargeDate: '2026-11-01T00:00:00',
+				ChargeAmount: 10,
+				TaxAmount: 0,
+			},
+			{
+				Id: 'item-2',
+				InvoiceId: 'latest',
+				ChargeDate: '2026-12-01T00:00:00',
+				ChargeAmount: 10,
+				TaxAmount: 0,
+			},
+			{
+				Id: 'item-3',
+				InvoiceId: 'oldest',
+				ChargeDate: '2026-10-01T00:00:00',
+				ChargeAmount: 10,
+				TaxAmount: 0,
+			},
+		];
+		const post = jest
+			.spyOn(client, 'post')
+			.mockResolvedValueOnce({
+				done: true,
+				records: items,
+			})
+			.mockResolvedValueOnce({
+				done: true,
+				records: hasPostedInvoices
+					? [
+							{ Id: 'oldest', Amount: 10, Balance: 10 },
+							{ Id: 'latest', Amount: 10, Balance: 0 },
+							{ Id: 'previous', Amount: 10, Balance: 0 },
+						]
+					: [],
+			});
+		await expect(
+			getRecentInvoiceSummary(
+				client,
+				subscriptionNumberSchema.parse('A-S123'),
+				today,
+			),
+		).resolves.toEqual({
+			subscriptionInvoiceItems: items.map((item) => ({
+				...item,
+				ChargeAmount: 1000,
+			})),
+			latestInvoice: hasPostedInvoices
+				? { id: 'latest', amount: 10, balance: 0 }
+				: undefined,
+			previousInvoice: hasPostedInvoices
+				? { id: 'previous', amount: 10, balance: 0 }
+				: undefined,
+		});
+		expect(post).toHaveBeenCalledTimes(2);
+	},
+);
 
 describe('Supporter Plus cancellation rule', () => {
 	const catalogue = zuoraCatalogSchema.parse(zuoraCatalogJson);

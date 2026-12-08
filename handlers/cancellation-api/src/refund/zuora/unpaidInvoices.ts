@@ -4,6 +4,7 @@ import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 
 const invoiceBalanceRecordSchema = z.object({
 	Id: z.string(),
+	Amount: z.number(),
 	Balance: z.number(),
 });
 
@@ -14,14 +15,27 @@ export async function getUnpaidInvoiceIds(
 	zuoraClient: ZuoraClient,
 	invoiceIds: string[],
 ): Promise<string[]> {
+	const records = await getPostedInvoiceBalances(zuoraClient, invoiceIds);
+	return records.filter(({ Balance }) => Balance > 0).map(({ Id }) => Id);
+}
+
+export async function getPostedInvoiceBalances(
+	zuoraClient: ZuoraClient,
+	invoiceIds: string[],
+) {
 	if (invoiceIds.length === 0) {
 		return [];
 	}
-	const records = await doQueryWithPageLimit(
+	if (invoiceIds.length > 100) {
+		throw new Error('Too many invoice IDs for a single posted-invoice query');
+	}
+	const filters = invoiceIds.map(
+		(id) => `Id = ${zoqlString(id)} and Status = 'Posted'`,
+	);
+	return doQueryWithPageLimit(
 		zuoraClient,
-		`select Id, Balance from Invoice where ${invoiceIds.map((id) => `Id = ${zoqlString(id)}`).join(' or ')}`,
+		`select Id, Amount, Balance from Invoice where ${filters.join(' or ')}`,
 		invoiceBalanceRecordSchema,
 		1,
 	);
-	return records.filter(({ Balance }) => Balance > 0).map(({ Id }) => Id);
 }

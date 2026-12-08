@@ -1,10 +1,6 @@
 import dayjs from 'dayjs';
 import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
-import {
-	disableInvoiceAutoPay,
-	getInvoice,
-	getInvoiceItems,
-} from '@modules/zuora/invoice';
+import { disableInvoiceAutoPay, getInvoiceItems } from '@modules/zuora/invoice';
 import type { GetInvoiceItemsResponse } from '@modules/zuora/types';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { checkPaymentSettlement } from '../../../src/refund/handlers/checkPaymentSettlement';
@@ -12,10 +8,12 @@ import { PermanentError } from '../../../src/refund/permanentError';
 import { subscriptionInvoiceItemSchema } from '../../../src/refund/subscriptionInvoiceItem';
 import { getLatestInvoicePayment } from '../../../src/refund/zuora/invoicePayment';
 import { getSubscriptionInvoiceItems } from '../../../src/refund/zuora/subscriptionInvoiceItems';
+import { getPostedInvoiceBalances } from '../../../src/refund/zuora/unpaidInvoices';
 
 jest.mock('@modules/zuora/invoice');
 jest.mock('../../../src/refund/zuora/invoicePayment');
 jest.mock('../../../src/refund/zuora/subscriptionInvoiceItems');
+jest.mock('../../../src/refund/zuora/unpaidInvoices');
 
 const zuoraClient = {} as ZuoraClient;
 const subscriptionNumber = subscriptionNumberSchema.parse('A-S00123456');
@@ -50,13 +48,9 @@ describe('checkPaymentSettlement', () => {
 				subscriptionItem('negative', -12),
 			]);
 		mockInvoiceItems();
-		jest.mocked(getInvoice).mockResolvedValue({
-			id: 'invoice',
-			amount: 12,
-			amountWithoutTax: 10,
-			balance: 0,
-			accountId: 'account-1',
-		});
+		jest
+			.mocked(getPostedInvoiceBalances)
+			.mockResolvedValue([{ Id: 'paid', Amount: 12, Balance: 0 }]);
 		jest.mocked(getLatestInvoicePayment).mockResolvedValue({
 			id: 'payment-1',
 			amount: 12,
@@ -82,6 +76,10 @@ describe('checkPaymentSettlement', () => {
 			},
 		);
 		expect(getLatestInvoicePayment).toHaveBeenCalledWith(zuoraClient, 'paid');
+		expect(getSubscriptionInvoiceItems).toHaveBeenCalledTimes(1);
+		expect(getPostedInvoiceBalances).toHaveBeenCalledWith(zuoraClient, [
+			'paid',
+		]);
 	});
 
 	it('turns off AutoPay on the invoice before reading its payment', async () => {
@@ -95,10 +93,17 @@ describe('checkPaymentSettlement', () => {
 		);
 	});
 
-	it('checks the latest positive invoice when no refund is due', async () => {
+	it('checks the latest posted positive invoice when no refund is due without rereading subscription items', async () => {
+		jest.mocked(getSubscriptionInvoiceItems).mockResolvedValue([
+			subscriptionItem('current', 12),
+			{
+				...subscriptionItem('draft', 12),
+				ChargeDate: '2026-11-15T00:00:00.000Z',
+			},
+		]);
 		jest
-			.mocked(getSubscriptionInvoiceItems)
-			.mockResolvedValue([subscriptionItem('current', 12)]);
+			.mocked(getPostedInvoiceBalances)
+			.mockResolvedValue([{ Id: 'current', Amount: 12, Balance: 0 }]);
 
 		expect(
 			await checkPaymentSettlement(zuoraClient, { subscriptionNumber }, today),
@@ -108,6 +113,43 @@ describe('checkPaymentSettlement', () => {
 			paymentId: 'payment-1',
 			paymentAmount: 12,
 		});
+		expect(disableInvoiceAutoPay).toHaveBeenCalledWith(zuoraClient, 'current');
+		expect(getSubscriptionInvoiceItems).toHaveBeenCalledTimes(1);
+	});
+
+	it('stops before changing AutoPay if no posted positive invoice exists', async () => {
+		jest.mocked(getPostedInvoiceBalances).mockResolvedValue([]);
+		await expect(
+			checkPaymentSettlement(zuoraClient, { subscriptionNumber }, today),
+		).rejects.toThrow(
+			new PermanentError(
+				`Subscription ${subscriptionNumber} has no posted positive invoice`,
+			),
+		);
+		expect(disableInvoiceAutoPay).not.toHaveBeenCalled();
+	});
+
+	it('stops for manual recovery if a newer posted invoice does not match the refund invoice', async () => {
+		jest.mocked(getSubscriptionInvoiceItems).mockResolvedValue([
+			subscriptionItem('paid', 12),
+			{
+				...subscriptionItem('newer', 12),
+				ChargeDate: '2026-11-15T00:00:00.000Z',
+			},
+		]);
+		jest.mocked(getPostedInvoiceBalances).mockResolvedValue([
+			{ Id: 'paid', Amount: 12, Balance: 0 },
+			{ Id: 'newer', Amount: 12, Balance: 12 },
+		]);
+		await expect(
+			checkPaymentSettlement(zuoraClient, refundDue, today),
+		).rejects.toThrow(
+			new PermanentError(
+				'Invoice paid selected for refund is not the latest posted positive invoice (newer)',
+			),
+		);
+		expect(disableInvoiceAutoPay).not.toHaveBeenCalled();
+		expect(getLatestInvoicePayment).not.toHaveBeenCalled();
 	});
 
 	it.each(['paid', 'negative'])(

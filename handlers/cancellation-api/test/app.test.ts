@@ -171,6 +171,16 @@ function supporterPlusPreviewSubscription({
 	});
 }
 
+function invoiceItem(InvoiceId: string, ChargeDate: string, ChargeAmount = 10) {
+	return {
+		Id: `${InvoiceId}-${ChargeDate}-${ChargeAmount}`,
+		InvoiceId,
+		ChargeDate,
+		ChargeAmount,
+		TaxAmount: 0,
+	};
+}
+
 describe('Cancellation API preview', () => {
 	beforeEach(() => {
 		jest.spyOn(logger, 'log').mockImplementation(() => undefined);
@@ -189,6 +199,9 @@ describe('Cancellation API preview', () => {
 				.spyOn(zuoraClient, 'get')
 				.mockResolvedValueOnce(zuoraSubscriptionSchema.parse(subscriptionJson))
 				.mockResolvedValueOnce(account);
+			const readInvoices = jest
+				.spyOn(zuoraClient, 'post')
+				.mockResolvedValueOnce({ done: true, records: [] });
 			const mutate = jest
 				.spyOn(zuoraClient, 'fetch')
 				.mockRejectedValue(new Error('Unexpected Zuora call'));
@@ -205,6 +218,7 @@ describe('Cancellation API preview', () => {
 				zuoraSubscriptionSchema,
 			);
 			expect(get).toHaveBeenCalledTimes(2);
+			expect(readInvoices).not.toHaveBeenCalled();
 			expect(mutate).not.toHaveBeenCalled();
 		},
 	);
@@ -287,6 +301,9 @@ describe('Cancellation API preview', () => {
 				.spyOn(zuoraClient, 'get')
 				.mockResolvedValueOnce(subscription)
 				.mockResolvedValueOnce(account);
+			const readInvoices = jest
+				.spyOn(zuoraClient, 'post')
+				.mockResolvedValueOnce({ done: true, records: [] });
 			const mutate = jest
 				.spyOn(zuoraClient, 'fetch')
 				.mockRejectedValue(new Error('Unexpected Zuora call'));
@@ -305,7 +322,96 @@ describe('Cancellation API preview', () => {
 				zuoraSubscriptionSchema,
 			);
 			expect(get).toHaveBeenCalledTimes(2);
+			expect(readInvoices).toHaveBeenCalledTimes(willRefund ? 0 : 1);
 			expect(mutate).not.toHaveBeenCalled();
+			expect(sendEmail).not.toHaveBeenCalled();
+			expect(publishCancellationEvent).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each([
+		{
+			latestBalance: 0,
+			olderBalance: 10,
+			status: 200,
+			expected: { type: 'scheduled', accessEndDate: '2024-07-06' },
+		},
+		{
+			latestBalance: 10,
+			olderBalance: 0,
+			oldestBalance: 10,
+			status: 200,
+			expected: { type: 'immediate', willRefund: false },
+		},
+		{
+			latestBalance: 10,
+			olderBalance: 10,
+			status: 500,
+			expected: { message: 'Internal server error' },
+		},
+		{
+			latestBalance: null,
+			olderBalance: 10,
+			status: 200,
+			expected: { type: 'immediate', willRefund: false },
+		},
+	])(
+		'previews S+ with latest balance $latestBalance and previous balance $olderBalance',
+		async ({
+			latestBalance,
+			olderBalance,
+			oldestBalance = 0,
+			status,
+			expected,
+		}) => {
+			jest
+				.spyOn(zuoraClient, 'get')
+				.mockResolvedValueOnce(
+					supporterPlusPreviewSubscription({
+						chargedThroughDate: '2024-07-06',
+					}),
+				)
+				.mockResolvedValueOnce(account);
+			const post = jest
+				.spyOn(zuoraClient, 'post')
+				.mockResolvedValueOnce({
+					done: true,
+					records: [
+						invoiceItem('oldest', '2024-04-06T00:00:00'),
+						invoiceItem('older', '2024-05-06T00:00:00'),
+						invoiceItem('latest', '2024-06-06T00:00:00'),
+						invoiceItem('free', '2024-06-07T00:00:00', 0),
+					],
+				})
+				.mockResolvedValueOnce({
+					done: true,
+					records: [
+						{ Id: 'oldest', Amount: 10, Balance: oldestBalance },
+						{ Id: 'older', Amount: 10, Balance: olderBalance },
+						...(latestBalance === null
+							? []
+							: [{ Id: 'latest', Amount: 10, Balance: latestBalance }]),
+					],
+				});
+			const fetch = jest
+				.spyOn(zuoraClient, 'fetch')
+				.mockRejectedValue(new Error('Unexpected Zuora call'));
+
+			const response = await preview(account.basicInfo.identityId);
+			expect(response.status).toBe(status);
+			expect(await response.json()).toEqual(expected);
+			expect(post).toHaveBeenCalledTimes(2);
+			expect(post.mock.calls[0]?.[1]).toContain(
+				'from InvoiceItem where SubscriptionNumber',
+			);
+			expect(post.mock.calls[1]?.[1]).toContain(
+				"Id = 'latest' and Status = 'Posted'",
+			);
+			expect(post.mock.calls[1]?.[1]).toContain(
+				"Id = 'older' and Status = 'Posted'",
+			);
+			expect(post.mock.calls[1]?.[1]).not.toContain("Id = 'free'");
+			expect(fetch).not.toHaveBeenCalled();
 			expect(sendEmail).not.toHaveBeenCalled();
 			expect(publishCancellationEvent).not.toHaveBeenCalled();
 		},
@@ -447,8 +553,11 @@ describe('Cancellation API preview', () => {
 describe('Cancellation API execute', () => {
 	let subscription = zuoraSubscriptionSchema.parse(subscriptionJson);
 	let balance: number;
+	let unpaidInvoiceIds: string[];
+	let subscriptionInvoiceItems: Array<ReturnType<typeof invoiceItem>>;
 	let currentSegmentReads: number;
 	let invoiceItems: Array<{
+		InvoiceId: string;
 		ServiceStartDate: string;
 	}>;
 	let accountSubscriptions: Array<{
@@ -504,8 +613,13 @@ describe('Cancellation API execute', () => {
 			}
 		}
 		currentSegmentReads = 0;
+		unpaidInvoiceIds = ['invoice-1'];
+		subscriptionInvoiceItems = [
+			invoiceItem('invoice-1', '2024-06-01T00:00:00'),
+		];
 		invoiceItems = [
 			{
+				InvoiceId: 'invoice-1',
 				ServiceStartDate: '2024-06-01',
 			},
 		];
@@ -567,17 +681,19 @@ describe('Cancellation API execute', () => {
 				const query = z.object({ queryString: z.string() }).parse(body);
 				return jsonResponse({
 					done: true,
-					records: query.queryString.includes('FROM InvoiceItem')
-						? invoiceItems
-						: balance > 0
-							? [
-									{
-										Id: 'invoice-1',
-										Balance: balance,
-										DueDate: '2024-06-15',
-									},
-								]
-							: [],
+					records: query.queryString.startsWith(
+						'select Id, InvoiceId, ChargeDate',
+					)
+						? subscriptionInvoiceItems
+						: query.queryString.startsWith('SELECT ServiceStartDate')
+							? invoiceItems
+							: [...query.queryString.matchAll(/Id = '([^']+)'/g)].map(
+									([, Id]) => ({
+										Id,
+										Amount: 10,
+										Balance: Id && unpaidInvoiceIds.includes(Id) ? balance : 0,
+									}),
+								),
 				});
 			}
 			if (path === '/v1/orders') {
@@ -767,6 +883,7 @@ describe('Cancellation API execute', () => {
 	it('uses the earliest matching unpaid service start', async () => {
 		balance = 10;
 		invoiceItems.push({
+			InvoiceId: 'invoice-1',
 			ServiceStartDate: '2024-05-01',
 		});
 		expect((await cancel()).status).toBe(200);
@@ -774,12 +891,32 @@ describe('Cancellation API execute', () => {
 		expectCancellationDate('2024-05-01');
 	});
 
-	it('uses charged-through date when all outstanding account invoices are for another subscription', async () => {
+	it('stops RC execute before writes when more than one unpaid invoice matches', async () => {
 		balance = 10;
-		invoiceItems = [];
+		unpaidInvoiceIds.push('invoice-2');
+		subscriptionInvoiceItems.push(
+			invoiceItem('invoice-2', '2024-05-01T00:00:00'),
+		);
+
+		expect((await cancel()).status).toBe(500);
+		expect(
+			calls.filter(({ method }) => method !== 'GET').map(({ path }) => path),
+		).toEqual(['/v1/action/query', '/v1/action/query']);
+		expect(sendEmail).not.toHaveBeenCalled();
+		expect(publishCancellationEvent).not.toHaveBeenCalled();
+	});
+
+	it('uses charged-through date when the subscription nets to zero on an outstanding invoice', async () => {
+		balance = 10;
+		subscriptionInvoiceItems.push(
+			invoiceItem('invoice-1', '2024-06-01T00:00:00', -10),
+		);
 		expect((await cancel()).status).toBe(200);
 		expect(currentSegmentReads).toBe(1);
 		expectCancellationDate('2024-07-01');
+		expect(
+			calls.filter(({ path }) => path === '/v1/action/query'),
+		).toHaveLength(1);
 	});
 
 	it('propagates a failed current-segment read without mutations or notifications', async () => {

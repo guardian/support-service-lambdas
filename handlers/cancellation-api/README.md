@@ -107,7 +107,7 @@ but does not start the workflow yet. It has start permission and the ARN in
 (see [Testing the workflow](#testing-the-workflow)).
 
 When the workflow is connected, the planned trigger is a refund due or a
-latest positive invoice that `getPaymentSettlementStatus` does not classify
+latest posted positive invoice that `getPaymentSettlementStatus` does not classify
 as `Settled`, regardless of payment method. This includes unpaid card invoices,
 not just unsettled Direct Debit. See the
 [discussion on #3993](https://github.com/guardian/support-service-lambdas/pull/3993#issuecomment-7415233147).
@@ -126,8 +126,8 @@ Input (see `src/refund/refundWorkflowInput.ts`):
 
 1. If a refund is due, generate and post the cancellation (negative) invoice, and calculate the refund: the total,
    including tax, of the invoice being refunded. If it's zero, just balance the invoices.
-2. Check the payment on the invoice being refunded, or on the latest positive invoice if no refund is due. AutoPay is
-   turned off on that invoice first, so a payment run can't take another payment while the workflow runs.
+2. Select the latest posted positive invoice. If a refund is due and its invoice ID doesn't match, stop for manual
+   recovery. Use the amount and balance from selection, then turn off AutoPay before checking the payment.
    - **Pending** (an unsettled Direct Debit or a payment still processing): wait 24 hours and check again.
    - **Settled**: refund the payment if a refund is due, then balance the invoices.
    - **Failed**, or nothing paid on an owed invoice: backdate the cancellation to the start of the unpaid period, calculate
