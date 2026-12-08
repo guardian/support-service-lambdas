@@ -1020,13 +1020,13 @@ describe('Cancellation API execute', () => {
 	});
 
 	it.each([
-		{ gateway: 'GoCardless', date: '2024-05-28', starts: true },
+		{ gateway: 'GoCardless', date: '2024-05-12', starts: true },
 		{
 			gateway: 'Stripe Bank Transfer - GNM Membership',
 			date: '2024-06-01',
 			starts: true,
 		},
-		{ gateway: 'GoCardless', date: '2024-05-27', starts: false },
+		{ gateway: 'GoCardless', date: '2024-05-11', starts: false },
 		{ gateway: 'PayPal Express', date: '2024-06-01', starts: false },
 	] as const)(
 		'checks recent paid RC invoices for $gateway on $date',

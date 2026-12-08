@@ -60,7 +60,7 @@ export async function getPaymentBasedCancellationTiming(
 		return { effectiveDate };
 	}
 	const invoiceAge = now.startOf('day').diff(latestInvoice.invoiceDate, 'day');
-	return invoiceAge >= 0 && invoiceAge < 14
+	return invoiceAge >= 0 && invoiceAge < 30
 		? { effectiveDate, workflowTrigger: 'Check-DirectDebit' }
 		: { effectiveDate };
 }

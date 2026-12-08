@@ -103,7 +103,7 @@ do not need a key.
 A Step Functions state machine, `cancellation-api-refund-{stage}`, that settles
 the money after a subscription has been cancelled. For RC, execute starts it
 with `refundDue: false` after a confirmed order if it backdated to an unpaid
-invoice or the latest posted positive invoice is less than 14 days old and
+invoice or the latest posted positive invoice is less than 30 days old and
 the account's current gateway indicates Direct Debit. The API constructs the
 state machine ARN from the stage and AWS caller account, resolved once on
 the first workflow start. Local integration tests stub the start;
@@ -130,10 +130,10 @@ Input (see `src/refund/refundWorkflowInput.ts`):
 1. If a refund is due, generate and post the cancellation (negative) invoice, and calculate the refund: the total,
    including tax, of the invoice being refunded. If it's zero, just balance the invoices.
 2. Select the latest posted positive invoice. If a refund is due and its invoice ID doesn't match, stop for manual
-   recovery. Use the amount and balance from selection. If no refund is due
-   and there is no outstanding balance, check the payment first and exit
-   unless it is an unsettled Direct Debit. Otherwise, turn off invoice AutoPay
-   and continue the settlement check.
+   recovery. Verify that the invoice belongs only to the cancelled
+   subscription, then turn off invoice AutoPay and read the latest payment.
+   Use the amount and balance from selection to decide whether to finish,
+   wait, or backdate.
    - **Pending** (an unsettled Direct Debit or a payment still processing): wait 24 hours and check again.
    - **Settled**: refund the payment if a refund is due, then balance the invoices.
    - **Failed**, or nothing paid on an owed invoice: backdate the cancellation to the start of the unpaid period, calculate

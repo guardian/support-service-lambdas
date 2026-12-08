@@ -16,16 +16,6 @@ export type SettlementPayment = {
 	paymentMethodType: string;
 };
 
-export function isUnsettledDirectDebit(
-	payment: SettlementPayment | undefined,
-): boolean {
-	return (
-		payment !== undefined &&
-		isDirectDebitPaymentMethod(payment.paymentMethodType) &&
-		payment.gatewayState !== 'Settled'
-	);
-}
-
 export function getPaymentSettlementStatus({
 	invoiceAmount,
 	invoiceBalance,
