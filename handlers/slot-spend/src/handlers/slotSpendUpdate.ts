@@ -43,7 +43,6 @@ const getBudgetFromChannelTestsTable = async (row: Row) => {
 		},
 		ProjectionExpression: 'variants',
 	});
-
 	const response = await dynamoClient.send(channelTestsGetCommand);
 	return Number(response.Item?.variants?.L?.[0]?.M?.budget?.N);
 };
@@ -72,8 +71,6 @@ export const handler = async (event: Payload) => {
 			await updateSlotSpendTable(row);
 
 			const budget = await getBudgetFromChannelTestsTable(row);
-			console.log(`Total Spend: ${row.total_spend}`);
-			console.log(`Budget: ${budget}`);
 			if (row.total_spend > budget) {
 				await updateChannelTestsTable(row);
 			}
