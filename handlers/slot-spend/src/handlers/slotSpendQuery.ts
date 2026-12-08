@@ -14,7 +14,7 @@ export const handler = async (event: Payload) => {
 			`/slot-spend/${stageFromEnvironment()}/gcp-wif-credentials-config`,
 		);
 
-		const projectId: string = `datatech-platform-${stageFromEnvironment().toLowerCase()}`;
+		const projectId: string = `datatech-platform-prod`;
 		const authClient = await buildAuthClient(gcpConfig);
 		const bigQueryClient = new BigQuery({ projectId, authClient });
 		const options = {
