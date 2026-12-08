@@ -54,14 +54,15 @@ pnpm it-test --runInBand rcCancellation.test.ts
 | --- | --- |
 | [rcCancellation.test.ts](rcCancellation.test.ts) | Paid RC cancels at its future paid-through date; billing generates no further invoices. |
 | [rcPauseCancellation.test.ts](rcPauseCancellation.test.ts) | Active two-month pause; correct cancellation date and no invoices when billing beyond the pause. |
-| [rcPaymentFailureCancellation.test.ts](rcPaymentFailureCancellation.test.ts) | Yesterday's unpaid period causes backdating without a grace period; debt is unchanged. |
+| [rcPaymentFailureCancellation.test.ts](rcPaymentFailureCancellation.test.ts) | Backdates to the unpaid period. Local mode checks the workflow handoff; deployed CODE checks the matching posted credit and zero invoice balances. |
 | [rcPendingAmountChangeCancellation.test.ts](rcPendingAmountChangeCancellation.test.ts) | Future amount change does not alter the paid-through cancellation date or cause more invoices. |
 | [rcFutureStartCancellation.test.ts](rcFutureStartCancellation.test.ts) | Future-start RC cancels effective today and never generates an invoice. |
 | [rcSharedAccountCancellation.test.ts](rcSharedAccountCancellation.test.ts) (temporarily skipped) | AutoPay preservation on shared accounts; blocked by AutoPay turning off after adding a second RC, even without cancellation. See the test note. |
 | [rcBeyondTermCancellation.test.ts](rcBeyondTermCancellation.test.ts) | Renewal then cancellation complete in one order beyond term end, without extra invoices or payments. |
 
 All check immediate/no-refund responses and independently read Zuora state.
-Any post-cancellation billing is an explicit test action, not API behaviour.
+Where tests explicitly run post-cancellation billing, that is not API behavior.
+In the deployed payment-failure test, billing and balancing come from the workflow.
 The unpaid case does not bill afterwards; the shared account should continue
 billing its remaining RC.
 

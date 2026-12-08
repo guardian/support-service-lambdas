@@ -1,6 +1,7 @@
 /**
  * @group integration
  */
+import { setTimeout as delay } from 'node:timers/promises';
 import dayjs from 'dayjs';
 import { createTestContext } from './helpers/testContext';
 
@@ -34,5 +35,34 @@ it('backdates an RC in early payment failure and hands billing off to the workfl
 		);
 		expect((await rc.getInvoice()).balance).toBe(rc.invoice.balance);
 		expect(await rc.getInvoiceIds()).toEqual(invoiceIdsBefore);
+		return;
 	}
+
+	const deadline = Date.now() + 120_000;
+	while (Date.now() < deadline) {
+		const newInvoiceIds = (await rc.getInvoiceIds()).filter(
+			(id) => !invoiceIdsBefore.includes(id),
+		);
+		const [creditId] = newInvoiceIds;
+		if (creditId !== undefined) {
+			expect(newInvoiceIds).toHaveLength(1);
+			const [unpaid, credit] = await Promise.all([
+				rc.getInvoice(),
+				rc.getInvoice(creditId),
+			]);
+			if (
+				credit.status === 'Posted' &&
+				unpaid.balance === 0 &&
+				credit.balance === 0
+			) {
+				expect(credit.amount).toBe(-rc.invoice.balance);
+				expect(await rc.getPaymentIds()).toEqual([]);
+				return;
+			}
+		}
+		await delay(5_000);
+	}
+	throw new Error(
+		'Timed out waiting for a posted credit and zero invoice balances in deployed CODE',
+	);
 }, 300_000);
