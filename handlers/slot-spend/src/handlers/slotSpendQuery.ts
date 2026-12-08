@@ -5,7 +5,7 @@ import { stageFromEnvironment } from '@modules/stage';
 import { BigQueryResultSchema } from '../../types';
 
 interface Payload {
-	names: string[];
+	testNames: string[];
 }
 
 export const handler = async (event: Payload) => {
@@ -20,7 +20,7 @@ export const handler = async (event: Payload) => {
 		const options = {
 			query: query,
 			params: {
-				names: event.names,
+				names: event.testNames,
 				channel: 'Inline1',
 			},
 		};
