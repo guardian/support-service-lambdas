@@ -1,7 +1,6 @@
 import { createRoute, defineOpenAPIRoute, z } from '@hono/zod-openapi';
-import dayjs from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { buildEmailMessage, DataExtensionNames } from '@modules/email/email';
-import { ValidationError } from '@modules/errors';
 import { logger } from '@modules/logger/logger';
 import {
 	type JsonRequest,
@@ -12,16 +11,24 @@ import {
 	withSubscription,
 } from '@modules/routing/withMMAIdentityCheck';
 import { runAllOrThrow } from '@modules/runAllOrThrow';
+import type { SubscriptionNumber } from '@modules/zuora/identifiers';
 import { cancelSubscription } from '@modules/zuora/orders/cancelSubscription';
+import type { AccountPaymentGateway } from '@modules/zuora/paymentMethodFromGateway';
 import { updateSubscription } from '@modules/zuora/subscription';
+import type { RatePlanCharge } from '@modules/zuora/types';
 import { zuoraDateFormat } from '@modules/zuora/utils';
+import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import type { CancellationServices } from '..';
 import { disableCancellationAutoPay } from '../cancellationAutoPay';
 import {
 	type CancellationTiming,
 	getPaymentBasedCancellationTiming,
 } from '../cancellationDates';
-import { getCancellationDecision } from '../cancellationRules/cancellationCatalog';
+import {
+	type CancellationDecision,
+	type CancellationOutcome,
+	getCancellationDecision,
+} from '../cancellationRules/cancellationCatalog';
 import { getCurrentCancellationPlan } from '../getCurrentCancellationPlan';
 import {
 	type CancellationResponse,
@@ -42,35 +49,22 @@ export async function cancelHandler(
 	const now = services.now();
 	const today = now.startOf('day');
 	const plan = getCurrentCancellationPlan(services, subscription, today);
-	if (plan?.productKey === 'SupporterPlus') {
-		throw new ValidationError('S+ execute cancellation is todo in the next PR');
-	}
-	const { backdate, outcome } = getCancellationDecision(
+	const subscriptionNumber = request.params.subscriptionNumber;
+	// get the cancellation from the business rule
+	const ruleDecision = getCancellationDecision(
 		plan,
 		subscription.LastPlanAddedDate__c,
 		today,
 	);
-	const subscriptionNumber = request.params.subscriptionNumber;
-	let timing: CancellationTiming;
-	if (backdate !== undefined) {
-		// cooling off refund
-		timing = {
-			effectiveDate: backdate,
-			workflowTrigger: 'Backdate-Product',
-		};
-	} else if (plan === undefined) {
-		// free trial or before first delivery
-		timing = { effectiveDate: today };
-	} else {
-		// normal forward dated
-		// need to check for possible payment failure
-		timing = await getPaymentBasedCancellationTiming(services.zuoraClient, {
+	// now refine the cancellation based on payment failure
+	const { effectiveDate, workflowTrigger, customerOutcome } =
+		await resolveCancellation(services.zuoraClient, {
 			subscriptionNumber,
-			charges: Object.values(plan.ratePlanCharges),
+			charges: Object.values(plan?.ratePlanCharges ?? {}),
+			ruleDecision,
 			gateway: account.billingAndPayment.paymentGateway,
 			now,
 		});
-	}
 
 	await updateSubscription(services.zuoraClient, subscriptionNumber, {
 		CancellationReason__c: 'Customer',
@@ -81,12 +75,11 @@ export async function cancelHandler(
 		accountNumber: subscription.accountNumber,
 		subscriptionNumber,
 		orderDate: today,
-		cancellationEffectiveDate: timing.effectiveDate,
+		cancellationEffectiveDate: effectiveDate,
 		termEndDate: dayjs(subscription.termEndDate),
 	});
 	logger.log('Cancellation order completed', { orderNumber });
 
-	const { workflowTrigger } = timing;
 	await runAllOrThrow(`Post-cancellation actions for order ${orderNumber}`, {
 		...(plan && workflowTrigger
 			? {
@@ -97,7 +90,9 @@ export async function cancelHandler(
 								accountNumber: subscription.accountNumber,
 								cancellationOrderNumber: orderNumber,
 								cancellationBillingDate: zuoraDateFormat(today),
-								refundDue: outcome.type === 'immediate' && outcome.willRefund,
+								refundDue:
+									customerOutcome.type === 'immediate' &&
+									customerOutcome.willRefund,
 							},
 							{ product: plan.productKey, trigger: workflowTrigger },
 						),
@@ -118,7 +113,13 @@ export async function cancelHandler(
 					{
 						first_name: account.billToContact.firstName,
 						last_name: account.billToContact.lastName,
-						product_type: plan?.productKey ?? 'Subscription',
+						product_type: ruleDecision.emailProductType,
+						...(customerOutcome.type === 'scheduled'
+							? {
+									cancellation_effective_date:
+										customerOutcome.accessEndDate.format('D MMMM YYYY'),
+								}
+							: {}),
 					},
 					{ IdentityUserId: account.basicInfo.identityId },
 				),
@@ -130,7 +131,67 @@ export async function cancelHandler(
 				allowUserNotifications: true,
 			}),
 	});
-	return toCancellationResponse(outcome);
+	return toCancellationResponse(customerOutcome);
+}
+
+async function resolveCancellation(
+	zuoraClient: ZuoraClient,
+	{
+		subscriptionNumber,
+		charges,
+		ruleDecision: { zuoraTiming, customerOutcome: ruleOutcome },
+		gateway,
+		now,
+	}: {
+		subscriptionNumber: SubscriptionNumber;
+		charges: RatePlanCharge[];
+		ruleDecision: CancellationDecision;
+		gateway: AccountPaymentGateway;
+		now: Dayjs;
+	},
+): Promise<CancellationTiming & { customerOutcome: CancellationOutcome }> {
+	switch (zuoraTiming.type) {
+		case 'cancelToday': {
+			const effectiveDate = now.startOf('day');
+			return {
+				effectiveDate,
+				customerOutcome: resolveCustomerOutcome(ruleOutcome, effectiveDate),
+			};
+		}
+		case 'backdate': {
+			const { effectiveDate } = zuoraTiming;
+			return {
+				effectiveDate,
+				workflowTrigger: 'Backdate-Product',
+				customerOutcome: resolveCustomerOutcome(ruleOutcome, effectiveDate),
+			};
+		}
+		case 'paymentFailureSensitive': {
+			const { effectiveDate, workflowTrigger, inPaymentFailure } =
+				await getPaymentBasedCancellationTiming(zuoraClient, {
+					subscriptionNumber,
+					charges,
+					gateway,
+					now,
+				});
+			return {
+				effectiveDate,
+				workflowTrigger,
+				customerOutcome: inPaymentFailure
+					? { type: 'immediate', willRefund: false }
+					: resolveCustomerOutcome(ruleOutcome, effectiveDate),
+			};
+		}
+	}
+}
+
+function resolveCustomerOutcome(
+	ruleOutcome: CancellationDecision['customerOutcome'],
+	effectiveDate: Dayjs,
+): CancellationOutcome {
+	return ruleOutcome.type === 'scheduled'
+		? { type: 'scheduled', accessEndDate: effectiveDate }
+		: ruleOutcome;
 }
 
 const route = createRoute({

@@ -221,9 +221,11 @@ function unrecognisedPlan(subscription: ZuoraSubscription) {
 function supporterPlusPreviewSubscription({
 	lastPlanAddedDate,
 	chargedThroughDate,
+	topUpChargedThroughDate = chargedThroughDate,
 }: {
 	lastPlanAddedDate?: string | null;
 	chargedThroughDate: string | null;
+	topUpChargedThroughDate?: string | null;
 }) {
 	return zuoraSubscriptionSchema.parse({
 		...supporterPlusJson,
@@ -236,7 +238,7 @@ function supporterPlusPreviewSubscription({
 				charge.name === 'Supporter Plus Monthly Charge'
 					? { ...charge, chargedThroughDate }
 					: charge.name === 'Contribution'
-						? { ...charge, chargedThroughDate: '2024-09-06' }
+						? { ...charge, chargedThroughDate: topUpChargedThroughDate }
 						: charge,
 			),
 		})),
@@ -760,7 +762,12 @@ describe('Cancellation API execute', () => {
 					requestUrl.searchParams.get('charge-detail') === 'current-segment'
 				) {
 					currentSegmentReads++;
-					return jsonResponse(subscription);
+					return jsonResponse({
+						...subscription,
+						LastPlanAddedDate__c:
+							subscription.LastPlanAddedDate__c?.format('YYYY-MM-DD') ??
+							subscription.LastPlanAddedDate__c,
+					});
 				}
 				if (options?.method === 'PUT') {
 					return jsonResponse({ success: true });
@@ -977,8 +984,12 @@ describe('Cancellation API execute', () => {
 			jest
 				.spyOn(cancellationCatalog, 'getCancellationDecision')
 				.mockReturnValue({
-					backdate: dayjs('2024-06-01'),
-					outcome: { type: 'immediate', willRefund },
+					customerOutcome: { type: 'immediate', willRefund },
+					zuoraTiming: {
+						type: 'backdate',
+						effectiveDate: dayjs('2024-06-01'),
+					},
+					emailProductType: 'Contribution',
 				});
 
 			expect((await cancel()).status).toBe(200);
@@ -1069,8 +1080,13 @@ describe('Cancellation API execute', () => {
 		).toBe(true);
 	});
 
-	it('uses the earliest matching unpaid service start', async () => {
+	it('uses the earliest matching unpaid service start even without a paid-through date', async () => {
 		balance = 10;
+		for (const plan of subscription.ratePlans) {
+			for (const charge of plan.ratePlanCharges) {
+				charge.chargedThroughDate = null;
+			}
+		}
 		invoiceItems.push({
 			InvoiceId: 'invoice-1',
 			ServiceStartDate: '2024-05-01',
@@ -1138,11 +1154,184 @@ describe('Cancellation API execute', () => {
 		expect(publishCancellationEvent).not.toHaveBeenCalled();
 	});
 
-	it('rejects S+ before invoice reads or mutations', async () => {
-		subscription = zuoraSubscriptionSchema.parse(supporterPlusJson);
-		expect((await cancel()).status).toBe(400);
-		expect(calls).toHaveLength(2);
-		expect(sendEmail).not.toHaveBeenCalled();
+	it('backdates S+ in cooling-off and starts the workflow with a refund', async () => {
+		subscription = supporterPlusPreviewSubscription({
+			lastPlanAddedDate: '2024-05-27',
+			chargedThroughDate: null,
+		});
+		const response = await cancel();
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({
+			type: 'immediate',
+			willRefund: true,
+		});
+		expectCancellationDate('2024-05-27');
+		expect(calls.some(({ path }) => path === '/v1/action/query')).toBe(false);
+		expect(startRefundWorkflow).toHaveBeenCalledWith(
+			expect.objectContaining({
+				cancellationOrderNumber: 'O-123',
+				cancellationBillingDate: '2024-06-10',
+				refundDue: true,
+			}),
+			{ product: 'SupporterPlus', trigger: 'Backdate-Product' },
+		);
+		const attributes =
+			sendEmail.mock.calls[0]?.[0].To.ContactAttributes.SubscriberAttributes;
+		expect(attributes).toMatchObject({ product_type: 'Supporter Plus' });
+		expect(attributes).not.toHaveProperty('cancellation_effective_date');
+		expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		{
+			scenario: 'zero balance on a non-DD account',
+			balanceDue: 0,
+			gateway: 'PayPal Express',
+			date: '2024-06-01',
+			trigger: undefined,
+		},
+		{
+			scenario: 'an unpaid invoice on a non-DD account',
+			balanceDue: 10,
+			gateway: 'PayPal Express',
+			date: '2024-06-01',
+			trigger: 'Backdate-PaymentFailure',
+		},
+		{
+			scenario: 'a 29-day-old zero-balance DD invoice',
+			balanceDue: 0,
+			gateway: 'GoCardless',
+			date: '2024-05-12',
+			trigger: 'Check-DirectDebit',
+		},
+		{
+			scenario: 'a 30-day-old zero-balance DD invoice',
+			balanceDue: 0,
+			gateway: 'GoCardless',
+			date: '2024-05-11',
+			trigger: undefined,
+		},
+	] as const)(
+		'cancels S+ outside cooling-off for $scenario',
+		async ({ balanceDue, gateway, date, trigger }) => {
+			subscription = supporterPlusPreviewSubscription({
+				chargedThroughDate: balanceDue > 0 ? null : '2024-07-06',
+			});
+			balance = balanceDue;
+			paymentGateway = gateway;
+			invoiceDate = date;
+
+			const response = await cancel();
+
+			expect(response.status).toBe(200);
+			expect(await response.json()).toEqual(
+				balanceDue > 0
+					? { type: 'immediate', willRefund: false }
+					: { type: 'scheduled', accessEndDate: '2024-07-06' },
+			);
+			expectCancellationDate(balanceDue > 0 ? '2024-06-01' : '2024-07-06');
+			const attributes =
+				sendEmail.mock.calls[0]?.[0].To.ContactAttributes.SubscriberAttributes;
+			expect(attributes).toMatchObject({ product_type: 'Supporter Plus' });
+			if (balanceDue > 0) {
+				expect(attributes).not.toHaveProperty('cancellation_effective_date');
+			} else {
+				expect(attributes).toHaveProperty(
+					'cancellation_effective_date',
+					'6 July 2024',
+				);
+			}
+			expect(currentSegmentReads).toBe(1);
+			const queries = calls.filter(({ path }) => path === '/v1/action/query');
+			expect(queries).toHaveLength(balanceDue > 0 ? 3 : 2);
+			expect(
+				calls.some(({ path }) => path.startsWith('/v1/object/payment')),
+			).toBe(false);
+			if (trigger === undefined) {
+				expect(startRefundWorkflow).not.toHaveBeenCalled();
+			} else {
+				expect(startRefundWorkflow).toHaveBeenCalledTimes(1);
+				expect(startRefundWorkflow).toHaveBeenCalledWith(
+					expect.objectContaining({
+						cancellationOrderNumber: 'O-123',
+						refundDue: false,
+					}),
+					{ product: 'SupporterPlus', trigger },
+				);
+			}
+		},
+	);
+
+	it.each([
+		{
+			chargeDate: null,
+			topUpDate: '2024-07-06',
+			error: 'Missing chargedThroughDate for current paid period',
+		},
+		{
+			chargeDate: '2024-07-06',
+			topUpDate: '2024-09-06',
+			error: 'Cannot determine a single chargedThroughDate',
+		},
+		{
+			chargeDate: '2024-06-10',
+			topUpDate: '2024-06-10',
+			error: 'chargedThroughDate is stale after the bill-run deadline',
+		},
+	])(
+		'rejects S+ preview and execute when the paid-through date is invalid: $error',
+		async ({ chargeDate, topUpDate, error }) => {
+			subscription = supporterPlusPreviewSubscription({
+				chargedThroughDate: chargeDate,
+				topUpChargedThroughDate: topUpDate,
+			});
+			now.mockReturnValue(dayjs('2024-06-10T14:00:00'));
+
+			for (const request of [preview, cancel]) {
+				expect((await request()).status).toBe(500);
+				const actualError = errorLog.mock.lastCall?.[1];
+				expect(actualError instanceof Error && actualError.message).toContain(
+					error,
+				);
+			}
+			expect(
+				calls.every(
+					({ method, path }) => method === 'GET' || path === '/v1/action/query',
+				),
+			).toBe(true);
+			expect(startRefundWorkflow).not.toHaveBeenCalled();
+		},
+	);
+
+	it('schedules S+ without dispatch when there is no posted positive invoice', async () => {
+		subscription = supporterPlusPreviewSubscription({
+			chargedThroughDate: '2024-07-06',
+		});
+		subscriptionInvoiceItems = [];
+
+		expect((await cancel()).status).toBe(200);
+		expectCancellationDate('2024-07-06');
+		expect(startRefundWorkflow).not.toHaveBeenCalled();
+		expect(
+			calls.filter(({ path }) => path === '/v1/action/query'),
+		).toHaveLength(1);
+	});
+
+	it('stops S+ before writes when the latest and previous invoices are both unpaid', async () => {
+		subscription = supporterPlusPreviewSubscription({
+			chargedThroughDate: '2024-07-06',
+		});
+		balance = 10;
+		unpaidInvoiceIds.push('invoice-2');
+		subscriptionInvoiceItems.push(
+			invoiceItem('invoice-2', '2024-05-01T00:00:00'),
+		);
+
+		expect((await cancel()).status).toBe(500);
+		expect(
+			calls.filter(({ method }) => method !== 'GET').map(({ path }) => path),
+		).toEqual(['/v1/action/query', '/v1/action/query']);
+		expect(startRefundWorkflow).not.toHaveBeenCalled();
 	});
 
 	it('rejects multiple current main plans before invoice reads or mutations', async () => {

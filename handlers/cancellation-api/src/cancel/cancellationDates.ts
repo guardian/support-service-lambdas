@@ -1,5 +1,4 @@
-import type { Dayjs } from 'dayjs';
-import dayjs from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { distinct, getSingleOrThrow } from '@modules/arrayFunctions';
 import type { SubscriptionNumber } from '@modules/zuora/identifiers';
 import {
@@ -33,7 +32,7 @@ export async function getPaymentBasedCancellationTiming(
 		gateway: AccountPaymentGateway;
 		now: Dayjs;
 	},
-): Promise<CancellationTiming> {
+): Promise<CancellationTiming & { inPaymentFailure: boolean }> {
 	const summary = await getRecentInvoiceSummary(
 		zuoraClient,
 		subscriptionNumber,
@@ -47,22 +46,26 @@ export async function getPaymentBasedCancellationTiming(
 				subscriptionNumber,
 				unpaidInvoiceId,
 			),
+			inPaymentFailure: true,
 			workflowTrigger: 'Backdate-PaymentFailure',
 		};
 	}
 
-	const effectiveDate = getPaidPeriodEnd(charges, now);
+	const paidThroughTiming = {
+		effectiveDate: getPaidPeriodEnd(charges, now),
+		inPaymentFailure: false,
+	};
 	const { latestInvoice } = summary;
 	if (
-		!latestInvoice ||
+		latestInvoice === undefined ||
 		!isDirectDebitPaymentMethod(paymentMethodFromGateway(gateway))
 	) {
-		return { effectiveDate };
+		return paidThroughTiming;
 	}
 	const invoiceAge = now.startOf('day').diff(latestInvoice.invoiceDate, 'day');
 	return invoiceAge >= 0 && invoiceAge < 30
-		? { effectiveDate, workflowTrigger: 'Check-DirectDebit' }
-		: { effectiveDate };
+		? { ...paidThroughTiming, workflowTrigger: 'Check-DirectDebit' }
+		: paidThroughTiming;
 }
 
 export function getPaidPeriodEnd(charges: RatePlanCharge[], now: Dayjs): Dayjs {

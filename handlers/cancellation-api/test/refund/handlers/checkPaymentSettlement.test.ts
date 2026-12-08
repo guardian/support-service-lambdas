@@ -123,6 +123,85 @@ describe('checkPaymentSettlement', () => {
 		expect(getSubscriptionInvoiceItems).toHaveBeenCalledTimes(1);
 	});
 
+	function mockPreviousInvoice(balance: number) {
+		jest.mocked(getSubscriptionInvoiceItems).mockResolvedValue([
+			subscriptionItem('paid', 12),
+			{
+				...subscriptionItem('previous', 12),
+				ChargeDate: '2026-10-01T00:00:00.000Z',
+			},
+		]);
+		jest
+			.mocked(getPostedInvoiceBalances)
+			.mockResolvedValue([
+				postedInvoice('paid'),
+				postedInvoice('previous', balance),
+			]);
+	}
+
+	it('checks a settled previous invoice without disabling its AutoPay', async () => {
+		mockPreviousInvoice(0);
+		jest.mocked(getLatestInvoicePayment).mockResolvedValueOnce({
+			id: 'previous-payment',
+			amount: 12,
+			status: 'Processed',
+			gatewayState: 'Settled',
+			paymentMethodType: 'BankTransfer',
+		});
+
+		await expect(
+			checkPaymentSettlement(zuoraClient, { subscriptionNumber }, today),
+		).resolves.toMatchObject({ invoiceId: 'paid', status: 'Pending' });
+		expect(getLatestInvoicePayment).toHaveBeenNthCalledWith(
+			1,
+			zuoraClient,
+			'previous',
+		);
+		expect(getLatestInvoicePayment).toHaveBeenNthCalledWith(
+			2,
+			zuoraClient,
+			'paid',
+		);
+		expect(disableInvoiceAutoPay).toHaveBeenCalledTimes(1);
+		expect(disableInvoiceAutoPay).toHaveBeenCalledWith(zuoraClient, 'paid');
+	});
+
+	it.each([
+		{ balance: 12, gatewayState: 'Settled' },
+		{ balance: 0, gatewayState: 'Submitted' },
+		{ balance: 0, gatewayState: 'FailedToSettle' },
+		{ balance: 0, gatewayState: undefined },
+	])(
+		'requires manual recovery for a previous invoice with balance $balance and settlement $gatewayState',
+		async ({ balance, gatewayState }) => {
+			mockPreviousInvoice(balance);
+			jest.mocked(getLatestInvoicePayment).mockResolvedValue(
+				gatewayState === undefined
+					? undefined
+					: {
+							id: 'previous-payment',
+							amount: 12,
+							status: 'Processed',
+							gatewayState,
+							paymentMethodType: 'BankTransfer',
+						},
+			);
+
+			await expect(
+				checkPaymentSettlement(zuoraClient, refundDue, today),
+			).rejects.toThrow(
+				new PermanentError(
+					`Previous invoice previous for subscription ${subscriptionNumber} is not fully paid and confirmed settled; manual recovery required`,
+				),
+			);
+			expect(disableInvoiceAutoPay).not.toHaveBeenCalled();
+			expect(getLatestInvoicePayment).not.toHaveBeenCalledWith(
+				zuoraClient,
+				'paid',
+			);
+		},
+	);
+
 	it('stops before changing AutoPay if no posted positive invoice exists', async () => {
 		jest.mocked(getPostedInvoiceBalances).mockResolvedValue([]);
 		await expect(

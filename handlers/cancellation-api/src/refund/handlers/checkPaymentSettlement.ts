@@ -51,7 +51,7 @@ export async function checkPaymentSettlement(
 	}: CheckPaymentSettlementInput,
 	today: dayjs.Dayjs,
 ): Promise<CheckPaymentSettlementOutput> {
-	const { latestInvoice, subscriptionInvoiceItems } =
+	const { latestInvoice, previousInvoice, subscriptionInvoiceItems } =
 		await getRecentInvoiceSummary(zuoraClient, subscriptionNumber, today);
 	if (latestInvoice === undefined) {
 		throw new PermanentError(
@@ -63,6 +63,25 @@ export async function checkPaymentSettlement(
 		throw new PermanentError(
 			`Invoice ${paidInvoiceId} selected for refund is not the latest posted positive invoice (${invoiceId})`,
 		);
+	}
+	if (previousInvoice !== undefined) {
+		const { id, amount, balance } = previousInvoice;
+		const latestPayment =
+			balance === 0 && amount > 0
+				? await getLatestInvoicePayment(zuoraClient, id)
+				: undefined;
+		if (
+			latestPayment === undefined ||
+			getPaymentSettlementStatus({
+				invoiceAmount: amount,
+				invoiceBalance: balance,
+				latestPayment,
+			}) !== 'Settled'
+		) {
+			throw new PermanentError(
+				`Previous invoice ${id} for subscription ${subscriptionNumber} is not fully paid and confirmed settled; manual recovery required`,
+			);
+		}
 	}
 	// Check that all invoice items in this invoice are for the cancelled subscription,
 	// otherwise throw and leave for manual handling
@@ -76,10 +95,6 @@ export async function checkPaymentSettlement(
 	// Turn off AutoPay before fetching the payment, so after a Direct Debit fails to settle a payment run can't take a
 	// new one. Otherwise we could keep waiting on new payments indefinitely, or backdate the cancellation and zero the
 	// invoice while a new payment is in progress. Card payments are already settled by now, so it makes no difference.
-
-	// TODO disable auto pay and check settlement for the immediately previous posted positive invoice too.
-	// it is also returned from getRecentInvoiceSummary above
-	// Keep the workflow in its wait loop while either payment is pending; recheck both on each pass.
 	await disableInvoiceAutoPay(zuoraClient, invoiceId);
 	const latestPayment = await getLatestInvoicePayment(zuoraClient, invoiceId);
 	const status = getPaymentSettlementStatus({

@@ -9,7 +9,7 @@ import {
 	withSubscription,
 } from '@modules/routing/withMMAIdentityCheck';
 import type { CancellationServices } from '..';
-import { findUnpaidInvoiceId } from '../cancellationDates';
+import { findUnpaidInvoiceId, getPaidPeriodEnd } from '../cancellationDates';
 import { getCancellationDecision } from '../cancellationRules/cancellationCatalog';
 import { getCurrentCancellationPlan } from '../getCurrentCancellationPlan';
 import {
@@ -28,24 +28,46 @@ export async function previewHandler(
 	if (subscription.status === 'Cancelled') {
 		throw new ValidationError('Subscription is already cancelled');
 	}
-	const today = services.now().startOf('day');
+	const now = services.now();
+	const today = now.startOf('day');
 	const plan = getCurrentCancellationPlan(services, subscription, today);
-	const { outcome } = getCancellationDecision(
+	const { customerOutcome, zuoraTiming } = getCancellationDecision(
 		plan,
 		subscription.LastPlanAddedDate__c,
 		today,
 	);
-	if (
-		outcome.type === 'scheduled' &&
-		(await findUnpaidInvoiceId(
-			services.zuoraClient,
-			request.params.subscriptionNumber,
-			today,
-		))
-	) {
-		return { type: 'immediate', willRefund: false };
+	if (customerOutcome.type === 'immediate') {
+		return toCancellationResponse(customerOutcome);
 	}
-	return toCancellationResponse(outcome);
+	switch (zuoraTiming.type) {
+		case 'cancelToday':
+			return toCancellationResponse({
+				type: 'scheduled',
+				accessEndDate: today,
+			});
+		case 'backdate':
+			return toCancellationResponse({
+				type: 'scheduled',
+				accessEndDate: zuoraTiming.effectiveDate,
+			});
+		case 'paymentFailureSensitive': {
+			const unpaidInvoiceId = await findUnpaidInvoiceId(
+				services.zuoraClient,
+				request.params.subscriptionNumber,
+				today,
+			);
+			if (unpaidInvoiceId) {
+				return { type: 'immediate', willRefund: false };
+			}
+			return toCancellationResponse({
+				type: 'scheduled',
+				accessEndDate: getPaidPeriodEnd(
+					Object.values(plan?.ratePlanCharges ?? {}),
+					now,
+				),
+			});
+		}
+	}
 }
 
 const route = createRoute({
