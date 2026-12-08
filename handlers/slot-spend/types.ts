@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
-export const BigQueryResultSchema = z.object({
+const slotSpendQueryRowSchema = z.object({
 	channel: z.string(),
 	test_name: z.string(),
 	total_spend: z.number(),
 });
+
+export const slotSpendQueryRowsSchema = z.array(slotSpendQueryRowSchema);

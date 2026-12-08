@@ -2,7 +2,7 @@ import { BigQuery } from '@google-cloud/bigquery';
 import { getSSMParam } from '@modules/aws/ssm';
 import { buildAuthClient } from '@modules/bigquery/bigquery';
 import { stageFromEnvironment } from '@modules/stage';
-import { BigQueryResultSchema } from '../../types';
+import { slotSpendQueryRowsSchema } from '../../types';
 
 interface Payload {
 	testNames: string[];
@@ -27,7 +27,7 @@ export const handler = async (event: Payload) => {
 
 		const result = await bigQueryClient.query(options);
 		console.log(result[0]);
-		const parsedResult = BigQueryResultSchema.parse(result[0]); // result[0] is all the rows returned by the query
+		const parsedResult = slotSpendQueryRowsSchema.parse(result[0]); // result[0] is all the rows returned by the query
 		return { rows: parsedResult };
 	} catch (error) {
 		console.error('Error:', error);
