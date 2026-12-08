@@ -41,7 +41,7 @@ const query = `
 SELECT
   channel,
   test_name,
-  sum(total_spend),
+  CAST(SUM(total_spend) AS FLOAT64) AS total_spend,
 FROM intermediate.slot_spend_hourly
 WHERE test_name IN UNNEST(@names)
 AND channel = @channel
