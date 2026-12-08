@@ -1,3 +1,3 @@
 import { z } from 'zod';
 
-export const BigQueryResultSchema = z.object({});
+export const BigQueryResultSchema = z.object([]);
