@@ -42,7 +42,7 @@ SELECT
   test_name,
   sum(total_spend),
   max(timestamp)
-FROM reader_revenue.slot_spend_hourly
+FROM intermediate.slot_spend_hourly
 WHERE test_name IN UNNEST(@names)
 AND channel = @channel
 GROUP BY

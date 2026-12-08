@@ -9,7 +9,14 @@ import {
 	Table,
 	TableEncryption,
 } from 'aws-cdk-lib/aws-dynamodb';
-import { AccountPrincipal, Effect, PolicyDocument, PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
+import {
+	AccountPrincipal,
+	Effect,
+	PolicyDocument,
+	PolicyStatement,
+	Role,
+	ServicePrincipal,
+} from 'aws-cdk-lib/aws-iam';
 import { Architecture, LoggingFormat } from 'aws-cdk-lib/aws-lambda';
 import {
 	DefinitionBody,
@@ -38,6 +45,7 @@ export class SlotSpend extends GuStack {
 					'logs:CreateLogGroup',
 					'logs:CreateLogStream',
 					'logs:PutLogEvents',
+					'ssm:GetParameter',
 				],
 				resources: ['*'],
 			}),
