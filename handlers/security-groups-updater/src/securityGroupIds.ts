@@ -34,6 +34,16 @@ const managedStacks: ManagedStack[] = [
 		stage: 'PROD',
 		securityGroupId: 'sg-0d505a895577bf73d',
 	},
+	{
+		name: 'support-backend',
+		stage: 'CODE',
+		securityGroupId: 'sg-086c1ce6612bffb40',
+	},
+	{
+		name: 'support-backend',
+		stage: 'PROD',
+		securityGroupId: 'sg-06a99bfa97f4da92e',
+	},
 ];
 
 export type ManagedSecurityGroup = { name: string; id: string };
