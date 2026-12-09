@@ -148,8 +148,9 @@ Input (see `src/refund/refundWorkflowInput.ts`):
    is present, verify its ownership too and select the affected invoice IDs
    by effective date from the same invoice history.
 3. After settlement, the workflow checks if a refund is due before considering
-   backdating. `CreateRefund` requires the cancellation credit and refunds
-   successful payments on the selected invoices. An earlier failure
+   backdating. `CreateRefund` requires the invoice IDs selected after the
+   credit ownership check and refunds successful payments on those invoices.
+   An earlier failure
    that would change the confirmed date, or a selected invoice outside the
    settlement checks, requires manual recovery.
    With no refund due, backdate and bill only for a clear run of failed

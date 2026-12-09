@@ -160,7 +160,6 @@ it('resumes a batch without reissuing the completed refund and returns only the 
 		await expect(
 			handler({
 				...state,
-				negativeInvoiceId: 'credit',
 				refundInvoiceIds: ['invoice-1', 'invoice-2'],
 				settlement: [
 					{
@@ -194,7 +193,7 @@ it('resumes a batch without reissuing the completed refund and returns only the 
 	});
 });
 
-it('rejects a missing cancellation credit before calling Zuora', async () => {
+it('rejects missing refund invoice IDs before calling Zuora', async () => {
 	const create = jest.spyOn(ZuoraClient, 'create');
 	try {
 		await expect(
@@ -202,7 +201,6 @@ it('rejects a missing cancellation credit before calling Zuora', async () => {
 				subscriptionNumber: 'A-S00123456',
 				cancellationOrderNumber: 'O-00123456',
 				cancellationEffectiveDate: '2026-12-01',
-				refundInvoiceIds: ['invoice-1'],
 				settlement: [
 					{
 						id: 'invoice-1',
@@ -214,7 +212,7 @@ it('rejects a missing cancellation credit before calling Zuora', async () => {
 					},
 				],
 			}),
-		).rejects.toThrow(/negativeInvoiceId/);
+		).rejects.toThrow(/refundInvoiceIds/);
 		expect(create).not.toHaveBeenCalled();
 	} finally {
 		create.mockRestore();

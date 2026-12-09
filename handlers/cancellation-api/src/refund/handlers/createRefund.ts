@@ -34,7 +34,6 @@ const createRefundInputSchema = z.object({
 	subscriptionNumber: subscriptionNumberSchema,
 	cancellationOrderNumber: orderNumberSchema,
 	cancellationEffectiveDate: z.iso.date(),
-	negativeInvoiceId: z.string().min(1),
 	refundInvoiceIds: refundInvoiceIdsSchema,
 	settlement: settlementSnapshotSchema,
 });

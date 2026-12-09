@@ -189,7 +189,8 @@ it('uses the oldest consecutive failed period and ignores cleared invoices outsi
 			}),
 		),
 	);
-	await expect(planObservedFailure()).resolves.toMatchObject({
+	const result = await planObservedFailure();
+	expect(result).toMatchObject({
 		status: 'Failed',
 		failure: {
 			effectiveDate: olderPeriod,
@@ -198,6 +199,7 @@ it('uses the oldest consecutive failed period and ignores cleared invoices outsi
 			paymentId: 'older-payment',
 		},
 	});
+	expect(result).not.toHaveProperty('refundInvoiceIds');
 	expect(disableInvoiceAutoPay).not.toHaveBeenCalledWith(client, 'old');
 });
 
