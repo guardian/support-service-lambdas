@@ -369,7 +369,7 @@ exports[`The slot-spend stack matches the snapshot 1`] = `
         "SlotSpendStateMachineCODERoleEC4FC3C8",
       ],
       "Properties": {
-        "ActionsEnabled": true,
+        "ActionsEnabled": false,
         "AlarmActions": [
           {
             "Fn::Join": [

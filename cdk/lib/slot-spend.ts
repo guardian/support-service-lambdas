@@ -149,6 +149,7 @@ export class SlotSpend extends GuStack {
 				},
 				period: metricProps.period,
 			}),
+			actionsEnabled: this.stage == 'PROD',
 			threshold: 1,
 			evaluationPeriods: 1,
 			comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
