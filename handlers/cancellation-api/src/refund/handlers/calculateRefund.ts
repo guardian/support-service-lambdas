@@ -1,40 +1,87 @@
 import dayjs from 'dayjs';
-import { z } from 'zod';
+import type { z } from 'zod';
 import { logger } from '@modules/logger/logger';
 import { stageFromEnvironment } from '@modules/stage';
-import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
-import type { RefundAmount } from '../refundAmount';
-import { calculateRefundAmount } from '../refundAmount';
-import { getSubscriptionInvoiceItems } from '../zuora/subscriptionInvoiceItems';
+import { getRecentInvoiceSummary } from '../../cancel/cancellationDates';
+import { PermanentError } from '../permanentError';
+import {
+	planSettledRefund,
+	type RefundBasis,
+	selectFailedPeriods,
+	serviceStart,
+	settlementSnapshotSchema,
+} from '../reconciliationPlan';
+import { refundWorkflowInputSchema } from '../refundWorkflowInput';
 import { parseStepInput } from './stepInput';
 
-const calculateRefundInputSchema = z.object({
-	subscriptionNumber: subscriptionNumberSchema,
-	negativeInvoiceId: z.string().min(1),
+const calculateRefundInputSchema = refundWorkflowInputSchema.extend({
+	settlement: settlementSnapshotSchema.optional(),
 });
 
-type CalculateRefundInput = z.infer<typeof calculateRefundInputSchema>;
-
-export const handler = async (event: unknown): Promise<RefundAmount> => {
+export const handler = async (event: unknown) => {
 	logger.resetContext();
 	const input = parseStepInput(calculateRefundInputSchema, event);
 	logger.mutableAddContext(input.subscriptionNumber);
 	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());
-	return calculateRefund(zuoraClient, input, dayjs());
+	return calculateReconciliation(
+		input,
+		await getRecentInvoiceSummary(
+			zuoraClient,
+			input.subscriptionNumber,
+			dayjs(input.cancellationBillingDate),
+		),
+	);
 };
 
-export async function calculateRefund(
-	zuoraClient: ZuoraClient,
-	{ subscriptionNumber, negativeInvoiceId }: CalculateRefundInput,
-	today: dayjs.Dayjs,
-): Promise<RefundAmount> {
-	const invoiceItems = await getSubscriptionInvoiceItems(
-		zuoraClient,
-		subscriptionNumber,
-		today,
+export function calculateReconciliation(
+	input: z.infer<typeof calculateRefundInputSchema>,
+	summary: Awaited<ReturnType<typeof getRecentInvoiceSummary>>,
+) {
+	const basis = calculateRefundBasis(input, summary);
+	if (input.refundDue) {
+		return { refundBasis: basis };
+	}
+	if (input.settlement === undefined) {
+		throw new PermanentError('Missing settlement results after backdating');
+	}
+	const plan = planSettledRefund(
+		input.cancellationEffectiveDate,
+		basis,
+		input.settlement,
 	);
-	const refund = calculateRefundAmount({ negativeInvoiceId, invoiceItems });
-	logger.log('Calculated refund', refund);
-	return refund;
+	if (plan.refunds.length > 0) {
+		throw new PermanentError(
+			'Payment failure backdate would undo a paid period',
+		);
+	}
+	return {
+		reconciliationPlan: {
+			...plan,
+			failedPayment: selectFailedPeriods(input.settlement).failedPayment,
+		},
+	};
+}
+
+export function calculateRefundBasis(
+	{
+		cancellationEffectiveDate: effectiveDate,
+	}: Pick<
+		z.infer<typeof calculateRefundInputSchema>,
+		'cancellationEffectiveDate'
+	>,
+	{
+		postedInvoices,
+		subscriptionInvoiceItems: items,
+	}: Awaited<ReturnType<typeof getRecentInvoiceSummary>>,
+): RefundBasis {
+	const invoiceIds = postedInvoices
+		.filter(({ id }) => serviceStart(items, id) >= effectiveDate)
+		.map(({ id }) => id);
+	if (invoiceIds.some((id, index) => id !== postedInvoices[index]?.id)) {
+		throw new PermanentError(
+			'Refund periods do not cover consecutive latest invoices',
+		);
+	}
+	return { invoiceIds };
 }

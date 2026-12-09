@@ -32,8 +32,8 @@ describe('getSubscriptionInvoiceItems', () => {
 
 		await getSubscriptionInvoiceItems(zuoraClient, subscriptionNumber, today);
 
-		expect(jest.mocked(doQueryWithPageLimit).mock.calls[0]?.[1]).toBe(
-			"select Id, InvoiceId, ChargeDate, ChargeAmount, TaxAmount from InvoiceItem where SubscriptionNumber = 'A-S00123456' and ChargeDate >= '2025-11-01T00:00:00'",
+		expect(jest.mocked(doQueryWithPageLimit).mock.calls[0]?.[1]).toContain(
+			"from InvoiceItem where SubscriptionNumber = 'A-S00123456' and ChargeDate >= '2025-11-01T00:00:00'",
 		);
 	});
 

@@ -7,16 +7,14 @@ import type { SubscriptionNumber } from '@modules/zuora/identifiers';
 import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { buildPaymentFailedEmail } from '../paymentFailedEmail';
+import { reconciliationPlanSchema } from '../reconciliationPlan';
 import { getPaymentFailedEmailData } from '../zuora/paymentFailedEmailData';
 import { parseStepInput } from './stepInput';
 
 const sendPaymentFailedEmailInputSchema = z.object({
 	subscriptionNumber: subscriptionNumberSchema,
 	accountNumber: z.string().min(1),
-	// the invoice whose payment failed
-	invoiceId: z.string().min(1),
-	// the failed payment
-	paymentId: z.string().min(1),
+	reconciliationPlan: reconciliationPlanSchema,
 });
 
 /**
@@ -26,17 +24,21 @@ export const handler = async (
 	event: unknown,
 ): Promise<Record<string, never>> => {
 	logger.resetContext();
-	const { invoiceId, paymentId, ...input } = parseStepInput(
+	const { reconciliationPlan, ...input } = parseStepInput(
 		sendPaymentFailedEmailInputSchema,
 		event,
 	);
+	const failure = reconciliationPlan.failedPayment;
+	if (failure === undefined) {
+		return {};
+	}
 	logger.mutableAddContext(input.subscriptionNumber);
 	const stage = stageFromEnvironment();
 	const zuoraClient = await ZuoraClient.create(stage);
 	await sendPaymentFailedEmail(zuoraClient, stage, {
 		...input,
-		unpaidInvoiceId: invoiceId,
-		failedPaymentId: paymentId,
+		unpaidInvoiceId: failure.invoiceId,
+		failedPaymentId: failure.paymentId,
 	});
 	return {};
 };

@@ -90,6 +90,7 @@ export async function cancelHandler(
 								accountNumber: subscription.accountNumber,
 								cancellationOrderNumber: orderNumber,
 								cancellationBillingDate: zuoraDateFormat(today),
+								cancellationEffectiveDate: zuoraDateFormat(effectiveDate),
 								refundDue:
 									customerOutcome.type === 'immediate' &&
 									customerOutcome.willRefund,

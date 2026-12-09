@@ -1,9 +1,10 @@
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import {
+	createPlannedRefunds,
 	createRefund,
-	getRefundablePaymentId,
 } from '../../../src/refund/handlers/createRefund';
 import { PermanentError } from '../../../src/refund/permanentError';
+import { refundWorkflowInputSchema } from '../../../src/refund/refundWorkflowInput';
 import {
 	getPaymentInvoiceIds,
 	getPaymentRefundAmount,
@@ -122,35 +123,50 @@ describe('createRefund', () => {
 	});
 });
 
-describe('getRefundablePaymentId', () => {
-	const refundable = {
-		invoiceId: 'invoice-1',
-		paymentId: 'payment-1',
-		paymentAmount: 12,
-		refundAmount: 12,
-	};
-
-	it('returns the payment when it covers the refund', () => {
-		expect(getRefundablePaymentId(refundable)).toBe('payment-1');
+it('resumes a batch without reissuing the completed refund', async () => {
+	jest.resetAllMocks();
+	const state = refundWorkflowInputSchema.parse({
+		subscriptionNumber: 'A-S00123456',
+		accountNumber: 'A001',
+		cancellationOrderNumber: 'O-00123456',
+		cancellationBillingDate: '2026-12-08',
+		cancellationEffectiveDate: '2026-12-01',
+		refundDue: true,
 	});
-
-	it('fails permanently if the invoice has no payment', () => {
-		expect(() =>
-			getRefundablePaymentId({ invoiceId: 'invoice-1', refundAmount: 12 }),
-		).toThrow(
-			new PermanentError(
-				'Invoice invoice-1 has no payment to refund, it may have been paid from credit balance',
-			),
+	jest
+		.mocked(getPaymentInvoiceIds)
+		.mockImplementation((_, id) =>
+			Promise.resolve([id === 'payment-1' ? 'invoice-1' : 'invoice-2']),
 		);
-	});
+	jest
+		.mocked(getRefundsByComment)
+		.mockResolvedValueOnce([
+			{ id: 'refund-1', amount: 12, status: 'Processed' },
+		])
+		.mockResolvedValueOnce([]);
+	jest.mocked(getPaymentRefundAmount).mockResolvedValue(0);
+	jest.mocked(createZuoraRefund).mockResolvedValue('refund-2');
+	jest
+		.mocked(getRefund)
+		.mockResolvedValue({ id: 'refund-2', amount: 18, status: 'Processed' });
 
-	it('fails permanently if the refund is more than the payment', () => {
-		expect(() =>
-			getRefundablePaymentId({ ...refundable, paymentAmount: 11.99 }),
-		).toThrow(
-			new PermanentError(
-				'Refund of 12 is more than payment payment-1 of 11.99 for invoice invoice-1, the rest may have been paid from credit balance',
-			),
-		);
+	await expect(
+		createPlannedRefunds(zuoraClient, {
+			...state,
+			reconciliationPlan: {
+				invoiceIds: ['invoice-1', 'invoice-2'],
+				refunds: [
+					{ invoiceId: 'invoice-1', paymentId: 'payment-1', amount: 12 },
+					{ invoiceId: 'invoice-2', paymentId: 'payment-2', amount: 18 },
+				],
+			},
+		}),
+	).resolves.toEqual({ refundIds: ['refund-1', 'refund-2'] });
+	expect(createZuoraRefund).toHaveBeenCalledTimes(1);
+	expect(createZuoraRefund).toHaveBeenCalledWith({
+		zuoraClient,
+		paymentId: 'payment-2',
+		amount: 18,
+		comment: 'A-S00123456-O-00123456-payment-2',
 	});
 });

@@ -7,6 +7,7 @@ import {
 	subscriptionNumberSchema,
 } from '@modules/zuora/identifiers';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
+import { reconciliationPlanSchema } from '../reconciliationPlan';
 import { getRefundKey } from '../refundKey';
 import { assertInvoicesOnlyForSubscription } from '../zuora/singleSubscriptionInvoices';
 import { getSubscriptionInvoiceItems } from '../zuora/subscriptionInvoiceItems';
@@ -16,8 +17,7 @@ import { parseStepInput } from './stepInput';
 const balanceInvoicesInputSchema = z.object({
 	subscriptionNumber: subscriptionNumberSchema,
 	cancellationOrderNumber: orderNumberSchema,
-	// the refunded invoice, or the unpaid invoice after backdating
-	paidInvoiceId: z.string().min(1),
+	reconciliationPlan: reconciliationPlanSchema,
 	// the cancellation invoice, or the credit invoice after backdating
 	negativeInvoiceId: z.string().min(1),
 });
@@ -43,13 +43,13 @@ export async function balanceInvoices(
 	input: BalanceInvoicesInput,
 	today: dayjs.Dayjs,
 ): Promise<void> {
-	const invoiceIds = [input.paidInvoiceId, input.negativeInvoiceId];
+	const { reconciliationPlan, negativeInvoiceId } = input;
+	const invoiceIds = [...reconciliationPlan.invoiceIds, negativeInvoiceId];
 	const subscriptionInvoiceItems = await getSubscriptionInvoiceItems(
 		zuoraClient,
 		input.subscriptionNumber,
 		today,
 	);
-	// checks both before adjusting either, so neither is left half balanced
 	await assertInvoicesOnlyForSubscription(
 		zuoraClient,
 		invoiceIds,

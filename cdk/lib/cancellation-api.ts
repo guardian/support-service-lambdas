@@ -156,7 +156,7 @@ export class CancellationApi extends SrStack {
 				.when(
 					// an owed invoice with no payment is also backdated, but there was no payment to fail
 					when(
-						'$states.input.backdated = true and $exists($states.input.paymentId)',
+						'$states.input.backdated = true and $exists($states.input.reconciliationPlan.failedPayment)',
 					),
 					step('SendPaymentFailedEmail', sendPaymentFailedEmailLambda).next(
 						succeed,
@@ -201,13 +201,7 @@ export class CancellationApi extends SrStack {
 			generateCancellationInvoiceLambda,
 		)
 			.next(step('CalculateRefund', calculateRefundLambda))
-			.next(
-				Choice.jsonata(this, 'Zero amount?')
-					.when(when('$states.input.refundAmount = 0'), balanceInvoices, {
-						comment: 'Yes',
-					})
-					.otherwise(checkPaymentSettlement),
-			);
+			.next(checkPaymentSettlement);
 
 		const stateMachine = new StateMachine(this, 'RefundStateMachine', {
 			stateMachineName: getNameWithStage(this, 'refund'),

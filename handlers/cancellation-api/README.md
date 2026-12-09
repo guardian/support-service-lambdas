@@ -115,11 +115,12 @@ do not need a key.
 
 A Step Functions state machine, `cancellation-api-refund-{stage}`, that settles
 the money after a subscription has been cancelled. After a confirmed RC or
-S+ order, execute starts it if the order backdated to an unpaid invoice
-or the latest posted positive invoice is less than 30 days old and the
-account's current gateway indicates Direct Debit. S+ also starts it when a
-cooling-off refund is due. The API does not look up payments to decide whether
-to start the workflow; the workflow checks actual settlement.
+S+ order, execute starts it for a payment-failure backdate or if the latest
+posted positive invoice is less than 30 days old and the account's current
+gateway indicates Direct Debit. S+ also starts it when a cooling-off refund
+is due. If unpaid invoices aren't consecutive from the latest, the API
+returns an error before cancelling. The API does not look up payments to
+decide whether to start the workflow; the workflow checks actual settlement.
 
 The API constructs the state machine ARN from the stage and AWS caller
 account, resolved once on the first workflow start. Local integration tests
@@ -133,25 +134,30 @@ Input (see `src/refund/refundWorkflowInput.ts`):
 	"accountNumber": "A00123456",
 	"cancellationOrderNumber": "O-00123456",
 	"cancellationBillingDate": "2026-11-23",
+	"cancellationEffectiveDate": "2026-11-16",
 	"refundDue": true
 }
 ```
 
-1. If a refund is due, generate and post the cancellation (negative) invoice, and calculate the refund: the total,
-   including tax, of the invoice being refunded. If it's zero, just balance the invoices.
-2. Select the latest posted positive invoice. If a refund is due and its invoice ID doesn't match, stop for manual
-   recovery. If an immediately previous posted net-positive invoice exists,
-   require zero balance and confirmed payment settlement. Otherwise stop for
-   manual recovery without waiting or changing its AutoPay.
-   Verify that the latest invoice belongs only to the cancelled
-   subscription, then turn off invoice AutoPay and read the latest payment.
-   Use the amount and balance from selection to decide whether to finish,
-   wait, or backdate.
-   - **Pending** (an unsettled Direct Debit or a payment still processing): wait 24 hours and check again.
-   - **Settled**: refund the payment if a refund is due, then balance the invoices.
-   - **Failed**, or nothing paid on an owed invoice: backdate the cancellation to the start of the unpaid period, calculate
-     the credit, and balance the invoices. Send `cancelled-payment-email` if the date changed and there is a payment ID.
-3. Balancing brings the paid and negative invoices to zero with invoice item adjustments.
+1. If a refund is due, generate and post the cancellation credit, then
+   calculate the affected periods using the confirmed effective date passed
+   by the API. A £0 refund
+   still proceeds to settlement.
+2. Check posted net-positive invoices for the subscription in the 40-day window
+   ending on the request date, plus newer invoices, the refund periods and any
+   older latest unpaid invoice. Verify ownership before disabling invoice AutoPay. If
+   any payment is pending, wait 24 hours and check again.
+3. For a refund, select the consecutive periods removed by the confirmed
+   order and refund their successful payments. An earlier failure
+   that would change the confirmed date requires manual recovery.
+   With no refund due, backdate and bill only for a clear run of failed
+   invoices starting with the latest. Pass the confirmed effective date
+   from that order to credit calculation. An earlier failure followed by a paid
+   period, or a billed order that cannot be moved, requires manual recovery.
+4. Verify invoice ownership and balance the selected invoices and their credit.
+   Refund retries recognise completed refunds by order and payment. Send the
+   failed-payment email only when the cancellation moved earlier and the
+   oldest unpaid invoice has a payment.
 
 - Every step is safe to re-run: each Lambda checks Zuora for its own completed work first. Zuora idempotency keys aren't
   used because they expire after 24 hours and cache failures.
@@ -164,7 +170,9 @@ Input (see `src/refund/refundWorkflowInput.ts`):
 Any failure raises the [alarm](#alarms). Find the execution in the Step Functions console: its error says which step
 failed and why. Once the cause is fixed, redrive the execution to resume from the failed step.
 
-See [#3942](https://github.com/guardian/support-service-lambdas/issues/3942) for the detailed rules.
+See [#3942](https://github.com/guardian/support-service-lambdas/issues/3942)
+and [#4016](https://github.com/guardian/support-service-lambdas/issues/4016)
+for the detailed rules.
 
 ### Flow diagram
 
@@ -174,17 +182,16 @@ flowchart TD
     start(["Start"]) --> due{"Refund due?"}
     due -->|"yes"| gen["GenerateCancellationInvoice"]
     gen --> calc["CalculateRefund"]
-    calc --> zero{"Zero amount?"}
-    zero -->|"yes"| balance["BalanceInvoices"]
-    zero -->|"no"| check["CheckPaymentSettlement"]
+    calc --> check["CheckPaymentSettlement"]
     due -->|"no"| check
     check --> status{"Payment?"}
     status -->|"Pending"| wait["Wait 24h"]
     wait --> check
-    status -->|"Settled, refund due"| refund["CreateRefund"]
+    status -->|"Refund plan ready"| refund["CreateRefund"]
     status -->|"Settled, no refund due"| done(["Succeed"])
     refund --> balance
-    status -->|"Failed"| backdate["BackdateCancellation"]
+    status -->|"Safe failed periods"| backdate["BackdateCancellation"]
+    check -->|"Unsafe"| error(["PermanentError"])
     backdate --> credit["CalculateCredit"]
     credit --> balance
     balance --> failed{"Backdated after a failed payment?"}
@@ -196,8 +203,8 @@ flowchart TD
     classDef terminal fill:#1b5e20,stroke:#003300,color:#ffffff,font-weight:bold
     classDef decision fill:#e65100,stroke:#ac1900,color:#ffffff,font-weight:bold
     class gen,calc,check,refund,balance,wait,backdate,credit,email task
-    class start,done terminal
-    class due,zero,status,failed decision
+    class start,done,error terminal
+    class due,status,failed decision
 ```
 
 ### Testing the workflow

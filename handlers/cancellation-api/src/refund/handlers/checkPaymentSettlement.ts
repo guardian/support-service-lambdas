@@ -2,23 +2,34 @@ import dayjs from 'dayjs';
 import { z } from 'zod';
 import { logger } from '@modules/logger/logger';
 import { stageFromEnvironment } from '@modules/stage';
-import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
 import { disableInvoiceAutoPay } from '@modules/zuora/invoice';
+import { getOrder } from '@modules/zuora/orders/getOrder';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getRecentInvoiceSummary } from '../../cancel/cancellationDates';
-import type { PaymentSettlementStatus } from '../paymentSettlement';
-import { getPaymentSettlementStatus } from '../paymentSettlement';
+import { isInSettlementWindow } from '../consecutiveFailures';
+import {
+	getPaymentSettlementStatus,
+	type PaymentSettlementStatus,
+} from '../paymentSettlement';
 import { PermanentError } from '../permanentError';
+import {
+	type RefundBasis,
+	refundBasisSchema,
+	serviceStart,
+	type SettlementSnapshot,
+} from '../reconciliationPlan';
+import { refundWorkflowInputSchema } from '../refundWorkflowInput';
 import { getLatestInvoicePayment } from '../zuora/invoicePayment';
 import { assertInvoicesOnlyForSubscription } from '../zuora/singleSubscriptionInvoices';
+import { calculateRefundBasis } from './calculateRefund';
 import { parseStepInput } from './stepInput';
 
-const checkPaymentSettlementInputSchema = z.object({
-	subscriptionNumber: subscriptionNumberSchema,
-	// set when a refund is due, otherwise the latest posted positive invoice is checked
-	paidInvoiceId: z.string().min(1).optional(),
-	// the cancellation invoice, set when a refund is due
+const checkPaymentSettlementInputSchema = refundWorkflowInputSchema.extend({
 	negativeInvoiceId: z.string().min(1).optional(),
+	refundBasis: refundBasisSchema.optional(),
+	cancellationEffectiveDate:
+		refundWorkflowInputSchema.shape.cancellationEffectiveDate.optional(),
+	status: z.enum(['Pending', 'Settled', 'Failed']).optional(),
 });
 
 type CheckPaymentSettlementInput = z.infer<
@@ -26,10 +37,10 @@ type CheckPaymentSettlementInput = z.infer<
 >;
 
 export type CheckPaymentSettlementOutput = {
-	invoiceId: string;
 	status: PaymentSettlementStatus;
-	paymentId?: string;
-	paymentAmount?: number;
+	cancellationEffectiveDate: string;
+	settlement: SettlementSnapshot | null;
+	refundBasis?: RefundBasis;
 };
 
 export const handler = async (
@@ -38,79 +49,145 @@ export const handler = async (
 	logger.resetContext();
 	const input = parseStepInput(checkPaymentSettlementInputSchema, event);
 	logger.mutableAddContext(input.subscriptionNumber);
-	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());
-	return checkPaymentSettlement(zuoraClient, input, dayjs());
+	return checkPaymentSettlement(
+		await ZuoraClient.create(stageFromEnvironment()),
+		input,
+	);
 };
 
-export async function checkPaymentSettlement(
-	zuoraClient: ZuoraClient,
-	{
-		subscriptionNumber,
-		paidInvoiceId,
-		negativeInvoiceId,
-	}: CheckPaymentSettlementInput,
-	today: dayjs.Dayjs,
-): Promise<CheckPaymentSettlementOutput> {
-	const { latestInvoice, previousInvoice, subscriptionInvoiceItems } =
-		await getRecentInvoiceSummary(zuoraClient, subscriptionNumber, today);
-	if (latestInvoice === undefined) {
-		throw new PermanentError(
-			`Subscription ${subscriptionNumber} has no posted positive invoice`,
-		);
-	}
-	const { id: invoiceId, amount, balance } = latestInvoice;
-	if (paidInvoiceId !== undefined && paidInvoiceId !== invoiceId) {
-		throw new PermanentError(
-			`Invoice ${paidInvoiceId} selected for refund is not the latest posted positive invoice (${invoiceId})`,
-		);
-	}
-	if (previousInvoice !== undefined) {
-		const { id, amount, balance } = previousInvoice;
-		const latestPayment =
-			balance === 0 && amount > 0
-				? await getLatestInvoicePayment(zuoraClient, id)
-				: undefined;
-		if (
-			latestPayment === undefined ||
-			getPaymentSettlementStatus({
-				invoiceAmount: amount,
-				invoiceBalance: balance,
-				latestPayment,
-			}) !== 'Settled'
-		) {
-			throw new PermanentError(
-				`Previous invoice ${id} for subscription ${subscriptionNumber} is not fully paid and confirmed settled; manual recovery required`,
-			);
+// existing executions may be in "wait 24h" state
+// so migrate the old state to the new state when they wake up
+// this function can be deleted once the new lambdas have been
+// deployed for more than 24h.
+async function migrateLegacySettlementState(
+	client: ZuoraClient,
+	input: CheckPaymentSettlementInput,
+	summary: Awaited<ReturnType<typeof getRecentInvoiceSummary>>,
+): Promise<{ cancellationEffectiveDate: string; refundBasis?: RefundBasis }> {
+	if (input.cancellationEffectiveDate !== undefined) {
+		if (input.refundDue && input.refundBasis === undefined) {
+			throw new PermanentError('Missing refund calculation at settlement');
 		}
+		return {
+			cancellationEffectiveDate: input.cancellationEffectiveDate,
+			refundBasis: input.refundBasis,
+		};
 	}
-	// Check that all invoice items in this invoice are for the cancelled subscription,
-	// otherwise throw and leave for manual handling
+	if (input.status !== 'Pending') {
+		throw new PermanentError(
+			'Missing cancellation effective date outside settlement migration',
+		);
+	}
+	const { order } = await getOrder(client, input.cancellationOrderNumber);
+	const dates = order.subscriptions
+		.filter(
+			({ subscriptionNumber }) =>
+				subscriptionNumber === input.subscriptionNumber,
+		)
+		.flatMap(({ orderActions }) => orderActions)
+		.filter(({ type }) => type === 'CancelSubscription')
+		.flatMap(({ cancelSubscription }) =>
+			cancelSubscription === undefined
+				? []
+				: [cancelSubscription.cancellationEffectiveDate],
+		);
+	const [date] = dates;
+	if (dates.length !== 1 || !date?.isValid()) {
+		throw new PermanentError(
+			`No unique cancellation date on order ${input.cancellationOrderNumber}`,
+		);
+	}
+	const cancellationEffectiveDate = date.format('YYYY-MM-DD');
+	if (!input.refundDue) {
+		return { cancellationEffectiveDate };
+	}
+	return {
+		cancellationEffectiveDate,
+		refundBasis: calculateRefundBasis({ cancellationEffectiveDate }, summary),
+	};
+}
+
+export async function checkPaymentSettlement(
+	client: ZuoraClient,
+	input: CheckPaymentSettlementInput,
+): Promise<CheckPaymentSettlementOutput> {
+	const {
+		subscriptionNumber,
+		cancellationBillingDate,
+		refundDue,
+		negativeInvoiceId,
+	} = input;
+	if (refundDue && negativeInvoiceId === undefined) {
+		throw new PermanentError('Missing cancellation credit at settlement');
+	}
+	const requestedOn = dayjs(cancellationBillingDate);
+	const summary = await getRecentInvoiceSummary(
+		client,
+		subscriptionNumber,
+		requestedOn,
+	);
+	const { postedInvoices, subscriptionInvoiceItems: items } = summary;
+	const migrated = await migrateLegacySettlementState(client, input, summary);
+	const refundInvoiceIds = new Set(migrated.refundBasis?.invoiceIds);
+	const inScope = postedInvoices.filter(
+		(invoice, index) =>
+			isInSettlementWindow(invoice.invoiceDate, requestedOn) ||
+			invoice.invoiceDate.isAfter(requestedOn, 'day') ||
+			refundInvoiceIds.has(invoice.id) ||
+			(index === 0 && invoice.balance > 0),
+	);
 	await assertInvoicesOnlyForSubscription(
-		zuoraClient,
-		negativeInvoiceId === undefined
-			? [invoiceId]
-			: [invoiceId, negativeInvoiceId],
-		subscriptionInvoiceItems,
+		client,
+		[
+			...inScope.map(({ id }) => id),
+			...(negativeInvoiceId === undefined ? [] : [negativeInvoiceId]),
+		],
+		items,
 	);
 	// Turn off AutoPay before fetching the payment, so after a Direct Debit fails to settle a payment run can't take a
 	// new one. Otherwise we could keep waiting on new payments indefinitely, or backdate the cancellation and zero the
 	// invoice while a new payment is in progress. Card payments are already settled by now, so it makes no difference.
-	await disableInvoiceAutoPay(zuoraClient, invoiceId);
-	const latestPayment = await getLatestInvoicePayment(zuoraClient, invoiceId);
-	const status = getPaymentSettlementStatus({
-		invoiceAmount: amount,
-		invoiceBalance: balance,
-		latestPayment,
-	});
-	logger.log(`Payment settlement for invoice ${invoiceId} is ${status}`, {
-		amount,
-		balance,
-		latestPayment,
-	});
+	for (const { id } of inScope) {
+		await disableInvoiceAutoPay(client, id);
+	}
+	const observed = [];
+	for (const { id, amount, balance } of inScope) {
+		const payment = await getLatestInvoicePayment(client, id);
+		const status = getPaymentSettlementStatus({
+			invoiceAmount: amount,
+			invoiceBalance: balance,
+			latestPayment: payment,
+		});
+		logger.log(`Payment settlement for invoice ${id} is ${status}`);
+		observed.push(
+			status === 'Pending'
+				? { status }
+				: { id, amount, balance, payment, status },
+		);
+	}
+	const settled = observed.filter((invoice) => invoice.status !== 'Pending');
+	if (settled.length !== observed.length) {
+		return { status: 'Pending', settlement: null, ...migrated };
+	}
+	const settlement: SettlementSnapshot = settled.map(
+		({ id, amount, balance, status, payment }) => ({
+			id,
+			amount,
+			balance,
+			status,
+			serviceStart: serviceStart(items, id),
+			payment:
+				payment === undefined
+					? undefined
+					: { id: payment.id, amount: payment.amount },
+		}),
+	);
 	return {
-		invoiceId,
-		status,
-		paymentId: latestPayment?.id,
-		paymentAmount: latestPayment?.amount,
+		status:
+			!refundDue && settlement.some(({ status }) => status === 'Failed')
+				? 'Failed'
+				: 'Settled',
+		settlement,
+		...migrated,
 	};
 }

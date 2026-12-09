@@ -2,7 +2,6 @@ import { sendEmail } from '@modules/email/email';
 import { stageFromEnvironment } from '@modules/stage';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { handler } from '../../../src/refund/handlers/sendPaymentFailedEmail';
-import { PermanentError } from '../../../src/refund/permanentError';
 import { getPaymentFailedEmailData } from '../../../src/refund/zuora/paymentFailedEmailData';
 
 jest.mock('@modules/email/email', () => ({
@@ -23,8 +22,11 @@ const zuoraClient = {} as ZuoraClient;
 const event = {
 	subscriptionNumber: 'A-S00123456',
 	accountNumber: 'A00123456',
-	invoiceId: 'invoice-1',
-	paymentId: 'payment-1',
+	reconciliationPlan: {
+		invoiceIds: ['invoice-1'],
+		refunds: [],
+		failedPayment: { invoiceId: 'invoice-1', paymentId: 'payment-1' },
+	},
 };
 
 describe('sendPaymentFailedEmail handler', () => {
@@ -81,10 +83,17 @@ describe('sendPaymentFailedEmail handler', () => {
 		await expect(handler(event)).rejects.toThrow('SQS unavailable');
 	});
 
-	it('fails permanently without a payment id', async () => {
+	it('does not send email if the migrated plan has no failed payment', async () => {
 		await expect(
-			handler({ ...event, paymentId: undefined }),
-		).rejects.toBeInstanceOf(PermanentError);
+			handler({
+				...event,
+				paymentId: 'stale-payment',
+				reconciliationPlan: {
+					...event.reconciliationPlan,
+					failedPayment: undefined,
+				},
+			}),
+		).resolves.toEqual({});
 		expect(sendEmail).not.toHaveBeenCalled();
 	});
 });

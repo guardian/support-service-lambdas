@@ -6,8 +6,13 @@ import {
 	subscriptionNumberSchema,
 } from '@modules/zuora/identifiers';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
-import { toPence } from '../money';
 import { PermanentError } from '../permanentError';
+import {
+	planSettledRefund,
+	reconciliationPlanSchema,
+	refundBasisSchema,
+	settlementSnapshotSchema,
+} from '../reconciliationPlan';
 import { getRefundKey } from '../refundKey';
 import {
 	getPaymentInvoiceIds,
@@ -21,59 +26,67 @@ import {
 } from '../zuora/refund';
 import { parseStepInput } from './stepInput';
 
-const createRefundInputSchema = z.object({
-	subscriptionNumber: subscriptionNumberSchema,
-	cancellationOrderNumber: orderNumberSchema,
-	invoiceId: z.string().min(1),
-	// missing if the invoice was paid from credit balance
-	paymentId: z.string().min(1).optional(),
-	paymentAmount: z.number().optional(),
-	refundAmount: z.number().positive(),
-});
-
 export type CreateRefundOutput = {
 	refundId: string;
 };
 
-export const handler = async (event: unknown): Promise<CreateRefundOutput> => {
+const plannedRefundInputSchema = z.object({
+	subscriptionNumber: subscriptionNumberSchema,
+	cancellationOrderNumber: orderNumberSchema,
+	reconciliationPlan: reconciliationPlanSchema,
+});
+
+const createRefundInputSchema = plannedRefundInputSchema
+	.omit({ reconciliationPlan: true })
+	.extend({
+		cancellationEffectiveDate: z.iso.date(),
+		refundBasis: refundBasisSchema,
+		settlement: settlementSnapshotSchema,
+	});
+
+export const handler = async (event: unknown) => {
 	logger.resetContext();
 	const input = parseStepInput(createRefundInputSchema, event);
 	logger.mutableAddContext(input.subscriptionNumber);
+	const reconciliationPlan = planSettledRefund(
+		input.cancellationEffectiveDate,
+		input.refundBasis,
+		input.settlement,
+	);
 	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());
-	return createRefund(zuoraClient, {
-		refundKey: getRefundKey(input),
-		invoiceId: input.invoiceId,
-		paymentId: getRefundablePaymentId(input),
-		refundAmount: input.refundAmount,
-	});
+	return {
+		...(await createPlannedRefunds(zuoraClient, {
+			...input,
+			reconciliationPlan,
+		})),
+		reconciliationPlan,
+	};
 };
 
-/**
- * An invoice paid wholly or partly from credit balance can't be refunded in full to the payment
- * method, so this fails rather than asking Zuora to refund more than was paid.
- */
-export function getRefundablePaymentId({
-	invoiceId,
-	paymentId,
-	paymentAmount,
-	refundAmount,
-}: {
-	invoiceId: string;
-	paymentId?: string;
-	paymentAmount?: number;
-	refundAmount: number;
-}): string {
-	if (paymentId === undefined || paymentAmount === undefined) {
-		throw new PermanentError(
-			`Invoice ${invoiceId} has no payment to refund, it may have been paid from credit balance`,
-		);
+export async function createPlannedRefunds(
+	client: ZuoraClient,
+	input: z.infer<typeof plannedRefundInputSchema>,
+) {
+	const { refunds } = input.reconciliationPlan;
+	if (
+		new Set(refunds.map(({ paymentId }) => paymentId)).size !== refunds.length
+	) {
+		throw new PermanentError('Payment shared by multiple refund invoices');
 	}
-	if (toPence(refundAmount) > toPence(paymentAmount)) {
-		throw new PermanentError(
-			`Refund of ${refundAmount} is more than payment ${paymentId} of ${paymentAmount} for invoice ${invoiceId}, the rest may have been paid from credit balance`,
-		);
+	for (const { paymentId, invoiceId } of refunds) {
+		await assertPaymentOnlyForInvoice(client, paymentId, invoiceId);
 	}
-	return paymentId;
+	const refundIds = [];
+	for (const { paymentId, invoiceId, amount } of refunds) {
+		const { refundId } = await createRefund(client, {
+			refundKey: `${getRefundKey(input)}-${paymentId}`,
+			paymentId,
+			invoiceId,
+			refundAmount: amount,
+		});
+		refundIds.push(refundId);
+	}
+	return { refundIds };
 }
 
 /**
