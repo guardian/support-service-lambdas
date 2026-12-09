@@ -25,19 +25,17 @@ describe('parseStepInput', () => {
 		'does not %s an old execution that was not migrated at settlement',
 		async (_, handler) => {
 			await expect(
-				Promise.resolve().then(() =>
-					handler({
-						subscriptionNumber: 'A-S123',
-						accountNumber: 'A123',
-						cancellationOrderNumber: 'O-123',
-						invoiceId: 'invoice-1',
-						paidInvoiceId: 'invoice-1',
-						negativeInvoiceId: 'credit',
-						paymentId: 'payment-1',
-						paymentAmount: 12,
-						refundAmount: 12,
-					}),
-				),
+				handler({
+					subscriptionNumber: 'A-S123',
+					accountNumber: 'A123',
+					cancellationOrderNumber: 'O-123',
+					invoiceId: 'invoice-1',
+					paidInvoiceId: 'invoice-1',
+					negativeInvoiceId: 'credit',
+					paymentId: 'payment-1',
+					paymentAmount: 12,
+					refundAmount: 12,
+				}),
 			).rejects.toBeInstanceOf(PermanentError);
 		},
 	);
@@ -45,15 +43,15 @@ describe('parseStepInput', () => {
 		expect(() => parseStepInput(schema, {})).toThrow(PermanentError);
 	});
 
-	it('lets the legacy CalculateCredit state pass through the backdate handoff without creating a Zuora client', () => {
+	it('resolves the legacy CalculateCredit handoff without creating a Zuora client', async () => {
 		const create = jest.spyOn(ZuoraClient, 'create');
 		try {
-			expect(
+			await expect(
 				calculateCredit({
 					status: 'Failed',
 					invoiceIdsToBalance: ['invoice-1'],
 				}),
-			).toEqual({});
+			).resolves.toEqual({});
 			expect(create).not.toHaveBeenCalled();
 		} finally {
 			create.mockRestore();

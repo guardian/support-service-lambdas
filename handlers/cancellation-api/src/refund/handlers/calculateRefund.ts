@@ -6,7 +6,7 @@ const legacyCreditHandoffSchema = z.object({
 	invoiceIdsToBalance: z.array(z.string().min(1)).min(1),
 });
 
-export const handler = (event: unknown) => {
+export const handler = async (event: unknown) => {
 	parseStepInput(legacyCreditHandoffSchema, event);
-	return {};
+	return Promise.resolve({});
 };
