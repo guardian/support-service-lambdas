@@ -22,11 +22,30 @@ const zuoraClient = {} as ZuoraClient;
 const event = {
 	subscriptionNumber: 'A-S00123456',
 	accountNumber: 'A00123456',
-	reconciliationPlan: {
-		invoiceIds: ['invoice-1'],
-		refunds: [],
-		failedPayment: { invoiceId: 'invoice-1', paymentId: 'payment-1' },
+	invoiceId: 'invoice-1',
+	paymentId: 'payment-1',
+};
+const emailData = {
+	subscriptionNumber: 'A-S00123456',
+	unpaidInvoiceId: 'invoice-1',
+	sfContactId: 'sf-contact-1',
+	emailAddress: 'test.user@thegulocal.com',
+	firstName: 'Test',
+	lastName: 'User',
+	paymentMethod: {
+		type: 'BankTransfer',
+		cardType: undefined,
+		cardExpiryMonth: undefined,
+		cardExpiryYear: undefined,
 	},
+	invoiceItems: [
+		{
+			ProductName: 'Supporter Plus',
+			ChargeAmount: 12,
+			ServiceStartDate: '2026-11-01',
+			ServiceEndDate: '2026-11-30',
+		},
+	],
 };
 
 describe('sendPaymentFailedEmail handler', () => {
@@ -34,28 +53,7 @@ describe('sendPaymentFailedEmail handler', () => {
 		jest.resetAllMocks();
 		jest.mocked(stageFromEnvironment).mockReturnValue('CODE');
 		createZuoraClient.mockResolvedValue(zuoraClient);
-		jest.mocked(getPaymentFailedEmailData).mockResolvedValue({
-			subscriptionNumber: 'A-S00123456',
-			unpaidInvoiceId: 'invoice-1',
-			sfContactId: 'sf-contact-1',
-			emailAddress: 'test.user@thegulocal.com',
-			firstName: 'Test',
-			lastName: 'User',
-			paymentMethod: {
-				type: 'BankTransfer',
-				cardType: undefined,
-				cardExpiryMonth: undefined,
-				cardExpiryYear: undefined,
-			},
-			invoiceItems: [
-				{
-					ProductName: 'Supporter Plus',
-					ChargeAmount: 12,
-					ServiceStartDate: '2026-11-01',
-					ServiceEndDate: '2026-11-30',
-				},
-			],
-		});
+		jest.mocked(getPaymentFailedEmailData).mockResolvedValue(emailData);
 	});
 
 	it('reads the email data for the unpaid invoice and failed payment, and sends it for the stage', async () => {
@@ -83,17 +81,28 @@ describe('sendPaymentFailedEmail handler', () => {
 		await expect(handler(event)).rejects.toThrow('SQS unavailable');
 	});
 
-	it('does not send email if the migrated plan has no failed payment', async () => {
+	it('sends the email even if there is no failed payment record', async () => {
+		const getData = jest.mocked(getPaymentFailedEmailData);
+		getData.mockResolvedValue({ ...emailData, paymentMethod: undefined });
+
 		await expect(
 			handler({
 				...event,
-				paymentId: 'stale-payment',
-				reconciliationPlan: {
-					...event.reconciliationPlan,
-					failedPayment: undefined,
-				},
+				paymentId: null,
 			}),
 		).resolves.toEqual({});
-		expect(sendEmail).not.toHaveBeenCalled();
+		expect(getData).toHaveBeenCalledWith(
+			zuoraClient,
+			expect.objectContaining({
+				unpaidInvoiceId: 'invoice-1',
+				failedPaymentId: undefined,
+			}),
+		);
+		const email = jest.mocked(sendEmail).mock.calls[0]?.[1];
+		expect(email?.To.ContactAttributes.SubscriberAttributes).toMatchObject({
+			payment_method: '',
+			card_type: '',
+			card_expiry_date: '',
+		});
 	});
 });

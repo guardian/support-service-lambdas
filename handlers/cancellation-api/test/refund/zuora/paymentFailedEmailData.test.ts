@@ -52,4 +52,34 @@ describe('getPaymentFailedEmailData', () => {
 			'The account has no Salesforce contact',
 		);
 	});
+
+	it('reads the unpaid invoice without querying payment details when there is no payment ID', async () => {
+		const invoiceItems = [
+			{
+				ProductName: 'Supporter Plus',
+				ChargeAmount: 12,
+				ServiceStartDate: '2026-11-01',
+				ServiceEndDate: '2026-11-30',
+			},
+		];
+		const query = mockAccountAndContact(
+			'sf-contact-1',
+			'test.user@thegulocal.com',
+		);
+		query.mockResolvedValueOnce(invoiceItems);
+
+		await expect(
+			getPaymentFailedEmailData(zuoraClient, {
+				...input,
+				failedPaymentId: undefined,
+			}),
+		).resolves.toMatchObject({ invoiceItems, paymentMethod: undefined });
+		expect(query).toHaveBeenCalledTimes(3);
+		expect(query).toHaveBeenLastCalledWith(
+			zuoraClient,
+			expect.stringContaining('from InvoiceItem'),
+			expect.anything(),
+			1,
+		);
+	});
 });

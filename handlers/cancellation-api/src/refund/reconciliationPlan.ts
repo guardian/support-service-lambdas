@@ -16,9 +16,6 @@ export const reconciliationPlanSchema = refundBasisSchema.extend({
 			amount: z.number().positive(),
 		}),
 	),
-	failedPayment: z
-		.object({ invoiceId: z.string(), paymentId: z.string() })
-		.optional(),
 });
 
 export type ReconciliationPlan = z.infer<typeof reconciliationPlanSchema>;
@@ -106,10 +103,8 @@ export function selectFailedPeriods(invoices: SettlementSnapshot) {
 	return {
 		effectiveDate: oldest.serviceStart,
 		invoiceIds: failed.map(({ id }) => id),
-		failedPayment:
-			oldest.payment === undefined
-				? undefined
-				: { invoiceId: oldest.id, paymentId: oldest.payment.id },
+		invoiceId: oldest.id,
+		paymentId: oldest.payment?.id,
 	};
 }
 

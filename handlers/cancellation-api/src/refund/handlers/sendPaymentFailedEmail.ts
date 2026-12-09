@@ -7,38 +7,32 @@ import type { SubscriptionNumber } from '@modules/zuora/identifiers';
 import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { buildPaymentFailedEmail } from '../paymentFailedEmail';
-import { reconciliationPlanSchema } from '../reconciliationPlan';
 import { getPaymentFailedEmailData } from '../zuora/paymentFailedEmailData';
 import { parseStepInput } from './stepInput';
 
 const sendPaymentFailedEmailInputSchema = z.object({
 	subscriptionNumber: subscriptionNumberSchema,
 	accountNumber: z.string().min(1),
-	reconciliationPlan: reconciliationPlanSchema,
+	invoiceId: z.string().min(1),
+	paymentId: z.string().min(1).nullish(),
 });
 
 /**
- * Sent only when the cancellation was backdated because a payment failed.
+ * Sent when the cancellation was backdated to an unpaid period.
  */
 export const handler = async (
 	event: unknown,
 ): Promise<Record<string, never>> => {
 	logger.resetContext();
-	const { reconciliationPlan, ...input } = parseStepInput(
-		sendPaymentFailedEmailInputSchema,
-		event,
-	);
-	const failure = reconciliationPlan.failedPayment;
-	if (failure === undefined) {
-		return {};
-	}
+	const input = parseStepInput(sendPaymentFailedEmailInputSchema, event);
 	logger.mutableAddContext(input.subscriptionNumber);
 	const stage = stageFromEnvironment();
 	const zuoraClient = await ZuoraClient.create(stage);
 	await sendPaymentFailedEmail(zuoraClient, stage, {
-		...input,
-		unpaidInvoiceId: failure.invoiceId,
-		failedPaymentId: failure.paymentId,
+		subscriptionNumber: input.subscriptionNumber,
+		accountNumber: input.accountNumber,
+		unpaidInvoiceId: input.invoiceId,
+		failedPaymentId: input.paymentId ?? undefined,
 	});
 	return {};
 };
@@ -50,7 +44,7 @@ export async function sendPaymentFailedEmail(
 		subscriptionNumber: SubscriptionNumber;
 		accountNumber: string;
 		unpaidInvoiceId: string;
-		failedPaymentId: string;
+		failedPaymentId?: string;
 	},
 ): Promise<void> {
 	const emailMessage = buildPaymentFailedEmail(

@@ -200,7 +200,8 @@ it('uses the oldest consecutive failed period and ignores cleared invoices outsi
 		failure: {
 			effectiveDate: olderPeriod,
 			invoiceIds: ['latest', 'older'],
-			failedPayment: { invoiceId: 'older', paymentId: 'older-payment' },
+			invoiceId: 'older',
+			paymentId: 'older-payment',
 		},
 	});
 	expect(disableInvoiceAutoPay).not.toHaveBeenCalledWith(client, 'old');
@@ -235,7 +236,7 @@ it('does not treat a later invoice cleared without payment as a successful payme
 	});
 });
 
-it('migrates a sleeping legacy execution and retains the old routing fields', async () => {
+it('clears a stale payment ID when a sleeping legacy execution wakes', async () => {
 	order(latestPeriod);
 	invoices(
 		[item('older', olderPeriod, 12), item('latest', latestPeriod, 12)],
@@ -266,6 +267,7 @@ it('migrates a sleeping legacy execution and retains the old routing fields', as
 		).resolves.toMatchObject({
 			status: 'Failed',
 			cancellationEffectiveDate: latestPeriod,
+			paymentId: null,
 			settlement: [
 				{ id: 'latest', status: 'Failed', serviceStart: latestPeriod },
 				{ id: 'older', status: 'Failed', serviceStart: olderPeriod },

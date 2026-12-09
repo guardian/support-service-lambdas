@@ -75,14 +75,10 @@ export async function backdateFailedPayments(
 		today,
 	);
 	const failure = selectFailedPeriods(input.settlement);
-	const unpaidInvoiceId = failure.invoiceIds.at(-1);
-	if (unpaidInvoiceId === undefined) {
-		throw new PermanentError('Missing unpaid invoices for backdate');
-	}
 	const { backdated, creditInvoiceId, cancellationEffectiveDate } =
 		await backdateCancellation(
 			zuoraClient,
-			{ ...input, unpaidInvoiceId, failure },
+			{ ...input, unpaidInvoiceId: failure.invoiceId, failure },
 			today,
 			items,
 		);
@@ -90,7 +86,8 @@ export async function backdateFailedPayments(
 		backdated,
 		negativeInvoiceId: creditInvoiceId,
 		cancellationEffectiveDate,
-		...(failure.failedPayment ?? {}),
+		invoiceId: failure.invoiceId,
+		paymentId: failure.paymentId,
 	};
 }
 

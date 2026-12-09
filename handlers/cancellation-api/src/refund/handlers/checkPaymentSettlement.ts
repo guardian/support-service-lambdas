@@ -41,6 +41,7 @@ export type CheckPaymentSettlementOutput = {
 	cancellationEffectiveDate: string;
 	settlement: SettlementSnapshot | null;
 	refundBasis?: RefundBasis;
+	paymentId?: null;
 };
 
 export const handler = async (
@@ -63,7 +64,12 @@ async function migrateLegacySettlementState(
 	client: ZuoraClient,
 	input: CheckPaymentSettlementInput,
 	summary: Awaited<ReturnType<typeof getRecentInvoiceSummary>>,
-): Promise<{ cancellationEffectiveDate: string; refundBasis?: RefundBasis }> {
+): Promise<
+	Pick<
+		CheckPaymentSettlementOutput,
+		'cancellationEffectiveDate' | 'refundBasis' | 'paymentId'
+	>
+> {
 	if (input.cancellationEffectiveDate !== undefined) {
 		if (input.refundDue && input.refundBasis === undefined) {
 			throw new PermanentError('Missing refund calculation at settlement');
@@ -98,12 +104,13 @@ async function migrateLegacySettlementState(
 		);
 	}
 	const cancellationEffectiveDate = date.format('YYYY-MM-DD');
-	if (!input.refundDue) {
-		return { cancellationEffectiveDate };
-	}
 	return {
 		cancellationEffectiveDate,
-		refundBasis: calculateRefundBasis({ cancellationEffectiveDate }, summary),
+		// TODO:delete comment - Clear the stale ID while keeping the old graph's $exists(paymentId) choice working.
+		paymentId: null,
+		refundBasis: input.refundDue
+			? calculateRefundBasis({ cancellationEffectiveDate }, summary)
+			: undefined,
 	};
 }
 

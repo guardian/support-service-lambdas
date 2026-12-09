@@ -156,8 +156,8 @@ Input (see `src/refund/refundWorkflowInput.ts`):
    period, or a billed order that cannot be moved, requires manual recovery.
 4. Verify invoice ownership and balance the selected invoices and their credit.
    Refund retries recognise completed refunds by order and payment. Send the
-   failed-payment email only when the cancellation moved earlier and the
-   oldest unpaid invoice has a payment.
+   failed-payment email when the cancellation moved earlier, even if the
+   oldest unpaid invoice has no payment record.
 
 - Every step is safe to re-run: each Lambda checks Zuora for its own completed work first. Zuora idempotency keys aren't
   used because they expire after 24 hours and cache failures.

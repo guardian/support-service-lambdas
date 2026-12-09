@@ -3,7 +3,6 @@ import { handler as backdate } from '../../../src/refund/handlers/backdateCancel
 import { handler as balance } from '../../../src/refund/handlers/balanceInvoices';
 import { handler as calculateCredit } from '../../../src/refund/handlers/calculateRefund';
 import { handler as refund } from '../../../src/refund/handlers/createRefund';
-import { handler as email } from '../../../src/refund/handlers/sendPaymentFailedEmail';
 import { parseStepInput } from '../../../src/refund/handlers/stepInput';
 import { PermanentError } from '../../../src/refund/permanentError';
 
@@ -21,7 +20,6 @@ describe('parseStepInput', () => {
 		['calculate credit', calculateCredit],
 		['refund', refund],
 		['balance', balance],
-		['send payment-failed email', email],
 	] as const)(
 		'does not %s an old execution that was not migrated at settlement',
 		async (_, handler) => {

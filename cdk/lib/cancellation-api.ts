@@ -154,10 +154,7 @@ export class CancellationApi extends SrStack {
 		const balanceInvoices = step('BalanceInvoices', balanceInvoicesLambda).next(
 			Choice.jsonata(this, 'Backdated after a failed payment?')
 				.when(
-					// an owed invoice with no payment is also backdated, but there was no payment to fail
-					when(
-						'$states.input.backdated = true and $exists($states.input.reconciliationPlan.failedPayment)',
-					),
+					when('$states.input.backdated = true'),
 					step('SendPaymentFailedEmail', sendPaymentFailedEmailLambda).next(
 						succeed,
 					),

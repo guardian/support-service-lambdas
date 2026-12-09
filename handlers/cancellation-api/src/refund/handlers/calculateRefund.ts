@@ -8,7 +8,6 @@ import { PermanentError } from '../permanentError';
 import {
 	planSettledRefund,
 	type RefundBasis,
-	selectFailedPeriods,
 	serviceStart,
 	settlementSnapshotSchema,
 } from '../reconciliationPlan';
@@ -55,12 +54,7 @@ export function calculateReconciliation(
 			'Payment failure backdate would undo a paid period',
 		);
 	}
-	return {
-		reconciliationPlan: {
-			...plan,
-			failedPayment: selectFailedPeriods(input.settlement).failedPayment,
-		},
-	};
+	return { reconciliationPlan: plan };
 }
 
 export function calculateRefundBasis(

@@ -19,7 +19,7 @@ export type PaymentFailedEmailData = {
 	firstName: string;
 	lastName: string;
 	// the method the failed payment was taken with
-	paymentMethod: {
+	paymentMethod?: {
 		type: string;
 		cardType: string | undefined;
 		cardExpiryMonth: number | undefined;
@@ -31,7 +31,7 @@ export type PaymentFailedEmailData = {
 const serviceDate = (date: string) => dayjs(date).format('DD MMMM YYYY');
 
 /**
- * Tells the customer their subscription was cancelled from the start of the period their payment failed for.
+ * Tells the customer their subscription was cancelled from the start of the unpaid period.
  * The product and service period come from the unpaid invoice's charge, ignoring discounts and credits.
  */
 export function buildPaymentFailedEmail({
@@ -51,7 +51,7 @@ export function buildPaymentFailedEmail({
 	if (charge === undefined) {
 		throw new PermanentError(`Invoice ${unpaidInvoiceId} has no charges`);
 	}
-	const { cardExpiryMonth, cardExpiryYear } = paymentMethod;
+	const { cardExpiryMonth, cardExpiryYear } = paymentMethod ?? {};
 
 	return buildEmailMessage(
 		emailAddress,
@@ -59,8 +59,8 @@ export function buildPaymentFailedEmail({
 		{
 			subscriber_id: subscriptionNumber,
 			product: charge.ProductName,
-			payment_method: paymentMethod.type,
-			card_type: paymentMethod.cardType ?? '',
+			payment_method: paymentMethod?.type ?? '',
+			card_type: paymentMethod?.cardType ?? '',
 			card_expiry_date:
 				cardExpiryMonth !== undefined && cardExpiryYear !== undefined
 					? `${String(cardExpiryMonth).padStart(2, '0')}/${cardExpiryYear}`

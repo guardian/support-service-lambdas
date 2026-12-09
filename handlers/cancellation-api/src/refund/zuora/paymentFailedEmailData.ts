@@ -69,7 +69,7 @@ export async function getPaymentFailedEmailData(
 		subscriptionNumber: SubscriptionNumber;
 		accountNumber: string;
 		unpaidInvoiceId: string;
-		failedPaymentId: string;
+		failedPaymentId?: string;
 	},
 ): Promise<PaymentFailedEmailData> {
 	const account = await queryOne(
@@ -88,17 +88,10 @@ export async function getPaymentFailedEmailData(
 	if (!account.sfContactId__c) {
 		throw new PermanentError('The account has no Salesforce contact');
 	}
-	// the failed payment's method, as the customer may have changed their default since
-	const { PaymentMethodId } = await queryOne(
-		zuoraClient,
-		zoql`select PaymentMethodId from Payment where Id = ${failedPaymentId}`,
-		paymentSchema,
-	);
-	const paymentMethod = await queryOne(
-		zuoraClient,
-		zoql`select Type, CreditCardType, CreditCardExpirationMonth, CreditCardExpirationYear from PaymentMethod where Id = ${PaymentMethodId}`,
-		paymentMethodSchema,
-	);
+	const paymentMethod =
+		failedPaymentId === undefined
+			? undefined
+			: await getFailedPaymentMethod(zuoraClient, failedPaymentId);
 	const invoiceItems = await doQueryWithPageLimit(
 		zuoraClient,
 		zoql`select ProductName, ChargeAmount, ServiceStartDate, ServiceEndDate from InvoiceItem where InvoiceId = ${unpaidInvoiceId} and SubscriptionNumber = ${subscriptionNumber}`,
@@ -113,7 +106,7 @@ export async function getPaymentFailedEmailData(
 		emailAddress: contact.WorkEmail,
 		firstName: contact.FirstName,
 		lastName: contact.LastName,
-		paymentMethod: {
+		paymentMethod: paymentMethod && {
 			type: paymentMethod.Type,
 			cardType: paymentMethod.CreditCardType ?? undefined,
 			cardExpiryMonth: paymentMethod.CreditCardExpirationMonth ?? undefined,
@@ -121,4 +114,21 @@ export async function getPaymentFailedEmailData(
 		},
 		invoiceItems,
 	};
+}
+
+async function getFailedPaymentMethod(
+	zuoraClient: ZuoraClient,
+	failedPaymentId: string,
+) {
+	// the failed payment's method, as the customer may have changed their default since
+	const { PaymentMethodId } = await queryOne(
+		zuoraClient,
+		zoql`select PaymentMethodId from Payment where Id = ${failedPaymentId}`,
+		paymentSchema,
+	);
+	return queryOne(
+		zuoraClient,
+		zoql`select Type, CreditCardType, CreditCardExpirationMonth, CreditCardExpirationYear from PaymentMethod where Id = ${PaymentMethodId}`,
+		paymentMethodSchema,
+	);
 }
