@@ -10,7 +10,7 @@ import { PermanentError } from '../permanentError';
 import {
 	planSettledRefund,
 	type ReconciliationPlan,
-	refundBasisSchema,
+	refundInvoiceIdsSchema,
 	settlementSnapshotSchema,
 } from '../reconciliationPlan';
 import { getRefundKey } from '../refundKey';
@@ -34,7 +34,7 @@ const createRefundInputSchema = z.object({
 	subscriptionNumber: subscriptionNumberSchema,
 	cancellationOrderNumber: orderNumberSchema,
 	cancellationEffectiveDate: z.iso.date(),
-	refundBasis: refundBasisSchema,
+	refundInvoiceIds: refundInvoiceIdsSchema,
 	settlement: settlementSnapshotSchema,
 });
 
@@ -44,7 +44,7 @@ export const handler = async (event: unknown) => {
 	logger.mutableAddContext(input.subscriptionNumber);
 	const { invoiceIds, refunds } = planSettledRefund(
 		input.cancellationEffectiveDate,
-		input.refundBasis,
+		input.refundInvoiceIds,
 		input.settlement,
 	);
 	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());

@@ -160,7 +160,7 @@ it('resumes a batch without reissuing the completed refund and returns only the 
 		await expect(
 			handler({
 				...state,
-				refundBasis: { invoiceIds: ['invoice-1', 'invoice-2'] },
+				refundInvoiceIds: ['invoice-1', 'invoice-2'],
 				settlement: [
 					{
 						id: 'invoice-1',

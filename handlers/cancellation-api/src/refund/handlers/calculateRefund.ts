@@ -5,7 +5,7 @@ import { stageFromEnvironment } from '@modules/stage';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getRecentInvoiceSummary } from '../../cancel/cancellationDates';
 import { PermanentError } from '../permanentError';
-import { type RefundBasis, serviceStart } from '../reconciliationPlan';
+import { serviceStart } from '../reconciliationPlan';
 import { refundWorkflowInputSchema } from '../refundWorkflowInput';
 import { parseStepInput } from './stepInput';
 
@@ -30,8 +30,8 @@ export const handler = async (event: unknown) => {
 	logger.mutableAddContext(input.subscriptionNumber);
 	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());
 	return {
-		refundBasis: calculateRefundBasis(
-			input,
+		refundInvoiceIds: selectRefundInvoiceIds(
+			input.cancellationEffectiveDate,
 			await getRecentInvoiceSummary(
 				zuoraClient,
 				input.subscriptionNumber,
@@ -41,18 +41,13 @@ export const handler = async (event: unknown) => {
 	};
 };
 
-export function calculateRefundBasis(
-	{
-		cancellationEffectiveDate: effectiveDate,
-	}: Pick<
-		z.infer<typeof calculateRefundInputSchema>,
-		'cancellationEffectiveDate'
-	>,
+export function selectRefundInvoiceIds(
+	effectiveDate: string,
 	{
 		postedInvoices,
 		subscriptionInvoiceItems: items,
 	}: Awaited<ReturnType<typeof getRecentInvoiceSummary>>,
-): RefundBasis {
+): string[] {
 	const invoiceIds = postedInvoices
 		.filter(({ id }) => serviceStart(items, id) >= effectiveDate)
 		.map(({ id }) => id);
@@ -61,5 +56,5 @@ export function calculateRefundBasis(
 			'Refund periods do not cover consecutive latest invoices',
 		);
 	}
-	return { invoiceIds };
+	return invoiceIds;
 }

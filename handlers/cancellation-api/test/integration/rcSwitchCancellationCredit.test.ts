@@ -14,7 +14,7 @@ import { singleTriggerDate } from '@modules/zuora/orders/orderActions';
 import { executeOrderRequest } from '@modules/zuora/orders/orderRequests';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getRecentInvoiceSummary } from '../../src/cancel/cancellationDates';
-import { calculateRefundBasis } from '../../src/refund/handlers/calculateRefund';
+import { selectRefundInvoiceIds } from '../../src/refund/handlers/calculateRefund';
 import { generateAndPostNegativeInvoice } from '../../src/refund/zuora/negativeInvoice';
 import { createTestContext } from './helpers/testContext';
 
@@ -87,13 +87,7 @@ it('selects the net switch invoice rather than the gross cancellation credit in 
 			'No upgrade invoice',
 		);
 		expect(upgrade.id).not.toBe(fixture.invoice.id);
-		const basis = calculateRefundBasis(
-			{
-				cancellationEffectiveDate: date,
-			},
-			summary,
-		);
-		expect(basis.invoiceIds).toEqual([upgrade.id]);
+		expect(selectRefundInvoiceIds(date, summary)).toEqual([upgrade.id]);
 		const negative = await fixture.getInvoice(credit);
 		expect(-negative.amount).toBeGreaterThan(upgrade.amount);
 		logger.log(

@@ -13,22 +13,21 @@ import {
 } from '../paymentSettlement';
 import { PermanentError } from '../permanentError';
 import {
-	type RefundBasis,
-	refundBasisSchema,
+	refundInvoiceIdsSchema,
 	serviceStart,
 	type SettlementSnapshot,
 } from '../reconciliationPlan';
 import { refundWorkflowInputSchema } from '../refundWorkflowInput';
 import { getLatestInvoicePayment } from '../zuora/invoicePayment';
 import { assertInvoicesOnlyForSubscription } from '../zuora/singleSubscriptionInvoices';
-import { calculateRefundBasis } from './calculateRefund';
+import { selectRefundInvoiceIds } from './calculateRefund';
 import { parseStepInput } from './stepInput';
 
 const checkPaymentSettlementInputSchema = refundWorkflowInputSchema
 	.omit({ accountNumber: true })
 	.extend({
 		negativeInvoiceId: z.string().min(1).optional(),
-		refundBasis: refundBasisSchema.optional(),
+		refundInvoiceIds: refundInvoiceIdsSchema.optional(),
 		cancellationEffectiveDate:
 			refundWorkflowInputSchema.shape.cancellationEffectiveDate.optional(),
 		status: z.enum(['Pending', 'Settled', 'Failed']).optional(),
@@ -42,7 +41,7 @@ export type CheckPaymentSettlementOutput = {
 	status: PaymentSettlementStatus;
 	cancellationEffectiveDate?: string;
 	settlement: SettlementSnapshot | null;
-	refundBasis?: RefundBasis;
+	refundInvoiceIds?: string[];
 	paymentId?: null;
 };
 
@@ -69,11 +68,11 @@ async function migrateLegacySettlementState(
 ): Promise<
 	Pick<
 		CheckPaymentSettlementOutput,
-		'cancellationEffectiveDate' | 'refundBasis' | 'paymentId'
+		'cancellationEffectiveDate' | 'refundInvoiceIds' | 'paymentId'
 	>
 > {
 	if (input.cancellationEffectiveDate !== undefined) {
-		if (input.refundDue && input.refundBasis === undefined) {
+		if (input.refundDue && input.refundInvoiceIds === undefined) {
 			throw new PermanentError('Missing refund calculation at settlement');
 		}
 		return {};
@@ -107,8 +106,8 @@ async function migrateLegacySettlementState(
 		cancellationEffectiveDate,
 		// TODO:delete comment - Clear the stale ID while keeping the old graph's $exists(paymentId) choice working.
 		paymentId: null,
-		refundBasis: input.refundDue
-			? calculateRefundBasis({ cancellationEffectiveDate }, summary)
+		refundInvoiceIds: input.refundDue
+			? selectRefundInvoiceIds(cancellationEffectiveDate, summary)
 			: undefined,
 	};
 }
@@ -135,7 +134,7 @@ export async function checkPaymentSettlement(
 	const { postedInvoices, subscriptionInvoiceItems: items } = summary;
 	const migrated = await migrateLegacySettlementState(client, input, summary);
 	const refundInvoiceIds = new Set(
-		(migrated.refundBasis ?? input.refundBasis)?.invoiceIds,
+		migrated.refundInvoiceIds ?? input.refundInvoiceIds,
 	);
 	const inScope = postedInvoices.filter(
 		(invoice, index) =>

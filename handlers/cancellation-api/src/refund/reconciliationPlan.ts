@@ -4,12 +4,10 @@ import { toPence } from './money';
 import { PermanentError } from './permanentError';
 import type { SubscriptionInvoiceItem } from './subscriptionInvoiceItem';
 
-export const refundBasisSchema = z.object({
-	invoiceIds: z.array(z.string()),
-});
+export const refundInvoiceIdsSchema = z.array(z.string());
 
-export type RefundBasis = z.infer<typeof refundBasisSchema>;
-export type ReconciliationPlan = RefundBasis & {
+export type ReconciliationPlan = {
+	invoiceIds: string[];
 	refunds: Array<{ invoiceId: string; paymentId: string; amount: number }>;
 };
 
@@ -28,7 +26,7 @@ export type SettlementSnapshot = z.infer<typeof settlementSnapshotSchema>;
 
 export function planSettledRefund(
 	effectiveDate: string,
-	basis: RefundBasis,
+	refundInvoiceIds: string[],
 	invoices: SettlementSnapshot,
 ): ReconciliationPlan {
 	if (
@@ -45,8 +43,8 @@ export function planSettledRefund(
 		({ serviceStart }) => serviceStart >= effectiveDate,
 	);
 	if (
-		affected.length !== basis.invoiceIds.length ||
-		affected.some(({ id }, index) => id !== basis.invoiceIds[index])
+		affected.length !== refundInvoiceIds.length ||
+		affected.some(({ id }, index) => id !== refundInvoiceIds[index])
 	) {
 		throw new PermanentError(
 			'The invoices affected by the cancellation changed during settlement',

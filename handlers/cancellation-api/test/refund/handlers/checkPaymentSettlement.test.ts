@@ -4,7 +4,7 @@ import { getOrder } from '@modules/zuora/orders/getOrder';
 import type { GetInvoiceItemsResponse } from '@modules/zuora/types';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getRecentInvoiceSummary } from '../../../src/cancel/cancellationDates';
-import { calculateRefundBasis } from '../../../src/refund/handlers/calculateRefund';
+import { selectRefundInvoiceIds } from '../../../src/refund/handlers/calculateRefund';
 import {
 	checkPaymentSettlement,
 	handler,
@@ -290,8 +290,8 @@ it('checks ownership before disabling AutoPay anywhere in the window', async () 
 const refundInput = { ...input, refundDue: true, negativeInvoiceId: 'credit' };
 
 async function prepareRefund(cancellationEffectiveDate = latestPeriod) {
-	return calculateRefundBasis(
-		{ ...refundInput, cancellationEffectiveDate },
+	return selectRefundInvoiceIds(
+		cancellationEffectiveDate,
 		await getRecentInvoiceSummary(
 			client,
 			input.subscriptionNumber,
@@ -301,11 +301,11 @@ async function prepareRefund(cancellationEffectiveDate = latestPeriod) {
 }
 
 async function planObservedRefund(cancellationEffectiveDate = latestPeriod) {
-	const refundBasis = await prepareRefund(cancellationEffectiveDate);
+	const refundInvoiceIds = await prepareRefund(cancellationEffectiveDate);
 	const result = await checkPaymentSettlement(client, {
 		...refundInput,
 		cancellationEffectiveDate,
-		refundBasis,
+		refundInvoiceIds,
 	});
 	if (result.settlement === null) {
 		throw new Error('Expected terminal settlement');
@@ -314,13 +314,13 @@ async function planObservedRefund(cancellationEffectiveDate = latestPeriod) {
 		...result,
 		reconciliationPlan: planSettledRefund(
 			cancellationEffectiveDate,
-			refundBasis,
+			refundInvoiceIds,
 			result.settlement,
 		),
 	};
 }
 
-it('fills in the legacy refund basis once when a refund wait wakes', async () => {
+it('fills in the legacy refund invoice IDs once when a refund wait wakes', async () => {
 	order(latestPeriod);
 	invoices(
 		[item('latest', latestPeriod, 12), item('credit', latestPeriod, -12)],
@@ -340,7 +340,7 @@ it('fills in the legacy refund basis once when a refund wait wakes', async () =>
 	expect(first).toMatchObject({
 		status: 'Pending',
 		cancellationEffectiveDate: latestPeriod,
-		refundBasis: { invoiceIds: ['latest'] },
+		refundInvoiceIds: ['latest'],
 	});
 	const next = await checkPaymentSettlement(client, {
 		...refundInput,
@@ -350,7 +350,7 @@ it('fills in the legacy refund basis once when a refund wait wakes', async () =>
 		status: 'Settled',
 		settlement: [{ id: 'latest' }],
 	});
-	expect(next).not.toHaveProperty('refundBasis');
+	expect(next).not.toHaveProperty('refundInvoiceIds');
 	expect(next).not.toHaveProperty('cancellationEffectiveDate');
 	expect(getOrder).toHaveBeenCalledTimes(1);
 });
@@ -453,8 +453,8 @@ it('checks for a pending earlier debit on a zero-value refund and stops if it fa
 				gatewayState: 'FailedToSettle',
 			}),
 		);
-	const refundBasis = await prepareRefund();
-	const event = { ...refundInput, refundBasis };
+	const refundInvoiceIds = await prepareRefund();
+	const event = { ...refundInput, refundInvoiceIds };
 	await expect(checkPaymentSettlement(client, event)).resolves.toMatchObject({
 		status: 'Pending',
 	});
@@ -463,7 +463,7 @@ it('checks for a pending earlier debit on a zero-value refund and stops if it fa
 	expect(() =>
 		planSettledRefund(
 			event.cancellationEffectiveDate,
-			refundBasis,
+			refundInvoiceIds,
 			result.settlement ?? [],
 		),
 	).toThrow('would require reopening the cooling-off cancellation');
