@@ -1,8 +1,10 @@
+import { GuAlarm } from '@guardian/cdk/lib/constructs/cloudwatch';
 import type { GuStackProps } from '@guardian/cdk/lib/constructs/core';
 import { GuStack } from '@guardian/cdk/lib/constructs/core';
 import { GuStringParameter } from '@guardian/cdk/lib/constructs/core';
 import { GuLambdaFunction } from '@guardian/cdk/lib/constructs/lambda';
 import { type App, Duration, RemovalPolicy } from 'aws-cdk-lib';
+import { ComparisonOperator, MathExpression } from 'aws-cdk-lib/aws-cloudwatch';
 import {
 	AttributeType,
 	BillingMode,
@@ -132,6 +134,27 @@ export class SlotSpend extends GuStack {
 				),
 			},
 		);
+
+		const metricProps = { period: Duration.minutes(5), statistic: 'Sum' };
+
+		new GuAlarm(this, 'SlotSpendStateMachineAlarm', {
+			app: appName,
+			snsTopicName: `alarms-handler-topic-${this.stage}`,
+			metric: new MathExpression({
+				expression: 'failed + timedOut + aborted',
+				usingMetrics: {
+					failed: stateMachine.metricFailed(metricProps),
+					timedOut: stateMachine.metricTimedOut(metricProps),
+					aborted: stateMachine.metricAborted(metricProps),
+				},
+				period: metricProps.period,
+			}),
+			threshold: 1,
+			evaluationPeriods: 1,
+			comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+			alarmName: `${this.stage}: slot spend state machine execution failed`,
+			alarmDescription: `The slot spend state machine has failed, timed out or been aborted. This means the spend data may be out of date, which could cause inline1 tests to go over budget. The failed execution can be found in the Step Functions console. Future successful executions should bring spend data back up to date.`,
+		}).node.addDependency(stateMachine);
 
 		// Give ophan aws account permission to trigger the state machine (for airflow)
 		const ophanAccountId = new GuStringParameter(this, 'OphanAccountId', {
