@@ -147,8 +147,11 @@ describe('Supporter Plus cancellation rule', () => {
 				today,
 				lastPlanAddedDate: dayjs(lastPlanAddedDate),
 			});
-			expect(decision.backdate?.format('YYYY-MM-DD')).toBe(lastPlanAddedDate);
-			expect(decision.outcome).toEqual({
+			expect(decision.zuoraTiming).toEqual({
+				type: 'backdate',
+				effectiveDate: dayjs(lastPlanAddedDate),
+			});
+			expect(decision.customerOutcome).toEqual({
 				type: 'immediate',
 				willRefund: true,
 			});
@@ -158,26 +161,20 @@ describe('Supporter Plus cancellation rule', () => {
 	it.each(['2026-11-17', null, undefined])(
 		'schedules access end without a backdate when the last-plan-added date is %s',
 		(lastPlanAddedDate) => {
-			expect(
-				supporterPlus({
-					plan: plan(new Date('2027-01-01')),
-					today,
-					lastPlanAddedDate:
-						lastPlanAddedDate == null
-							? lastPlanAddedDate
-							: dayjs(lastPlanAddedDate),
-				}),
-			).toEqual({
-				outcome: { type: 'scheduled', accessEndDate: dayjs('2027-01-01') },
+			const decision = supporterPlus({
+				plan: plan(new Date('2027-01-01')),
+				today,
+				lastPlanAddedDate:
+					lastPlanAddedDate == null
+						? lastPlanAddedDate
+						: dayjs(lastPlanAddedDate),
+			});
+			expect(decision).toMatchObject({
+				customerOutcome: { type: 'scheduled' },
+				zuoraTiming: { type: 'paymentFailureSensitive' },
 			});
 		},
 	);
-
-	it('requires a charged-through date outside cooling-off', () => {
-		expect(() =>
-			supporterPlus({ plan: plan(null), today, lastPlanAddedDate: undefined }),
-		).toThrow('Missing chargedThroughDate for current Supporter Plus plan');
-	});
 
 	it('rejects an S+ discount rate plan before applying cooling-off', () => {
 		expect(() =>

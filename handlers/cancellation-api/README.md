@@ -14,17 +14,30 @@ Zuora, checks ownership when an identity ID is supplied, and makes no changes.
 Recurring Contributions and subscriptions with no current plan preview as
 immediate/no-refund. Supporter Plus preview applies the existing cooling-off
 rule: eligible cancellations are immediate with a planned refund; otherwise
-access ends on the subscription charge's paid-through date.
+access ends on the shared paid-through date unless the latest invoice is unpaid.
 Already-cancelled subscriptions and recognised products
 that preview doesn't support return 400.
 
-Execute still supports Recurring Contributions and subscriptions with no
-current plan only. It sends confirmation emails and cancellation events after
-cancelling in Zuora. Its customer-facing response is always immediate/no-refund.
+Execute supports Recurring Contributions, Supporter Plus, and subscriptions
+with no current plan. It sends confirmation emails and cancellation events
+after cancelling in Zuora. For Supporter Plus, an eligible cooling-off
+cancellation backdates to `LastPlanAddedDate__c`. Otherwise an unpaid latest
+invoice can trigger immediate cancellation without a refund; a paid
+cancellation is scheduled for the shared paid-through date. Both products
+require the current plan's charges to agree on a paid-through date when
+using that fallback. A missing date, conflicting dates, or a date at or
+before today after the noon bill-run deadline is an error.
 Do not connect real customer journeys yet.
 
 `immediate` means access ends today (entitlement updates usually propagate within
 a day); `scheduled` includes the future `accessEndDate`.
+
+Keep product-specific cancellation decisions in one catalogue rule per
+product under [`src/cancel/cancellationRules`](src/cancel/cancellationRules).
+Each rule keeps the default `customerOutcome` separate from `zuoraTiming`.
+Zuora can cancel today, use a product-rule backdate, or use the paid-through
+date unless there is payment failure. Shared code reads invoices and decides
+whether to start the workflow.
 
 | Operation                | Path                                                       |
 | ------------------------ | ---------------------------------------------------------- |
@@ -101,19 +114,16 @@ do not need a key.
 ## 2. Refund workflow
 
 A Step Functions state machine, `cancellation-api-refund-{stage}`, that settles
-the money after a subscription has been cancelled. For RC, execute starts it
-with `refundDue: false` after a confirmed order if it backdated to an unpaid
-invoice or the latest posted positive invoice is less than 30 days old and
-the account's current gateway indicates Direct Debit. The API constructs the
-state machine ARN from the stage and AWS caller account, resolved once on
-the first workflow start. Local integration tests stub the start;
-deployed CODE runs use the real workflow.
+the money after a subscription has been cancelled. After a confirmed RC or
+S+ order, execute starts it if the order backdated to an unpaid invoice
+or the latest posted positive invoice is less than 30 days old and the
+account's current gateway indicates Direct Debit. S+ also starts it when a
+cooling-off refund is due. The API does not look up payments to decide whether
+to start the workflow; the workflow checks actual settlement.
 
-For the later S+ execute integration, the planned trigger is a refund due or a
-latest posted positive invoice that `getPaymentSettlementStatus` does not classify
-as `Settled`, regardless of payment method. This includes unpaid card invoices,
-not just unsettled Direct Debit. See the
-[discussion on #3993](https://github.com/guardian/support-service-lambdas/pull/3993#issuecomment-7415233147).
+The API constructs the state machine ARN from the stage and AWS caller
+account, resolved once on the first workflow start. Local integration tests
+stub the start; deployed CODE runs use the real workflow.
 
 Input (see `src/refund/refundWorkflowInput.ts`):
 
@@ -130,7 +140,10 @@ Input (see `src/refund/refundWorkflowInput.ts`):
 1. If a refund is due, generate and post the cancellation (negative) invoice, and calculate the refund: the total,
    including tax, of the invoice being refunded. If it's zero, just balance the invoices.
 2. Select the latest posted positive invoice. If a refund is due and its invoice ID doesn't match, stop for manual
-   recovery. Verify that the invoice belongs only to the cancelled
+   recovery. If an immediately previous posted net-positive invoice exists,
+   require zero balance and confirmed payment settlement. Otherwise stop for
+   manual recovery without waiting or changing its AutoPay.
+   Verify that the latest invoice belongs only to the cancelled
    subscription, then turn off invoice AutoPay and read the latest payment.
    Use the amount and balance from selection to decide whether to finish,
    wait, or backdate.

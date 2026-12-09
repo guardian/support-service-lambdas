@@ -12,13 +12,19 @@ type RuleInput<P extends ProductKey> = {
 	lastPlanAddedDate: ZuoraSubscription['LastPlanAddedDate__c'];
 };
 
+type ImmediateCancellation = { type: 'immediate'; willRefund: boolean };
+
 export type CancellationOutcome =
-	| { type: 'immediate'; willRefund: boolean }
+	| ImmediateCancellation
 	| { type: 'scheduled'; accessEndDate: Dayjs };
 
-type CancellationDecision = {
-	outcome: CancellationOutcome;
-	backdate?: Dayjs;
+export type CancellationDecision = {
+	emailProductType: string;
+	customerOutcome: ImmediateCancellation | { type: 'scheduled' };
+	zuoraTiming:
+		| { type: 'cancelToday' }
+		| { type: 'backdate'; effectiveDate: Dayjs }
+		| { type: 'paymentFailureSensitive' };
 };
 
 export type CancellationRule<P extends ProductKey> = (
@@ -40,11 +46,15 @@ export function getCancellationDecision<P extends ProductKey>(
 	today: Dayjs,
 ): CancellationDecision {
 	if (plan === undefined) {
-		return { outcome: { type: 'immediate', willRefund: false } };
+		return {
+			customerOutcome: { type: 'immediate', willRefund: false },
+			zuoraTiming: { type: 'cancelToday' },
+			emailProductType: 'Subscription',
+		};
 	}
 	const { productKey } = plan;
-	const rules: CancellationCatalog = cancellationCatalog;
-	const rule = rules[productKey];
+	const catalog: CancellationCatalog = cancellationCatalog;
+	const rule = catalog[productKey];
 	if (rule === undefined) {
 		throw new ValidationError(
 			`Cancellation api not supported for ${productKey}`,

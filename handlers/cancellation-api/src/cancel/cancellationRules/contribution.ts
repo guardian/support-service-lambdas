@@ -1,5 +1,7 @@
 import type { CancellationRule } from './cancellationCatalog';
 
 export const contribution: CancellationRule<'Contribution'> = () => ({
-	outcome: { type: 'immediate', willRefund: false },
+	emailProductType: 'Contribution',
+	customerOutcome: { type: 'immediate', willRefund: false },
+	zuoraTiming: { type: 'paymentFailureSensitive' },
 });
