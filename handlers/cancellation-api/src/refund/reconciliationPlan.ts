@@ -6,6 +6,29 @@ import type { SubscriptionInvoiceItem } from './subscriptionInvoiceItem';
 
 export const refundInvoiceIdsSchema = z.array(z.string());
 
+export function selectRefundInvoiceIds(
+	effectiveDate: string,
+	{
+		postedInvoices,
+		subscriptionInvoiceItems,
+	}: {
+		postedInvoices: Array<{ id: string }>;
+		subscriptionInvoiceItems: SubscriptionInvoiceItem[];
+	},
+): string[] {
+	const invoiceIds = postedInvoices
+		.filter(
+			({ id }) => serviceStart(subscriptionInvoiceItems, id) >= effectiveDate,
+		)
+		.map(({ id }) => id);
+	if (invoiceIds.some((id, index) => id !== postedInvoices[index]?.id)) {
+		throw new PermanentError(
+			'Refund periods do not cover consecutive latest invoices',
+		);
+	}
+	return invoiceIds;
+}
+
 export type ReconciliationPlan = {
 	invoiceIds: string[];
 	refunds: Array<{ invoiceId: string; paymentId: string; amount: number }>;

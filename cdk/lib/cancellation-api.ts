@@ -91,11 +91,11 @@ export class CancellationApi extends SrStack {
 			'generateCancellationInvoice',
 			'generates and posts the negative invoice for a cancellation',
 		);
-		const calculateRefundLambda = refundLambda(
+		const legacyCalculateCreditLambda = refundLambda(
 			'CalculateRefundLambda',
 			'calculate-refund',
 			'calculateRefund',
-			'calculates the refund (or credit) for a cancelled subscription',
+			'accepts the credit handoff from migrated refund executions',
 		);
 		const checkPaymentSettlementLambda = refundLambda(
 			'CheckPaymentSettlementLambda',
@@ -196,9 +196,7 @@ export class CancellationApi extends SrStack {
 		const refundDue = step(
 			'GenerateCancellationInvoice',
 			generateCancellationInvoiceLambda,
-		)
-			.next(step('CalculateRefund', calculateRefundLambda))
-			.next(checkPaymentSettlement);
+		).next(checkPaymentSettlement);
 
 		const stateMachine = new StateMachine(this, 'RefundStateMachine', {
 			stateMachineName: getNameWithStage(this, 'refund'),
@@ -215,6 +213,9 @@ export class CancellationApi extends SrStack {
 					.otherwise(checkPaymentSettlement),
 			),
 		});
+
+		// Temporary - can be deleted in 14 days. Migrated waiters keep their old graph and may still invoke CalculateCredit.
+		legacyCalculateCreditLambda.grantInvoke(stateMachine.role);
 
 		const metricProps = { period: Duration.minutes(5), statistic: 'Sum' };
 		new SrLambdaAlarm(this, 'RefundStateMachineFailureAlarm', {

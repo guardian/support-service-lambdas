@@ -139,17 +139,17 @@ Input (see `src/refund/refundWorkflowInput.ts`):
 }
 ```
 
-1. If a refund is due, generate and post the cancellation credit, then
-   calculate the affected periods using the confirmed effective date passed
-   by the API. A £0 refund
-   still proceeds to settlement.
+1. If a refund is due, generate and post the cancellation credit. A £0
+   refund still proceeds to settlement.
 2. Check posted net-positive invoices for the subscription in the 40-day window
-   ending on the request date, plus newer invoices, the refund periods and any
-   older latest unpaid invoice. Verify ownership before disabling invoice AutoPay. If
-   any payment is pending, wait 24 hours and check again.
-3. For a refund, select the consecutive periods removed by the confirmed
-   order and refund their successful payments. An earlier failure
-   that would change the confirmed date requires manual recovery.
+   ending on the request date, plus newer invoices and the latest invoice if
+   still owed. Verify ownership before disabling invoice AutoPay. If any
+   payment is pending, wait 24 hours and check again. On the refund path,
+   select the affected invoice IDs by effective date from the same invoice
+   history.
+3. Refund successful payments on the selected invoices. An earlier failure
+   that would change the confirmed date, or a selected invoice outside the
+   settlement checks, requires manual recovery.
    With no refund due, backdate and bill only for a clear run of failed
    invoices starting with the latest. Pass those unpaid invoice IDs directly
    to balancing. An earlier failure followed by a paid
@@ -182,8 +182,7 @@ for the detailed rules.
 flowchart TD
     start(["Start"]) --> due{"Refund due?"}
     due -->|"yes"| gen["GenerateCancellationInvoice"]
-    gen --> calc["CalculateRefund"]
-    calc --> check["CheckPaymentSettlement"]
+    gen --> check["CheckPaymentSettlement"]
     due -->|"no"| check
     check --> status{"Payment?"}
     status -->|"Pending"| wait["Wait 24h"]
@@ -202,7 +201,7 @@ flowchart TD
     classDef task fill:#0d47a1,stroke:#002171,color:#ffffff,font-weight:bold
     classDef terminal fill:#1b5e20,stroke:#003300,color:#ffffff,font-weight:bold
     classDef decision fill:#e65100,stroke:#ac1900,color:#ffffff,font-weight:bold
-    class gen,calc,check,refund,balance,wait,backdate,email task
+    class gen,check,refund,balance,wait,backdate,email task
     class start,done,error terminal
     class due,status,failed decision
 ```

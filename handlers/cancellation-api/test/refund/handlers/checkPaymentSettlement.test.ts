@@ -3,8 +3,6 @@ import { disableInvoiceAutoPay, getInvoiceItems } from '@modules/zuora/invoice';
 import { getOrder } from '@modules/zuora/orders/getOrder';
 import type { GetInvoiceItemsResponse } from '@modules/zuora/types';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
-import { getRecentInvoiceSummary } from '../../../src/cancel/cancellationDates';
-import { selectRefundInvoiceIds } from '../../../src/refund/handlers/calculateRefund';
 import {
 	checkPaymentSettlement,
 	handler,
@@ -289,38 +287,25 @@ it('checks ownership before disabling AutoPay anywhere in the window', async () 
 
 const refundInput = { ...input, refundDue: true, negativeInvoiceId: 'credit' };
 
-async function prepareRefund(cancellationEffectiveDate = latestPeriod) {
-	return selectRefundInvoiceIds(
-		cancellationEffectiveDate,
-		await getRecentInvoiceSummary(
-			client,
-			input.subscriptionNumber,
-			dayjs(input.cancellationBillingDate),
-		),
-	);
-}
-
 async function planObservedRefund(cancellationEffectiveDate = latestPeriod) {
-	const refundInvoiceIds = await prepareRefund(cancellationEffectiveDate);
 	const result = await checkPaymentSettlement(client, {
 		...refundInput,
 		cancellationEffectiveDate,
-		refundInvoiceIds,
 	});
-	if (result.settlement === null) {
-		throw new Error('Expected terminal settlement');
+	if (result.settlement === null || result.refundInvoiceIds === undefined) {
+		throw new Error('Expected terminal refund settlement');
 	}
 	return {
 		...result,
 		reconciliationPlan: planSettledRefund(
 			cancellationEffectiveDate,
-			refundInvoiceIds,
+			result.refundInvoiceIds,
 			result.settlement,
 		),
 	};
 }
 
-it('fills in the legacy refund invoice IDs once when a refund wait wakes', async () => {
+it('recovers the legacy date once and selects refund invoice IDs once settlement is terminal', async () => {
 	order(latestPeriod);
 	invoices(
 		[item('latest', latestPeriod, 12), item('credit', latestPeriod, -12)],
@@ -340,8 +325,8 @@ it('fills in the legacy refund invoice IDs once when a refund wait wakes', async
 	expect(first).toMatchObject({
 		status: 'Pending',
 		cancellationEffectiveDate: latestPeriod,
-		refundInvoiceIds: ['latest'],
 	});
+	expect(first).not.toHaveProperty('refundInvoiceIds');
 	const next = await checkPaymentSettlement(client, {
 		...refundInput,
 		...first,
@@ -349,24 +334,48 @@ it('fills in the legacy refund invoice IDs once when a refund wait wakes', async
 	expect(next).toMatchObject({
 		status: 'Settled',
 		settlement: [{ id: 'latest' }],
+		refundInvoiceIds: ['latest'],
 	});
-	expect(next).not.toHaveProperty('refundInvoiceIds');
 	expect(next).not.toHaveProperty('cancellationEffectiveDate');
 	expect(getOrder).toHaveBeenCalledTimes(1);
 });
 
 it('rejects a missing effective date outside a pending legacy execution', async () => {
-	invoices([], []);
 	await expect(
-		checkPaymentSettlement(client, {
-			...input,
-			cancellationEffectiveDate: undefined,
-		}),
-	).rejects.toThrow(
-		'Missing cancellation effective date outside settlement migration',
-	);
+		handler({ ...input, cancellationEffectiveDate: undefined }),
+	).rejects.toBeInstanceOf(PermanentError);
 	expect(getOrder).not.toHaveBeenCalled();
 	expect(disableInvoiceAutoPay).not.toHaveBeenCalled();
+});
+
+it('selects refund invoices without a previously selected list or an order number', async () => {
+	invoices(
+		[item('latest', latestPeriod, 12), item('credit', latestPeriod, -12)],
+		[posted('latest', latestPeriod, 0)],
+	);
+	const env = jest.replaceProperty(process, 'env', {
+		...process.env,
+		STAGE: 'CODE',
+	});
+	const create = jest.spyOn(ZuoraClient, 'create').mockResolvedValue(client);
+	try {
+		await expect(
+			handler({
+				subscriptionNumber: input.subscriptionNumber,
+				cancellationBillingDate: input.cancellationBillingDate,
+				cancellationEffectiveDate: latestPeriod,
+				refundDue: true,
+				negativeInvoiceId: 'credit',
+			}),
+		).resolves.toMatchObject({
+			status: 'Settled',
+			refundInvoiceIds: ['latest'],
+		});
+		expect(getOrder).not.toHaveBeenCalled();
+	} finally {
+		create.mockRestore();
+		env.restore();
+	}
 });
 
 it('selects both paid periods removed by the order', async () => {
@@ -394,6 +403,24 @@ it('selects both paid periods removed by the order', async () => {
 			],
 		},
 	});
+	expect(getSubscriptionInvoiceItems).toHaveBeenCalledTimes(1);
+	expect(getOrder).not.toHaveBeenCalled();
+});
+
+it('leaves an out-of-window refund candidate out of settlement and refuses to refund an incomplete set', async () => {
+	invoices(
+		[
+			item('older', olderPeriod, 12),
+			item('latest', latestPeriod, 12),
+			item('credit', olderPeriod, -24),
+		],
+		[posted('older', '2026-10-15', 0), posted('latest', latestPeriod, 0)],
+	);
+	await expect(planObservedRefund(olderPeriod)).rejects.toThrow(
+		'The invoices affected by the cancellation changed during settlement',
+	);
+	expect(getLatestInvoicePayment).toHaveBeenCalledWith(client, 'latest');
+	expect(getLatestInvoicePayment).not.toHaveBeenCalledWith(client, 'older');
 });
 
 it('refunds only the cash paid on a switch, not the old product credit', async () => {
@@ -453,17 +480,16 @@ it('checks for a pending earlier debit on a zero-value refund and stops if it fa
 				gatewayState: 'FailedToSettle',
 			}),
 		);
-	const refundInvoiceIds = await prepareRefund();
-	const event = { ...refundInput, refundInvoiceIds };
+	const event = refundInput;
 	await expect(checkPaymentSettlement(client, event)).resolves.toMatchObject({
 		status: 'Pending',
 	});
 	const result = await checkPaymentSettlement(client, event);
-	expect(result.status).toBe('Settled');
+	expect(result).toMatchObject({ status: 'Settled', refundInvoiceIds: [] });
 	expect(() =>
 		planSettledRefund(
 			event.cancellationEffectiveDate,
-			refundInvoiceIds,
+			result.refundInvoiceIds ?? [],
 			result.settlement ?? [],
 		),
 	).toThrow('would require reopening the cooling-off cancellation');
