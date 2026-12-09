@@ -976,9 +976,6 @@ importers:
       '@aws-sdk/client-dynamodb':
         specifier: ^3.940.0
         version: 3.1058.0
-      '@aws-sdk/util-dynamodb':
-        specifier: ^3.940.0
-        version: 3.996.2(@aws-sdk/client-dynamodb@3.1058.0)
       '@google-cloud/bigquery':
         specifier: ^7.9.3
         version: 7.9.4

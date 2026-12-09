@@ -1,5 +1,4 @@
 import { DynamoDBClient, QueryCommand } from '@aws-sdk/client-dynamodb';
-import { unmarshall } from '@aws-sdk/util-dynamodb';
 import { stageFromEnvironment } from '@modules/stage';
 
 export const handler = async () => {
@@ -21,9 +20,7 @@ export const handler = async () => {
 	});
 
 	const response = await dynamoClient.send(getLiveTestNamesCommand);
+	const testNames = response.Items?.map((test) => test.name?.S);
 
-	response.Items?.map((item) => console.log(unmarshall(item).name));
-	const names = response.Items?.map((item) => item.name?.S);
-
-	return Promise.resolve({ testNames: names });
+	return Promise.resolve({ testNames });
 };

@@ -5,41 +5,41 @@ import {
 } from '@aws-sdk/client-dynamodb';
 import { stageFromEnvironment } from '@modules/stage';
 
-interface Row {
+interface Test {
 	channel: string;
 	test_name: string;
 	total_spend: number;
 }
 
 interface Payload {
-	rows: Row[];
+	tests: Test[];
 }
 
 const dynamoClient = new DynamoDBClient({});
 const slotSpendTableName = `slot-spend-${stageFromEnvironment()}`;
 const channelTestsTableName = `support-admin-console-channel-tests-${stageFromEnvironment()}`;
 
-const updateSlotSpendTable = async (row: Row) => {
+const updateSlotSpendTable = async (test: Test) => {
 	const slotSpendUpdateCommand = new UpdateItemCommand({
 		TableName: slotSpendTableName,
 		Key: {
-			channel: { S: row.channel },
-			testName: { S: row.test_name },
+			channel: { S: test.channel },
+			testName: { S: test.test_name },
 		},
 		UpdateExpression: 'SET spend = :spend',
 		ExpressionAttributeValues: {
-			':spend': { N: row.total_spend.toString() },
+			':spend': { N: test.total_spend.toString() },
 		},
 	});
 	await dynamoClient.send(slotSpendUpdateCommand);
 };
 
-const getBudgetFromChannelTestsTable = async (row: Row) => {
+const getBudgetFromChannelTestsTable = async (test: Test) => {
 	const channelTestsGetCommand = new GetItemCommand({
 		TableName: channelTestsTableName,
 		Key: {
 			channel: { S: 'Inline1' },
-			name: { S: row.test_name },
+			name: { S: test.test_name },
 		},
 		ProjectionExpression: 'variants',
 	});
@@ -47,12 +47,12 @@ const getBudgetFromChannelTestsTable = async (row: Row) => {
 	return Number(response.Item?.variants?.L?.[0]?.M?.budget?.N);
 };
 
-const updateChannelTestsTable = async (row: Row) => {
+const updateChannelTestsTable = async (test: Test) => {
 	const channelTestsUpdateCommand = new UpdateItemCommand({
 		TableName: channelTestsTableName,
 		Key: {
 			channel: { S: 'Inline1' },
-			name: { S: row.test_name },
+			name: { S: test.test_name },
 		},
 		UpdateExpression: 'SET #status = :status',
 		ExpressionAttributeNames: {
@@ -67,12 +67,12 @@ const updateChannelTestsTable = async (row: Row) => {
 
 export const handler = async (event: Payload) => {
 	await Promise.all(
-		event.rows.map(async (row) => {
-			await updateSlotSpendTable(row);
-			const budget = await getBudgetFromChannelTestsTable(row);
+		event.tests.map(async (test) => {
+			await updateSlotSpendTable(test);
+			const budget = await getBudgetFromChannelTestsTable(test);
 			if (!isNaN(budget)) {
-				if (row.total_spend > budget) {
-					await updateChannelTestsTable(row);
+				if (test.total_spend > budget) {
+					await updateChannelTestsTable(test);
 				}
 			}
 		}),
