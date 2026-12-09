@@ -26,7 +26,7 @@ object CreateOrderRequest {
       subscriptions = List(
         OrderSubscription(
           subscriptionNumber = subscription.subscriptionNumber,
-          orderActions = termsAndConditionsAction(update, orderDate).toList :+ addProductAction(
+          orderActions = termsAndConditionsAction(update).toList :+ addProductAction(
             update.productAddition,
           ),
         ),
@@ -36,11 +36,10 @@ object CreateOrderRequest {
 
   private def termsAndConditionsAction(
       update: SubscriptionUpdate,
-      orderDate: LocalDate,
   ): Option[TermsAndConditionsOrderAction] =
     update.extendedTermEndDate.map { extendedTermEndDate =>
       TermsAndConditionsOrderAction(
-        triggerDates = TriggerDate.allOn(orderDate),
+        triggerDates = productTriggerDates(update.productAddition),
         termsAndConditions = TermsAndConditions(
           lastTerm = LastTerm(
             termType = TermType.Termed,
@@ -52,11 +51,7 @@ object CreateOrderRequest {
 
   private def addProductAction(productAddition: CreditProductAddition): AddProductOrderAction =
     AddProductOrderAction(
-      triggerDates = List(
-        TriggerDate(TriggerDateName.ContractEffective, productAddition.contractEffectiveDate),
-        TriggerDate(TriggerDateName.ServiceActivation, productAddition.serviceActivationDate),
-        TriggerDate(TriggerDateName.CustomerAcceptance, productAddition.customerAcceptanceDate),
-      ),
+      triggerDates = productTriggerDates(productAddition),
       addProduct = ProductToAdd(
         productRatePlanId = productAddition.productRatePlanId,
         chargeOverrides = List(
@@ -72,6 +67,13 @@ object CreateOrderRequest {
           ),
         ),
       ),
+    )
+
+  private def productTriggerDates(productAddition: CreditProductAddition): List[TriggerDate] =
+    List(
+      TriggerDate(TriggerDateName.ContractEffective, productAddition.contractEffectiveDate),
+      TriggerDate(TriggerDateName.ServiceActivation, productAddition.serviceActivationDate),
+      TriggerDate(TriggerDateName.CustomerAcceptance, productAddition.customerAcceptanceDate),
     )
 
   implicit val encoder: Encoder[CreateOrderRequest] = Encoder.instance { request =>
