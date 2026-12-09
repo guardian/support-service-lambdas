@@ -532,7 +532,7 @@ lazy val `soft-opt-in-consent-setter` = lambdaProject(
 lazy val `sf-emails-to-s3-exporter` = lambdaProject(
   "sf-emails-to-s3-exporter",
   "Runs regularly to retrieve emails from Salesforce and save as json in S3",
-  Seq(circe, circeParser, scalajHttp, awsS3, awsSecretsManager, upickle),
+  Seq(circe, circeParser, scalajHttp, awsS3, awsSecretsManager, upickle, scalatest),
   Seq(`effects-s3`, `effects-cloudwatch`),
 )
 

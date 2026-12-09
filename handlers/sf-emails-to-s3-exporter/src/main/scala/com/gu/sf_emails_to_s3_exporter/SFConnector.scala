@@ -13,7 +13,10 @@ object SFConnector extends LazyLogging {
 
   val salesforceApiVersion = "54.0"
 
-  case class SfAuthDetails(access_token: String, instance_url: String)
+  case class SfAuthDetails(accessToken: String, instanceUrl: String)
+
+  implicit val sfAuthDetailsDecoder: Decoder[SfAuthDetails] =
+    Decoder.forProduct2("access_token", "instance_url")(SfAuthDetails.apply)
 
   def getRecordsFromSF[A: Decoder](
       sfAuthDetails: SfAuthDetails,
@@ -23,10 +26,10 @@ object SFConnector extends LazyLogging {
   ): Either[Error, A] = {
     logger.info("Getting records from sf...")
 
-    val responseBody = Http(s"${sfAuthDetails.instance_url}/services/data/$sfApiVersion/query/")
+    val responseBody = Http(s"${sfAuthDetails.instanceUrl}/services/data/$sfApiVersion/query/")
       .param("q", query)
       .option(HttpOptions.readTimeout(30000))
-      .header("Authorization", s"Bearer ${sfAuthDetails.access_token}")
+      .header("Authorization", s"Bearer ${sfAuthDetails.accessToken}")
       .header("Sforce-Query-Options", s"batchSize=$batchSize")
       .method("GET")
       .asString
@@ -64,19 +67,20 @@ object SFConnector extends LazyLogging {
 
     safely(
       Http(s"${salesforceConfig.authUrl}/services/oauth2/token")
-        .postForm(
-          Seq(
-            "grant_type" -> "password",
-            "client_id" -> salesforceConfig.clientId,
-            "client_secret" -> salesforceConfig.clientSecret,
-            "username" -> salesforceConfig.userName,
-            "password" -> s"${salesforceConfig.password}${salesforceConfig.token}",
-          ),
-        )
+        .postForm(authParameters(salesforceConfig))
         .asString
         .body,
     )
   }
+
+  private[sf_emails_to_s3_exporter] def authParameters(
+      salesforceConfig: SalesforceConfig,
+  ): Seq[(String, String)] =
+    Seq(
+      "grant_type" -> "client_credentials",
+      "client_id" -> salesforceConfig.clientId,
+      "client_secret" -> salesforceConfig.clientSecret,
+    )
 
   def deleteQueueItemsInSf(
       sfAuthDetails: SfAuthDetails,
@@ -84,11 +88,11 @@ object SFConnector extends LazyLogging {
   ): Either[Error, Seq[WritebackToSFResponse.WritebackResponse]] = {
     logger.info("Deleting async process records from sf...")
 
-    val responseBody = Http(s"${sfAuthDetails.instance_url}/services/data/v$salesforceApiVersion/composite/sobjects")
+    val responseBody = Http(s"${sfAuthDetails.instanceUrl}/services/data/v$salesforceApiVersion/composite/sobjects")
       .param("ids", recordIds.mkString(","))
       .param("allOrNone", "false")
       .option(HttpOptions.readTimeout(30000))
-      .header("Authorization", s"Bearer ${sfAuthDetails.access_token}")
+      .header("Authorization", s"Bearer ${sfAuthDetails.accessToken}")
       .method("DELETE")
       .asString
       .body
@@ -102,8 +106,8 @@ object SFConnector extends LazyLogging {
       requestType: String,
   ): Either[Error, Seq[WritebackToSFResponse.WritebackResponse]] = {
 
-    val responseBody = Http(s"${sfAuthDetails.instance_url}/services/data/v$salesforceApiVersion/composite/sobjects")
-      .header("Authorization", s"Bearer ${sfAuthDetails.access_token}")
+    val responseBody = Http(s"${sfAuthDetails.instanceUrl}/services/data/v$salesforceApiVersion/composite/sobjects")
+      .header("Authorization", s"Bearer ${sfAuthDetails.accessToken}")
       .option(HttpOptions.readTimeout(30000))
       .header("Content-Type", "application/json")
       .put(jsonBody)
