@@ -69,10 +69,11 @@ export const handler = async (event: Payload) => {
 	await Promise.all(
 		event.rows.map(async (row) => {
 			await updateSlotSpendTable(row);
-
 			const budget = await getBudgetFromChannelTestsTable(row);
-			if (row.total_spend > budget) {
-				await updateChannelTestsTable(row);
+			if (!isNaN(budget)) {
+				if (row.total_spend > budget) {
+					await updateChannelTestsTable(row);
+				}
 			}
 		}),
 	);
