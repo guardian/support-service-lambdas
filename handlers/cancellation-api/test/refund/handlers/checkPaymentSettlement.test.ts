@@ -4,10 +4,7 @@ import { getOrder } from '@modules/zuora/orders/getOrder';
 import type { GetInvoiceItemsResponse } from '@modules/zuora/types';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getRecentInvoiceSummary } from '../../../src/cancel/cancellationDates';
-import {
-	calculateReconciliation,
-	calculateRefundBasis,
-} from '../../../src/refund/handlers/calculateRefund';
+import { calculateRefundBasis } from '../../../src/refund/handlers/calculateRefund';
 import {
 	checkPaymentSettlement,
 	handler,
@@ -470,36 +467,4 @@ it('checks for a pending earlier debit on a zero-value refund and stops if it fa
 			result.settlement ?? [],
 		),
 	).toThrow('would require reopening the cooling-off cancellation');
-});
-
-it('calculates the credit using the replacement order date passed in state', async () => {
-	invoices(
-		[
-			item('older', olderPeriod, 12),
-			item('latest', latestPeriod, 12),
-			item('credit', olderPeriod, -12),
-			item('credit', latestPeriod, -12),
-		],
-		[posted('older', olderPeriod, 12), posted('latest', latestPeriod, 12)],
-	);
-	jest.mocked(getLatestInvoicePayment).mockResolvedValue(undefined);
-	const { settlement } = await checkPaymentSettlement(client, input);
-	const summary = await getRecentInvoiceSummary(
-		client,
-		input.subscriptionNumber,
-		dayjs(input.cancellationBillingDate),
-	);
-	expect(
-		calculateReconciliation(
-			{
-				...input,
-				cancellationEffectiveDate: olderPeriod,
-				settlement: settlement ?? undefined,
-			},
-			summary,
-		),
-	).toEqual({
-		invoiceIdsToBalance: ['latest', 'older'],
-	});
-	expect(getOrder).not.toHaveBeenCalled();
 });

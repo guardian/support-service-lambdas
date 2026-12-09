@@ -8,15 +8,12 @@ import { deleteAccount } from '@modules/zuora/account';
 import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
 import { cancelSubscription } from '@modules/zuora/orders/cancelSubscription';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
-import {
-	getPaymentBasedCancellationTiming,
-	getRecentInvoiceSummary,
-} from '../../src/cancel/cancellationDates';
+import { getPaymentBasedCancellationTiming } from '../../src/cancel/cancellationDates';
 import { backdateFailedPayments } from '../../src/refund/handlers/backdateCancellation';
 import { balanceInvoices } from '../../src/refund/handlers/balanceInvoices';
-import { calculateReconciliation } from '../../src/refund/handlers/calculateRefund';
 import { checkPaymentSettlement } from '../../src/refund/handlers/checkPaymentSettlement';
 import { refundWorkflowInputSchema } from '../../src/refund/refundWorkflowInput';
+import { getSubscriptionCancellation } from '../../src/refund/zuora/subscriptionCancellation';
 import { createTestContext } from './helpers/testContext';
 
 it('locally backdates and reconciles two consecutive unpaid invoices in Zuora CODE', async () => {
@@ -80,30 +77,23 @@ it('locally backdates and reconciles two consecutive unpaid invoices in Zuora CO
 		const backdate = { ...input, settlement: state.settlement };
 		const result = await backdateFailedPayments(client, backdate, today);
 		expect(result.backdated).toBe(true);
-		expect(result.cancellationEffectiveDate).toBe(
-			startDate.format('YYYY-MM-DD'),
-		);
+		await expect(
+			getSubscriptionCancellation(client, input.subscriptionNumber),
+		).resolves.toMatchObject({
+			subscriptionEndDate: startDate.format('YYYY-MM-DD'),
+		});
 		expect(await backdateFailedPayments(client, backdate, today)).toEqual(
 			result,
 		);
 		logger.log(
 			'Replaced cancellation order and reused its posted credit on retry',
 		);
-		const calculation = calculateReconciliation(
-			{ ...backdate, ...result },
-			await getRecentInvoiceSummary(client, input.subscriptionNumber, today),
-		);
-		const { invoiceIdsToBalance } = calculation;
-		expect(invoiceIdsToBalance).toEqual([monthTwo, monthOne]);
-		if (invoiceIdsToBalance === undefined) {
-			throw new Error('Missing invoices to balance');
-		}
+		expect(result.invoiceIdsToBalance).toEqual([monthTwo, monthOne]);
 		await balanceInvoices(
 			client,
 			{
 				...input,
-				negativeInvoiceId: result.negativeInvoiceId,
-				invoiceIdsToBalance,
+				...result,
 			},
 			today,
 		);

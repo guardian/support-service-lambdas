@@ -44,7 +44,6 @@ type BackdateCancellationInput = Omit<
 
 export type BackdateCancellationOutput = {
 	backdated: boolean;
-	cancellationEffectiveDate: string;
 	// credits the unpaid invoice
 	creditInvoiceId: string;
 };
@@ -75,17 +74,16 @@ export async function backdateFailedPayments(
 		today,
 	);
 	const failure = selectFailedPeriods(input.settlement);
-	const { backdated, creditInvoiceId, cancellationEffectiveDate } =
-		await backdateCancellation(
-			zuoraClient,
-			{ ...input, unpaidInvoiceId: failure.invoiceId, failure },
-			today,
-			items,
-		);
+	const { backdated, creditInvoiceId } = await backdateCancellation(
+		zuoraClient,
+		{ ...input, unpaidInvoiceId: failure.invoiceId, failure },
+		today,
+		items,
+	);
 	return {
 		backdated,
 		negativeInvoiceId: creditInvoiceId,
-		cancellationEffectiveDate,
+		invoiceIdsToBalance: failure.invoiceIds,
 		invoiceId: failure.invoiceId,
 		paymentId: failure.paymentId,
 	};
@@ -193,14 +191,6 @@ export async function backdateCancellation(
 			completedOrderResponseSchema,
 		);
 	}
-	const cancellationEffectiveDate =
-		plan.action === 'none'
-			? subscriptionEndDate
-			: unpaidPeriodStart.format('YYYY-MM-DD');
-	if (cancellationEffectiveDate == null) {
-		throw new PermanentError('Missing confirmed cancellation date');
-	}
-
 	// runs even if no backdating was needed: if GenerateCancellationInvoice already
 	// created the credit invoice, there is nothing left to bill and it is reused
 	const creditInvoiceId = await generateAndPostNegativeInvoice(zuoraClient, {
@@ -211,6 +201,5 @@ export async function backdateCancellation(
 	return {
 		backdated: plan.backdated,
 		creditInvoiceId,
-		cancellationEffectiveDate,
 	};
 }

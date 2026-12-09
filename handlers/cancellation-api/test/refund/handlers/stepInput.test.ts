@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { handler as backdate } from '../../../src/refund/handlers/backdateCancellation';
 import { handler as balance } from '../../../src/refund/handlers/balanceInvoices';
 import { handler as calculateCredit } from '../../../src/refund/handlers/calculateRefund';
@@ -40,5 +41,20 @@ describe('parseStepInput', () => {
 	);
 	it('throws a PermanentError for invalid input', () => {
 		expect(() => parseStepInput(schema, {})).toThrow(PermanentError);
+	});
+
+	it('lets the legacy CalculateCredit state pass through the backdate handoff without creating a Zuora client', async () => {
+		const create = jest.spyOn(ZuoraClient, 'create');
+		try {
+			await expect(
+				calculateCredit({
+					status: 'Failed',
+					invoiceIdsToBalance: ['invoice-1'],
+				}),
+			).resolves.toEqual({});
+			expect(create).not.toHaveBeenCalled();
+		} finally {
+			create.mockRestore();
+		}
 	});
 });

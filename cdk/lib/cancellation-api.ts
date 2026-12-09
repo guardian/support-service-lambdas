@@ -178,9 +178,9 @@ export class CancellationApi extends SrStack {
 				)
 				.when(
 					when('$states.input.status = "Failed"'),
-					step('BackdateCancellation', backdateCancellationLambda)
-						.next(step('CalculateCredit', calculateRefundLambda))
-						.next(balanceInvoices),
+					step('BackdateCancellation', backdateCancellationLambda).next(
+						balanceInvoices,
+					),
 					{ comment: 'Failed' },
 				)
 				.when(

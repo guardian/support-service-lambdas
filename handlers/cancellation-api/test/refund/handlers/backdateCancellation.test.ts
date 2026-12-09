@@ -3,7 +3,10 @@ import { ZuoraError } from '@modules/zuora/errors/zuoraError';
 import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
 import { executeOrderRequest } from '@modules/zuora/orders/orderRequests';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
-import { backdateCancellation } from '../../../src/refund/handlers/backdateCancellation';
+import {
+	backdateCancellation,
+	backdateFailedPayments,
+} from '../../../src/refund/handlers/backdateCancellation';
 import { subscriptionInvoiceItemSchema } from '../../../src/refund/subscriptionInvoiceItem';
 import {
 	deleteOrder,
@@ -66,7 +69,6 @@ describe('backdateCancellation', () => {
 		expect(await backdateCancellation(zuoraClient, input, today)).toEqual({
 			backdated: true,
 			creditInvoiceId: 'credit',
-			cancellationEffectiveDate: '2026-10-01',
 		});
 		expect(deleteOrder).toHaveBeenCalledWith(zuoraClient, 'O-00123456');
 		const [, request] = jest.mocked(executeOrderRequest).mock.calls[0] ?? [];
@@ -81,12 +83,21 @@ describe('backdateCancellation', () => {
 		});
 	});
 
-	it('backdates once for the selected consecutive unpaid invoices and checks for other debt', async () => {
-		jest.mocked(orderExists).mockResolvedValue(true);
-		jest.mocked(getSubscriptionCancellation).mockResolvedValue({
-			status: 'Cancelled',
-			subscriptionEndDate: '2026-11-12',
-		});
+	it('hands off only the verified unpaid invoices, including on a retry after re-cancelling', async () => {
+		jest
+			.mocked(orderExists)
+			.mockResolvedValueOnce(true)
+			.mockResolvedValueOnce(false);
+		jest
+			.mocked(getSubscriptionCancellation)
+			.mockResolvedValueOnce({
+				status: 'Cancelled',
+				subscriptionEndDate: '2026-11-12',
+			})
+			.mockResolvedValueOnce({
+				status: 'Cancelled',
+				subscriptionEndDate: '2026-10-05',
+			});
 		jest.mocked(getSubscriptionInvoiceItems).mockResolvedValue(
 			['older', 'unpaid', 'latest'].map((InvoiceId) =>
 				subscriptionInvoiceItemSchema.parse({
@@ -98,24 +109,49 @@ describe('backdateCancellation', () => {
 				}),
 			),
 		);
-		await expect(
-			backdateCancellation(
-				zuoraClient,
+		const event = {
+			...input,
+			settlement: [
 				{
-					...input,
-					failure: {
-						effectiveDate: '2026-10-05',
-						invoiceIds: ['latest', 'unpaid'],
-					},
+					id: 'latest',
+					serviceStart: '2026-11-05',
+					status: 'Failed',
+					amount: 12,
+					balance: 12,
 				},
+				{
+					id: 'unpaid',
+					serviceStart: '2026-10-05',
+					status: 'Failed',
+					amount: 12,
+					balance: 12,
+				},
+				{
+					id: 'older',
+					serviceStart: '2026-09-05',
+					status: 'Settled',
+					amount: 12,
+					balance: 0,
+					payment: { id: 'paid', amount: 12 },
+				},
+			] as const,
+		};
+		const backdate = () =>
+			backdateFailedPayments(
+				zuoraClient,
+				{ ...event, settlement: [...event.settlement] },
 				today,
-			),
-		).resolves.toEqual({
+			);
+		const result = await backdate();
+		expect(result).toEqual({
 			backdated: true,
-			creditInvoiceId: 'credit',
-			cancellationEffectiveDate: '2026-10-05',
+			negativeInvoiceId: 'credit',
+			invoiceIdsToBalance: ['latest', 'unpaid'],
+			invoiceId: 'unpaid',
 		});
+		await expect(backdate()).resolves.toEqual(result);
 		expect(getUnpaidInvoiceIds).toHaveBeenCalledWith(zuoraClient, ['older']);
+		expect(deleteOrder).toHaveBeenCalledTimes(1);
 		expect(executeOrderRequest).toHaveBeenCalledTimes(1);
 		expect(
 			jest.mocked(executeOrderRequest).mock.calls[0]?.[1].subscriptions[0],
@@ -166,7 +202,6 @@ describe('backdateCancellation', () => {
 		expect(await backdateCancellation(zuoraClient, input, today)).toEqual({
 			backdated: true,
 			creditInvoiceId: 'credit',
-			cancellationEffectiveDate: '2026-10-01',
 		});
 		expect(deleteOrder).not.toHaveBeenCalled();
 		expect(executeOrderRequest).toHaveBeenCalledTimes(1);
@@ -182,7 +217,6 @@ describe('backdateCancellation', () => {
 		expect(await backdateCancellation(zuoraClient, input, today)).toEqual({
 			backdated: false,
 			creditInvoiceId: 'credit',
-			cancellationEffectiveDate: '2026-09-25',
 		});
 		expect(deleteOrder).not.toHaveBeenCalled();
 		expect(executeOrderRequest).not.toHaveBeenCalled();

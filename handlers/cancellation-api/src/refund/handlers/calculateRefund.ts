@@ -1,66 +1,45 @@
 import dayjs from 'dayjs';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { logger } from '@modules/logger/logger';
 import { stageFromEnvironment } from '@modules/stage';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getRecentInvoiceSummary } from '../../cancel/cancellationDates';
 import { PermanentError } from '../permanentError';
-import {
-	planSettledRefund,
-	type RefundBasis,
-	serviceStart,
-	settlementSnapshotSchema,
-} from '../reconciliationPlan';
+import { type RefundBasis, serviceStart } from '../reconciliationPlan';
 import { refundWorkflowInputSchema } from '../refundWorkflowInput';
 import { parseStepInput } from './stepInput';
 
-const calculateRefundInputSchema = refundWorkflowInputSchema
-	.pick({
-		subscriptionNumber: true,
-		cancellationBillingDate: true,
-		cancellationEffectiveDate: true,
-		refundDue: true,
-	})
-	.extend({ settlement: settlementSnapshotSchema.optional() });
+const calculateRefundInputSchema = refundWorkflowInputSchema.pick({
+	subscriptionNumber: true,
+	cancellationBillingDate: true,
+	cancellationEffectiveDate: true,
+});
+
+const legacyCreditHandoffSchema = z.object({
+	status: z.literal('Failed'),
+	invoiceIdsToBalance: z.array(z.string().min(1)).min(1),
+});
 
 export const handler = async (event: unknown) => {
 	logger.resetContext();
+	// Old graphs still invoke CalculateCredit; balancing already has the IDs - this line can be deleted after 14 days
+	if (legacyCreditHandoffSchema.safeParse(event).success) {
+		return {};
+	}
 	const input = parseStepInput(calculateRefundInputSchema, event);
 	logger.mutableAddContext(input.subscriptionNumber);
 	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());
-	return calculateReconciliation(
-		input,
-		await getRecentInvoiceSummary(
-			zuoraClient,
-			input.subscriptionNumber,
-			dayjs(input.cancellationBillingDate),
+	return {
+		refundBasis: calculateRefundBasis(
+			input,
+			await getRecentInvoiceSummary(
+				zuoraClient,
+				input.subscriptionNumber,
+				dayjs(input.cancellationBillingDate),
+			),
 		),
-	);
+	};
 };
-
-export function calculateReconciliation(
-	input: z.infer<typeof calculateRefundInputSchema>,
-	summary: Awaited<ReturnType<typeof getRecentInvoiceSummary>>,
-) {
-	const basis = calculateRefundBasis(input, summary);
-	if (input.refundDue) {
-		return { refundBasis: basis };
-	}
-	if (input.settlement === undefined) {
-		throw new PermanentError('Missing settlement results after backdating');
-	}
-	const plan = planSettledRefund(
-		input.cancellationEffectiveDate,
-		basis,
-		input.settlement,
-	);
-	if (plan.refunds.length > 0) {
-		throw new PermanentError(
-			'Payment failure backdate would undo a paid period',
-		);
-	}
-	return { invoiceIdsToBalance: plan.invoiceIds };
-}
 
 export function calculateRefundBasis(
 	{

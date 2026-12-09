@@ -2717,14 +2717,7 @@ exports[`The Cancellation api stack matches the snapshot 1`] = `
                   "Arn",
                 ],
               },
-              ""},"CalculateCredit":{"Next":"BalanceInvoices","Retry":[{"ErrorEquals":["PermanentError"],"MaxAttempts":0},{"ErrorEquals":["States.ALL"],"IntervalSeconds":60,"MaxAttempts":30,"BackoffRate":2,"MaxDelaySeconds":3600}],"Type":"Task","Output":"{% $merge([$states.input, $states.result]) %}","Resource":"",
-              {
-                "Fn::GetAtt": [
-                  "CalculateRefundLambda0081A960",
-                  "Arn",
-                ],
-              },
-              ""},"BackdateCancellation":{"Next":"CalculateCredit","Retry":[{"ErrorEquals":["PermanentError"],"MaxAttempts":0},{"ErrorEquals":["States.ALL"],"IntervalSeconds":60,"MaxAttempts":30,"BackoffRate":2,"MaxDelaySeconds":3600}],"Type":"Task","Output":"{% $merge([$states.input, $states.result]) %}","Resource":"",
+              ""},"BackdateCancellation":{"Next":"BalanceInvoices","Retry":[{"ErrorEquals":["PermanentError"],"MaxAttempts":0},{"ErrorEquals":["States.ALL"],"IntervalSeconds":60,"MaxAttempts":30,"BackoffRate":2,"MaxDelaySeconds":3600}],"Type":"Task","Output":"{% $merge([$states.input, $states.result]) %}","Resource":"",
               {
                 "Fn::GetAtt": [
                   "BackdateCancellationLambdaF9568FC2",
@@ -3053,32 +3046,6 @@ exports[`The Cancellation api stack matches the snapshot 1`] = `
               "Resource": [
                 {
                   "Fn::GetAtt": [
-                    "CalculateRefundLambda0081A960",
-                    "Arn",
-                  ],
-                },
-                {
-                  "Fn::Join": [
-                    "",
-                    [
-                      {
-                        "Fn::GetAtt": [
-                          "CalculateRefundLambda0081A960",
-                          "Arn",
-                        ],
-                      },
-                      ":*",
-                    ],
-                  ],
-                },
-              ],
-            },
-            {
-              "Action": "lambda:InvokeFunction",
-              "Effect": "Allow",
-              "Resource": [
-                {
-                  "Fn::GetAtt": [
                     "BackdateCancellationLambdaF9568FC2",
                     "Arn",
                   ],
@@ -3116,6 +3083,32 @@ exports[`The Cancellation api stack matches the snapshot 1`] = `
                       {
                         "Fn::GetAtt": [
                           "CreateRefundLambda8E81CB7F",
+                          "Arn",
+                        ],
+                      },
+                      ":*",
+                    ],
+                  ],
+                },
+              ],
+            },
+            {
+              "Action": "lambda:InvokeFunction",
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "CalculateRefundLambda0081A960",
+                    "Arn",
+                  ],
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      {
+                        "Fn::GetAtt": [
+                          "CalculateRefundLambda0081A960",
                           "Arn",
                         ],
                       },
@@ -6326,14 +6319,7 @@ exports[`The Cancellation api stack matches the snapshot 2`] = `
                   "Arn",
                 ],
               },
-              ""},"CalculateCredit":{"Next":"BalanceInvoices","Retry":[{"ErrorEquals":["PermanentError"],"MaxAttempts":0},{"ErrorEquals":["States.ALL"],"IntervalSeconds":60,"MaxAttempts":30,"BackoffRate":2,"MaxDelaySeconds":3600}],"Type":"Task","Output":"{% $merge([$states.input, $states.result]) %}","Resource":"",
-              {
-                "Fn::GetAtt": [
-                  "CalculateRefundLambda0081A960",
-                  "Arn",
-                ],
-              },
-              ""},"BackdateCancellation":{"Next":"CalculateCredit","Retry":[{"ErrorEquals":["PermanentError"],"MaxAttempts":0},{"ErrorEquals":["States.ALL"],"IntervalSeconds":60,"MaxAttempts":30,"BackoffRate":2,"MaxDelaySeconds":3600}],"Type":"Task","Output":"{% $merge([$states.input, $states.result]) %}","Resource":"",
+              ""},"BackdateCancellation":{"Next":"BalanceInvoices","Retry":[{"ErrorEquals":["PermanentError"],"MaxAttempts":0},{"ErrorEquals":["States.ALL"],"IntervalSeconds":60,"MaxAttempts":30,"BackoffRate":2,"MaxDelaySeconds":3600}],"Type":"Task","Output":"{% $merge([$states.input, $states.result]) %}","Resource":"",
               {
                 "Fn::GetAtt": [
                   "BackdateCancellationLambdaF9568FC2",
@@ -6662,32 +6648,6 @@ exports[`The Cancellation api stack matches the snapshot 2`] = `
               "Resource": [
                 {
                   "Fn::GetAtt": [
-                    "CalculateRefundLambda0081A960",
-                    "Arn",
-                  ],
-                },
-                {
-                  "Fn::Join": [
-                    "",
-                    [
-                      {
-                        "Fn::GetAtt": [
-                          "CalculateRefundLambda0081A960",
-                          "Arn",
-                        ],
-                      },
-                      ":*",
-                    ],
-                  ],
-                },
-              ],
-            },
-            {
-              "Action": "lambda:InvokeFunction",
-              "Effect": "Allow",
-              "Resource": [
-                {
-                  "Fn::GetAtt": [
                     "BackdateCancellationLambdaF9568FC2",
                     "Arn",
                   ],
@@ -6725,6 +6685,32 @@ exports[`The Cancellation api stack matches the snapshot 2`] = `
                       {
                         "Fn::GetAtt": [
                           "CreateRefundLambda8E81CB7F",
+                          "Arn",
+                        ],
+                      },
+                      ":*",
+                    ],
+                  ],
+                },
+              ],
+            },
+            {
+              "Action": "lambda:InvokeFunction",
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "CalculateRefundLambda0081A960",
+                    "Arn",
+                  ],
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      {
+                        "Fn::GetAtt": [
+                          "CalculateRefundLambda0081A960",
                           "Arn",
                         ],
                       },

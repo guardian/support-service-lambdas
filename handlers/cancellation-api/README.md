@@ -151,8 +151,8 @@ Input (see `src/refund/refundWorkflowInput.ts`):
    order and refund their successful payments. An earlier failure
    that would change the confirmed date requires manual recovery.
    With no refund due, backdate and bill only for a clear run of failed
-   invoices starting with the latest. Pass the confirmed effective date
-   from that order to credit calculation. An earlier failure followed by a paid
+   invoices starting with the latest. Pass those unpaid invoice IDs directly
+   to balancing. An earlier failure followed by a paid
    period, or a billed order that cannot be moved, requires manual recovery.
 4. Pass only the selected invoice IDs to balancing, which verifies invoice
    ownership and clears the balances on those invoices and their credit.
@@ -193,8 +193,7 @@ flowchart TD
     refund --> balance
     status -->|"Safe failed periods"| backdate["BackdateCancellation"]
     check -->|"Unsafe"| error(["PermanentError"])
-    backdate --> credit["CalculateCredit"]
-    credit --> balance
+    backdate --> balance
     balance --> failed{"Backdated after a failed payment?"}
     failed -->|"yes"| email["SendPaymentFailedEmail"]
     failed -->|"no"| done
@@ -203,7 +202,7 @@ flowchart TD
     classDef task fill:#0d47a1,stroke:#002171,color:#ffffff,font-weight:bold
     classDef terminal fill:#1b5e20,stroke:#003300,color:#ffffff,font-weight:bold
     classDef decision fill:#e65100,stroke:#ac1900,color:#ffffff,font-weight:bold
-    class gen,calc,check,refund,balance,wait,backdate,credit,email task
+    class gen,calc,check,refund,balance,wait,backdate,email task
     class start,done,error terminal
     class due,status,failed decision
 ```
