@@ -20,6 +20,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Support",
     "isDeliveryProduct": false,
+    "productFamily": "Contribution",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -70,6 +71,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Digital plus",
     "isDeliveryProduct": false,
+    "productFamily": "DigitalSubscription",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -229,6 +231,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Guardian Ad-Lite",
     "isDeliveryProduct": false,
+    "productFamily": "GuardianAdLite",
     "ratePlans": {
       "Monthly": {
         "billingPeriod": "Month",
@@ -254,6 +257,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "stripe",
     "customerFacingName": "Guardian Patron",
     "isDeliveryProduct": false,
+    "productFamily": "GuardianPatron",
     "ratePlans": {
       "GuardianPatron": {
         "billingPeriod": "Month",
@@ -275,6 +279,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Guardian Weekly",
     "isDeliveryProduct": true,
+    "productFamily": "GuardianWeekly",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -546,6 +551,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Guardian Weekly",
     "isDeliveryProduct": true,
+    "productFamily": "GuardianWeekly",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -773,6 +779,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Guardian Weekly",
     "isDeliveryProduct": true,
+    "productFamily": "GuardianWeekly",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -829,6 +836,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Guardian Weekly",
     "isDeliveryProduct": true,
+    "productFamily": "GuardianWeekly",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -893,6 +901,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Guardian Weekly",
     "isDeliveryProduct": true,
+    "productFamily": "GuardianWeekly",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -957,6 +966,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Newspaper Home Delivery",
     "isDeliveryProduct": true,
+    "productFamily": "Newspaper",
     "ratePlans": {
       "Discount": {
         "billingPeriod": "Month",
@@ -1226,6 +1236,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Newspaper Home Delivery",
     "isDeliveryProduct": true,
+    "productFamily": "Newspaper",
     "ratePlans": {
       "Discount": {
         "billingPeriod": "Month",
@@ -1425,6 +1436,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Newspaper Voucher",
     "isDeliveryProduct": true,
+    "productFamily": "Newspaper",
     "ratePlans": {
       "Discount": {
         "billingPeriod": "Month",
@@ -1694,6 +1706,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "stripe",
     "customerFacingName": "Support just once",
     "isDeliveryProduct": false,
+    "productFamily": "OneTimeContribution",
     "ratePlans": {
       "OneTime": {
         "billingPeriod": "OneTime",
@@ -1715,6 +1728,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Partner Membership",
     "isDeliveryProduct": false,
+    "productFamily": "PartnerMembership",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -1801,6 +1815,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Patron",
     "isDeliveryProduct": false,
+    "productFamily": "Patron",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -2011,6 +2026,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Newspaper Subscription Card",
     "isDeliveryProduct": true,
+    "productFamily": "Newspaper",
     "ratePlans": {
       "Discount": {
         "billingPeriod": "Month",
@@ -2280,6 +2296,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Supporter Membership",
     "isDeliveryProduct": false,
+    "productFamily": "SupporterMembership",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -2414,6 +2431,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "All-access digital",
     "isDeliveryProduct": false,
+    "productFamily": "SupporterPlus",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -2587,6 +2605,7 @@ exports[`generateProductCatalog function code Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Digital + print",
     "isDeliveryProduct": true,
+    "productFamily": "TierThree",
     "ratePlans": {
       "Discount": {
         "billingPeriod": "Month",
@@ -2815,6 +2834,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Support",
     "isDeliveryProduct": false,
+    "productFamily": "Contribution",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -2865,6 +2885,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Digital plus",
     "isDeliveryProduct": false,
+    "productFamily": "DigitalSubscription",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -3024,6 +3045,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Guardian Ad-Lite",
     "isDeliveryProduct": false,
+    "productFamily": "GuardianAdLite",
     "ratePlans": {
       "Monthly": {
         "billingPeriod": "Month",
@@ -3049,6 +3071,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "stripe",
     "customerFacingName": "Guardian Patron",
     "isDeliveryProduct": false,
+    "productFamily": "GuardianPatron",
     "ratePlans": {
       "GuardianPatron": {
         "billingPeriod": "Month",
@@ -3070,6 +3093,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Guardian Weekly",
     "isDeliveryProduct": true,
+    "productFamily": "GuardianWeekly",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -3341,6 +3365,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Guardian Weekly",
     "isDeliveryProduct": true,
+    "productFamily": "GuardianWeekly",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -3568,6 +3593,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Guardian Weekly",
     "isDeliveryProduct": true,
+    "productFamily": "GuardianWeekly",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -3624,6 +3650,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Guardian Weekly",
     "isDeliveryProduct": true,
+    "productFamily": "GuardianWeekly",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -3688,6 +3715,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Guardian Weekly",
     "isDeliveryProduct": true,
+    "productFamily": "GuardianWeekly",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -3752,6 +3780,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Newspaper Home Delivery",
     "isDeliveryProduct": true,
+    "productFamily": "Newspaper",
     "ratePlans": {
       "Discount": {
         "billingPeriod": "Month",
@@ -4021,6 +4050,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Newspaper Home Delivery",
     "isDeliveryProduct": true,
+    "productFamily": "Newspaper",
     "ratePlans": {
       "Discount": {
         "billingPeriod": "Month",
@@ -4220,6 +4250,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Newspaper Voucher",
     "isDeliveryProduct": true,
+    "productFamily": "Newspaper",
     "ratePlans": {
       "Discount": {
         "billingPeriod": "Month",
@@ -4489,6 +4520,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "stripe",
     "customerFacingName": "Support just once",
     "isDeliveryProduct": false,
+    "productFamily": "OneTimeContribution",
     "ratePlans": {
       "OneTime": {
         "billingPeriod": "OneTime",
@@ -4510,6 +4542,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Partner Membership",
     "isDeliveryProduct": false,
+    "productFamily": "PartnerMembership",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -4596,6 +4629,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Patron",
     "isDeliveryProduct": false,
+    "productFamily": "Patron",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -4806,6 +4840,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Newspaper Subscription Card",
     "isDeliveryProduct": true,
+    "productFamily": "Newspaper",
     "ratePlans": {
       "Discount": {
         "billingPeriod": "Month",
@@ -5075,6 +5110,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Supporter Membership",
     "isDeliveryProduct": false,
+    "productFamily": "SupporterMembership",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -5209,6 +5245,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "All-access digital",
     "isDeliveryProduct": false,
+    "productFamily": "SupporterPlus",
     "ratePlans": {
       "Annual": {
         "billingPeriod": "Annual",
@@ -5382,6 +5419,7 @@ exports[`generateProductCatalog function prod Generated product catalog matches 
     "billingSystem": "zuora",
     "customerFacingName": "Digital + print",
     "isDeliveryProduct": true,
+    "productFamily": "TierThree",
     "ratePlans": {
       "Discount": {
         "billingPeriod": "Month",

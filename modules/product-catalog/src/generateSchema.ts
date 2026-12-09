@@ -1,6 +1,7 @@
 import { distinct } from '@modules/arrayFunctions';
 import { getIfDefined, isNotNull } from '@modules/nullAndUndefined';
 import {
+	getProductFamily,
 	isDeliveryProduct,
 	supportsPromotions,
 } from '@modules/product-catalog/productCatalog';
@@ -95,6 +96,7 @@ const generateZuoraProductSchema = (
 		active: z.boolean(),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(${isDeliveryProduct(productKey)}),
+		productFamily: z.literal('${getProductFamily(productKey)}'),
 		ratePlans: z.object({
 			${ratePlanSchema},
 		}),

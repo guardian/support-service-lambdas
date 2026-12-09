@@ -108,6 +108,37 @@ export function getCustomerFacingName(productKey: ProductKey): string {
 	return customerFacingNameMapping[productKey];
 }
 
+// Products which are variants of one offering share a family. Every other product is its own family.
+const productFamilyMapping = {
+	GuardianAdLite: 'GuardianAdLite',
+	SupporterPlus: 'SupporterPlus',
+	TierThree: 'TierThree',
+	DigitalSubscription: 'DigitalSubscription',
+	HomeDelivery: 'Newspaper',
+	NationalDelivery: 'Newspaper',
+	NewspaperVoucher: 'Newspaper',
+	SubscriptionCard: 'Newspaper',
+	SupporterMembership: 'SupporterMembership',
+	PartnerMembership: 'PartnerMembership',
+	Patron: 'Patron',
+	GuardianPatron: 'GuardianPatron',
+	GuardianWeeklyDomestic: 'GuardianWeekly',
+	GuardianWeeklyRestOfWorld: 'GuardianWeekly',
+	GuardianWeeklyZoneA: 'GuardianWeekly',
+	GuardianWeeklyZoneB: 'GuardianWeekly',
+	GuardianWeeklyZoneC: 'GuardianWeekly',
+	Contribution: 'Contribution',
+	OneTimeContribution: 'OneTimeContribution',
+} as const satisfies Record<ProductKey, string>;
+
+export type ProductFamily = (typeof productFamilyMapping)[ProductKey];
+
+export function getProductFamily<P extends ProductKey>(
+	productKey: P,
+): (typeof productFamilyMapping)[P] {
+	return productFamilyMapping[productKey];
+}
+
 export type Product<P extends ProductKey> = ProductCatalog[P];
 
 // -------- Product Rate Plan --------
