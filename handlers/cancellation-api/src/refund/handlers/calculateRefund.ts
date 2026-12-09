@@ -14,9 +14,14 @@ import {
 import { refundWorkflowInputSchema } from '../refundWorkflowInput';
 import { parseStepInput } from './stepInput';
 
-const calculateRefundInputSchema = refundWorkflowInputSchema.extend({
-	settlement: settlementSnapshotSchema.optional(),
-});
+const calculateRefundInputSchema = refundWorkflowInputSchema
+	.pick({
+		subscriptionNumber: true,
+		cancellationBillingDate: true,
+		cancellationEffectiveDate: true,
+		refundDue: true,
+	})
+	.extend({ settlement: settlementSnapshotSchema.optional() });
 
 export const handler = async (event: unknown) => {
 	logger.resetContext();
@@ -54,7 +59,7 @@ export function calculateReconciliation(
 			'Payment failure backdate would undo a paid period',
 		);
 	}
-	return { reconciliationPlan: plan };
+	return { invoiceIdsToBalance: plan.invoiceIds };
 }
 
 export function calculateRefundBasis(

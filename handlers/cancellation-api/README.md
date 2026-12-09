@@ -154,7 +154,8 @@ Input (see `src/refund/refundWorkflowInput.ts`):
    invoices starting with the latest. Pass the confirmed effective date
    from that order to credit calculation. An earlier failure followed by a paid
    period, or a billed order that cannot be moved, requires manual recovery.
-4. Verify invoice ownership and balance the selected invoices and their credit.
+4. Pass only the selected invoice IDs to balancing, which verifies invoice
+   ownership and clears the balances on those invoices and their credit.
    Refund retries recognise completed refunds by order and payment. Send the
    failed-payment email when the cancellation moved earlier, even if the
    oldest unpaid invoice has no payment record.

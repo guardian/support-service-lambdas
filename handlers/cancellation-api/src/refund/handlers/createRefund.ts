@@ -9,7 +9,7 @@ import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { PermanentError } from '../permanentError';
 import {
 	planSettledRefund,
-	reconciliationPlanSchema,
+	type ReconciliationPlan,
 	refundBasisSchema,
 	settlementSnapshotSchema,
 } from '../reconciliationPlan';
@@ -30,44 +30,33 @@ export type CreateRefundOutput = {
 	refundId: string;
 };
 
-const plannedRefundInputSchema = z.object({
+const createRefundInputSchema = z.object({
 	subscriptionNumber: subscriptionNumberSchema,
 	cancellationOrderNumber: orderNumberSchema,
-	reconciliationPlan: reconciliationPlanSchema,
+	cancellationEffectiveDate: z.iso.date(),
+	refundBasis: refundBasisSchema,
+	settlement: settlementSnapshotSchema,
 });
-
-const createRefundInputSchema = plannedRefundInputSchema
-	.omit({ reconciliationPlan: true })
-	.extend({
-		cancellationEffectiveDate: z.iso.date(),
-		refundBasis: refundBasisSchema,
-		settlement: settlementSnapshotSchema,
-	});
 
 export const handler = async (event: unknown) => {
 	logger.resetContext();
 	const input = parseStepInput(createRefundInputSchema, event);
 	logger.mutableAddContext(input.subscriptionNumber);
-	const reconciliationPlan = planSettledRefund(
+	const { invoiceIds, refunds } = planSettledRefund(
 		input.cancellationEffectiveDate,
 		input.refundBasis,
 		input.settlement,
 	);
 	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());
-	return {
-		...(await createPlannedRefunds(zuoraClient, {
-			...input,
-			reconciliationPlan,
-		})),
-		reconciliationPlan,
-	};
+	await createPlannedRefunds(zuoraClient, getRefundKey(input), refunds);
+	return { invoiceIdsToBalance: invoiceIds };
 };
 
-export async function createPlannedRefunds(
+async function createPlannedRefunds(
 	client: ZuoraClient,
-	input: z.infer<typeof plannedRefundInputSchema>,
+	refundKey: string,
+	refunds: ReconciliationPlan['refunds'],
 ) {
-	const { refunds } = input.reconciliationPlan;
 	if (
 		new Set(refunds.map(({ paymentId }) => paymentId)).size !== refunds.length
 	) {
@@ -76,17 +65,15 @@ export async function createPlannedRefunds(
 	for (const { paymentId, invoiceId } of refunds) {
 		await assertPaymentOnlyForInvoice(client, paymentId, invoiceId);
 	}
-	const refundIds = [];
 	for (const { paymentId, invoiceId, amount } of refunds) {
 		const { refundId } = await createRefund(client, {
-			refundKey: `${getRefundKey(input)}-${paymentId}`,
+			refundKey: `${refundKey}-${paymentId}`,
 			paymentId,
 			invoiceId,
 			refundAmount: amount,
 		});
-		refundIds.push(refundId);
+		logger.log(`Refund ${refundId} processed for invoice ${invoiceId}`);
 	}
-	return { refundIds };
 }
 
 /**

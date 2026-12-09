@@ -8,18 +8,10 @@ export const refundBasisSchema = z.object({
 	invoiceIds: z.array(z.string()),
 });
 
-export const reconciliationPlanSchema = refundBasisSchema.extend({
-	refunds: z.array(
-		z.object({
-			invoiceId: z.string(),
-			paymentId: z.string(),
-			amount: z.number().positive(),
-		}),
-	),
-});
-
-export type ReconciliationPlan = z.infer<typeof reconciliationPlanSchema>;
 export type RefundBasis = z.infer<typeof refundBasisSchema>;
+export type ReconciliationPlan = RefundBasis & {
+	refunds: Array<{ invoiceId: string; paymentId: string; amount: number }>;
+};
 
 export const settlementSnapshotSchema = z.array(
 	z.object({
@@ -62,7 +54,6 @@ export function planSettledRefund(
 	}
 	assertFullyUnpaid(affected.filter(({ status }) => status === 'Failed'));
 	return {
-		...basis,
 		invoiceIds: affected
 			.filter(({ payment, balance }) => payment !== undefined || balance !== 0)
 			.map(({ id }) => id),

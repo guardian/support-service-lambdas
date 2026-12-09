@@ -24,13 +24,15 @@ import { assertInvoicesOnlyForSubscription } from '../zuora/singleSubscriptionIn
 import { calculateRefundBasis } from './calculateRefund';
 import { parseStepInput } from './stepInput';
 
-const checkPaymentSettlementInputSchema = refundWorkflowInputSchema.extend({
-	negativeInvoiceId: z.string().min(1).optional(),
-	refundBasis: refundBasisSchema.optional(),
-	cancellationEffectiveDate:
-		refundWorkflowInputSchema.shape.cancellationEffectiveDate.optional(),
-	status: z.enum(['Pending', 'Settled', 'Failed']).optional(),
-});
+const checkPaymentSettlementInputSchema = refundWorkflowInputSchema
+	.omit({ accountNumber: true })
+	.extend({
+		negativeInvoiceId: z.string().min(1).optional(),
+		refundBasis: refundBasisSchema.optional(),
+		cancellationEffectiveDate:
+			refundWorkflowInputSchema.shape.cancellationEffectiveDate.optional(),
+		status: z.enum(['Pending', 'Settled', 'Failed']).optional(),
+	});
 
 type CheckPaymentSettlementInput = z.infer<
 	typeof checkPaymentSettlementInputSchema
@@ -38,7 +40,7 @@ type CheckPaymentSettlementInput = z.infer<
 
 export type CheckPaymentSettlementOutput = {
 	status: PaymentSettlementStatus;
-	cancellationEffectiveDate: string;
+	cancellationEffectiveDate?: string;
 	settlement: SettlementSnapshot | null;
 	refundBasis?: RefundBasis;
 	paymentId?: null;
@@ -74,10 +76,7 @@ async function migrateLegacySettlementState(
 		if (input.refundDue && input.refundBasis === undefined) {
 			throw new PermanentError('Missing refund calculation at settlement');
 		}
-		return {
-			cancellationEffectiveDate: input.cancellationEffectiveDate,
-			refundBasis: input.refundBasis,
-		};
+		return {};
 	}
 	if (input.status !== 'Pending') {
 		throw new PermanentError(
@@ -135,7 +134,9 @@ export async function checkPaymentSettlement(
 	);
 	const { postedInvoices, subscriptionInvoiceItems: items } = summary;
 	const migrated = await migrateLegacySettlementState(client, input, summary);
-	const refundInvoiceIds = new Set(migrated.refundBasis?.invoiceIds);
+	const refundInvoiceIds = new Set(
+		(migrated.refundBasis ?? input.refundBasis)?.invoiceIds,
+	);
 	const inScope = postedInvoices.filter(
 		(invoice, index) =>
 			isInSettlementWindow(invoice.invoiceDate, requestedOn) ||

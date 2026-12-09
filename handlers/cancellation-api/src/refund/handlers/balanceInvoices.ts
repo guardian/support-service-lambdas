@@ -7,7 +7,6 @@ import {
 	subscriptionNumberSchema,
 } from '@modules/zuora/identifiers';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
-import { reconciliationPlanSchema } from '../reconciliationPlan';
 import { getRefundKey } from '../refundKey';
 import { assertInvoicesOnlyForSubscription } from '../zuora/singleSubscriptionInvoices';
 import { getSubscriptionInvoiceItems } from '../zuora/subscriptionInvoiceItems';
@@ -17,7 +16,7 @@ import { parseStepInput } from './stepInput';
 const balanceInvoicesInputSchema = z.object({
 	subscriptionNumber: subscriptionNumberSchema,
 	cancellationOrderNumber: orderNumberSchema,
-	reconciliationPlan: reconciliationPlanSchema,
+	invoiceIdsToBalance: z.array(z.string()),
 	// the cancellation invoice, or the credit invoice after backdating
 	negativeInvoiceId: z.string().min(1),
 });
@@ -43,8 +42,8 @@ export async function balanceInvoices(
 	input: BalanceInvoicesInput,
 	today: dayjs.Dayjs,
 ): Promise<void> {
-	const { reconciliationPlan, negativeInvoiceId } = input;
-	const invoiceIds = [...reconciliationPlan.invoiceIds, negativeInvoiceId];
+	const { invoiceIdsToBalance, negativeInvoiceId } = input;
+	const invoiceIds = [...invoiceIdsToBalance, negativeInvoiceId];
 	const subscriptionInvoiceItems = await getSubscriptionInvoiceItems(
 		zuoraClient,
 		input.subscriptionNumber,

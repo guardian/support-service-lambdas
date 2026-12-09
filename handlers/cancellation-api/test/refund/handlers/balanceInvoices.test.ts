@@ -24,10 +24,7 @@ const input = {
 	subscriptionNumber: subscriptionNumberSchema.parse('A-S00123456'),
 	cancellationOrderNumber: orderNumberSchema.parse('O-00012345'),
 	negativeInvoiceId: 'negative',
-	reconciliationPlan: {
-		invoiceIds: ['paid'],
-		refunds: [],
-	},
+	invoiceIdsToBalance: ['paid'],
 };
 
 const subscriptionItem = (InvoiceId: string) =>
@@ -120,10 +117,7 @@ describe('balanceInvoices', () => {
 			zuoraClient,
 			{
 				...input,
-				reconciliationPlan: {
-					invoiceIds: ['paid', 'earlier'],
-					refunds: [],
-				},
+				invoiceIdsToBalance: ['paid', 'earlier'],
 			},
 			today,
 		);

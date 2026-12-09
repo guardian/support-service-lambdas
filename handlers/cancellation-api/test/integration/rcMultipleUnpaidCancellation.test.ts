@@ -93,17 +93,17 @@ it('locally backdates and reconciles two consecutive unpaid invoices in Zuora CO
 			{ ...backdate, ...result },
 			await getRecentInvoiceSummary(client, input.subscriptionNumber, today),
 		);
-		const { reconciliationPlan } = calculation;
-		expect(reconciliationPlan?.invoiceIds).toEqual([monthTwo, monthOne]);
-		if (reconciliationPlan === undefined) {
-			throw new Error('Missing reconciliation plan');
+		const { invoiceIdsToBalance } = calculation;
+		expect(invoiceIdsToBalance).toEqual([monthTwo, monthOne]);
+		if (invoiceIdsToBalance === undefined) {
+			throw new Error('Missing invoices to balance');
 		}
 		await balanceInvoices(
 			client,
 			{
 				...input,
 				negativeInvoiceId: result.negativeInvoiceId,
-				reconciliationPlan,
+				invoiceIdsToBalance,
 			},
 			today,
 		);

@@ -151,7 +151,6 @@ it.each([
 		await expect(checkPaymentSettlement(client, input)).resolves.toEqual({
 			status: 'Pending',
 			settlement: null,
-			cancellationEffectiveDate: input.cancellationEffectiveDate,
 		});
 		expect(getOrder).not.toHaveBeenCalled();
 		expect(disableInvoiceAutoPay).toHaveBeenCalledTimes(2);
@@ -354,6 +353,8 @@ it('fills in the legacy refund basis once when a refund wait wakes', async () =>
 		status: 'Settled',
 		settlement: [{ id: 'latest' }],
 	});
+	expect(next).not.toHaveProperty('refundBasis');
+	expect(next).not.toHaveProperty('cancellationEffectiveDate');
 	expect(getOrder).toHaveBeenCalledTimes(1);
 });
 
@@ -497,11 +498,8 @@ it('calculates the credit using the replacement order date passed in state', asy
 			},
 			summary,
 		),
-	).toMatchObject({
-		reconciliationPlan: {
-			invoiceIds: ['latest', 'older'],
-			refunds: [],
-		},
+	).toEqual({
+		invoiceIdsToBalance: ['latest', 'older'],
 	});
 	expect(getOrder).not.toHaveBeenCalled();
 });

@@ -1,7 +1,8 @@
-import type { ZuoraClient } from '@modules/zuora/zuoraClient';
+import { stageFromEnvironment } from '@modules/stage';
+import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import {
-	createPlannedRefunds,
 	createRefund,
+	handler,
 } from '../../../src/refund/handlers/createRefund';
 import { PermanentError } from '../../../src/refund/permanentError';
 import { refundWorkflowInputSchema } from '../../../src/refund/refundWorkflowInput';
@@ -17,6 +18,7 @@ import {
 
 jest.mock('../../../src/refund/zuora/refund');
 jest.mock('../../../src/refund/zuora/invoicePayment');
+jest.mock('@modules/stage');
 
 const zuoraClient = {} as ZuoraClient;
 const input = {
@@ -123,7 +125,7 @@ describe('createRefund', () => {
 	});
 });
 
-it('resumes a batch without reissuing the completed refund', async () => {
+it('resumes a batch without reissuing the completed refund and returns only the invoices to balance', async () => {
 	jest.resetAllMocks();
 	const state = refundWorkflowInputSchema.parse({
 		subscriptionNumber: 'A-S00123456',
@@ -150,18 +152,38 @@ it('resumes a batch without reissuing the completed refund', async () => {
 		.mocked(getRefund)
 		.mockResolvedValue({ id: 'refund-2', amount: 18, status: 'Processed' });
 
-	await expect(
-		createPlannedRefunds(zuoraClient, {
-			...state,
-			reconciliationPlan: {
-				invoiceIds: ['invoice-1', 'invoice-2'],
-				refunds: [
-					{ invoiceId: 'invoice-1', paymentId: 'payment-1', amount: 12 },
-					{ invoiceId: 'invoice-2', paymentId: 'payment-2', amount: 18 },
+	jest.mocked(stageFromEnvironment).mockReturnValue('CODE');
+	const create = jest
+		.spyOn(ZuoraClient, 'create')
+		.mockResolvedValue(zuoraClient);
+	try {
+		await expect(
+			handler({
+				...state,
+				refundBasis: { invoiceIds: ['invoice-1', 'invoice-2'] },
+				settlement: [
+					{
+						id: 'invoice-1',
+						amount: 12,
+						balance: 0,
+						serviceStart: '2026-12-02',
+						status: 'Settled',
+						payment: { id: 'payment-1', amount: 12 },
+					},
+					{
+						id: 'invoice-2',
+						amount: 18,
+						balance: 0,
+						serviceStart: '2026-12-01',
+						status: 'Settled',
+						payment: { id: 'payment-2', amount: 18 },
+					},
 				],
-			},
-		}),
-	).resolves.toEqual({ refundIds: ['refund-1', 'refund-2'] });
+			}),
+		).resolves.toEqual({ invoiceIdsToBalance: ['invoice-1', 'invoice-2'] });
+	} finally {
+		create.mockRestore();
+	}
 	expect(createZuoraRefund).toHaveBeenCalledTimes(1);
 	expect(createZuoraRefund).toHaveBeenCalledWith({
 		zuoraClient,
