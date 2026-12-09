@@ -27,7 +27,6 @@ const checkPaymentSettlementInputSchema = refundWorkflowInputSchema
 		subscriptionNumber: true,
 		cancellationBillingDate: true,
 		cancellationEffectiveDate: true,
-		refundDue: true,
 	})
 	.extend({
 		negativeInvoiceId: z.string().min(1).optional(),
@@ -40,7 +39,12 @@ const legacySettlementInputSchema = checkPaymentSettlementInputSchema.extend({
 	status: z.literal('Pending'),
 });
 
+const migratedSettlementInputSchema = checkPaymentSettlementInputSchema.extend({
+	paymentId: z.null(),
+});
+
 const settlementInputSchema = z.union([
+	migratedSettlementInputSchema,
 	checkPaymentSettlementInputSchema,
 	legacySettlementInputSchema,
 ]);
@@ -106,15 +110,8 @@ export async function checkPaymentSettlement(
 	client: ZuoraClient,
 	input: CheckPaymentSettlementInput,
 ): Promise<CheckPaymentSettlementOutput> {
-	const {
-		subscriptionNumber,
-		cancellationBillingDate,
-		refundDue,
-		negativeInvoiceId,
-	} = input;
-	if (refundDue && negativeInvoiceId === undefined) {
-		throw new PermanentError('Missing cancellation credit at settlement');
-	}
+	const { subscriptionNumber, cancellationBillingDate, negativeInvoiceId } =
+		input;
 	const dates =
 		input.cancellationEffectiveDate === undefined
 			? await migrateLegacySettlementState(client, input)
@@ -179,13 +176,17 @@ export async function checkPaymentSettlement(
 					: { id: payment.id, amount: payment.amount },
 		}),
 	);
+	// The null payment ID survives further waits and marks the old graph, which routes Failed before checking refundDue.  can be deleted in 14 days.
+	const legacyRefund =
+		negativeInvoiceId !== undefined &&
+		('paymentId' in migrated || 'paymentId' in input);
 	return {
 		status:
-			!refundDue && settlement.some(({ status }) => status === 'Failed')
+			!legacyRefund && settlement.some(({ status }) => status === 'Failed')
 				? 'Failed'
 				: 'Settled',
 		settlement,
-		...(refundDue && {
+		...(negativeInvoiceId !== undefined && {
 			refundInvoiceIds: selectRefundInvoiceIds(
 				dates.cancellationEffectiveDate,
 				summary,

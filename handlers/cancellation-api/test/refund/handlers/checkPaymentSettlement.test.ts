@@ -305,18 +305,26 @@ async function planObservedRefund(cancellationEffectiveDate = latestPeriod) {
 	};
 }
 
-it('recovers the legacy date once and selects refund invoice IDs once settlement is terminal', async () => {
+it('keeps migrated refund waiters on the refund path even if a payment fails after another wait', async () => {
 	order(latestPeriod);
 	invoices(
 		[item('latest', latestPeriod, 12), item('credit', latestPeriod, -12)],
 		[posted('latest', latestPeriod, 0)],
 	);
-	jest.mocked(getLatestInvoicePayment).mockResolvedValueOnce(
-		payment('pending', {
-			paymentMethodType: 'BankTransfer',
-			gatewayState: 'Submitted',
-		}),
-	);
+	jest
+		.mocked(getLatestInvoicePayment)
+		.mockResolvedValueOnce(
+			payment('payment', {
+				paymentMethodType: 'BankTransfer',
+				gatewayState: 'Submitted',
+			}),
+		)
+		.mockResolvedValueOnce(
+			payment('payment', {
+				paymentMethodType: 'BankTransfer',
+				gatewayState: 'FailedToSettle',
+			}),
+		);
 	const first = await checkPaymentSettlement(client, {
 		...refundInput,
 		cancellationEffectiveDate: undefined,
@@ -325,18 +333,26 @@ it('recovers the legacy date once and selects refund invoice IDs once settlement
 	expect(first).toMatchObject({
 		status: 'Pending',
 		cancellationEffectiveDate: latestPeriod,
+		paymentId: null,
 	});
 	expect(first).not.toHaveProperty('refundInvoiceIds');
-	const next = await checkPaymentSettlement(client, {
-		...refundInput,
-		...first,
+	const env = jest.replaceProperty(process, 'env', {
+		...process.env,
+		STAGE: 'CODE',
 	});
-	expect(next).toMatchObject({
-		status: 'Settled',
-		settlement: [{ id: 'latest' }],
-		refundInvoiceIds: ['latest'],
-	});
-	expect(next).not.toHaveProperty('cancellationEffectiveDate');
+	const create = jest.spyOn(ZuoraClient, 'create').mockResolvedValue(client);
+	try {
+		const next = await handler({ ...refundInput, ...first });
+		expect(next).toMatchObject({
+			status: 'Settled',
+			settlement: [{ id: 'latest', status: 'Failed' }],
+			refundInvoiceIds: ['latest'],
+		});
+		expect(next).not.toHaveProperty('cancellationEffectiveDate');
+	} finally {
+		create.mockRestore();
+		env.restore();
+	}
 	expect(getOrder).toHaveBeenCalledTimes(1);
 });
 
@@ -348,7 +364,7 @@ it('rejects a missing effective date outside a pending legacy execution', async 
 	expect(disableInvoiceAutoPay).not.toHaveBeenCalled();
 });
 
-it('selects refund invoices without a previously selected list or an order number', async () => {
+it('selects refund invoices when a credit is present without needing refundDue or an order number', async () => {
 	invoices(
 		[item('latest', latestPeriod, 12), item('credit', latestPeriod, -12)],
 		[posted('latest', latestPeriod, 0)],
@@ -364,7 +380,6 @@ it('selects refund invoices without a previously selected list or an order numbe
 				subscriptionNumber: input.subscriptionNumber,
 				cancellationBillingDate: input.cancellationBillingDate,
 				cancellationEffectiveDate: latestPeriod,
-				refundDue: true,
 				negativeInvoiceId: 'credit',
 			}),
 		).resolves.toMatchObject({
@@ -485,7 +500,7 @@ it('checks for a pending earlier debit on a zero-value refund and stops if it fa
 		status: 'Pending',
 	});
 	const result = await checkPaymentSettlement(client, event);
-	expect(result).toMatchObject({ status: 'Settled', refundInvoiceIds: [] });
+	expect(result).toMatchObject({ status: 'Failed', refundInvoiceIds: [] });
 	expect(() =>
 		planSettledRefund(
 			event.cancellationEffectiveDate,

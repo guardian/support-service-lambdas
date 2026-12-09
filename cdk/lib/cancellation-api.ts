@@ -177,18 +177,16 @@ export class CancellationApi extends SrStack {
 					{ comment: 'Pending' },
 				)
 				.when(
+					when('$states.input.refundDue = true'),
+					step('CreateRefund', createRefundLambda).next(balanceInvoices),
+					{ comment: 'Refund due' },
+				)
+				.when(
 					when('$states.input.status = "Failed"'),
 					step('BackdateCancellation', backdateCancellationLambda).next(
 						balanceInvoices,
 					),
 					{ comment: 'Failed' },
-				)
-				.when(
-					when(
-						'$states.input.status = "Settled" and $states.input.refundDue = true',
-					),
-					step('CreateRefund', createRefundLambda).next(balanceInvoices),
-					{ comment: 'Settled, refund due' },
 				)
 				.otherwise(succeed),
 		);

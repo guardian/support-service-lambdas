@@ -144,10 +144,12 @@ Input (see `src/refund/refundWorkflowInput.ts`):
 2. Check posted net-positive invoices for the subscription in the 40-day window
    ending on the request date, plus newer invoices and the latest invoice if
    still owed. Verify ownership before disabling invoice AutoPay. If any
-   payment is pending, wait 24 hours and check again. On the refund path,
-   select the affected invoice IDs by effective date from the same invoice
-   history.
-3. Refund successful payments on the selected invoices. An earlier failure
+   payment is pending, wait 24 hours and check again. If a cancellation credit
+   is present, verify its ownership too and select the affected invoice IDs
+   by effective date from the same invoice history.
+3. After settlement, the workflow checks if a refund is due before considering
+   backdating. `CreateRefund` requires the cancellation credit and refunds
+   successful payments on the selected invoices. An earlier failure
    that would change the confirmed date, or a selected invoice outside the
    settlement checks, requires manual recovery.
    With no refund due, backdate and bill only for a clear run of failed
@@ -187,10 +189,10 @@ flowchart TD
     check --> status{"Payment?"}
     status -->|"Pending"| wait["Wait 24h"]
     wait --> check
-    status -->|"Refund plan ready"| refund["CreateRefund"]
+    status -->|"Not pending, refund due"| refund["CreateRefund"]
     status -->|"Settled, no refund due"| done(["Succeed"])
     refund --> balance
-    status -->|"Safe failed periods"| backdate["BackdateCancellation"]
+    status -->|"Failed, no refund due"| backdate["BackdateCancellation"]
     check -->|"Unsafe"| error(["PermanentError"])
     backdate --> balance
     balance --> failed{"Backdated after a failed payment?"}
