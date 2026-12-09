@@ -4,6 +4,7 @@ import type { Outcome, SummariseInput } from './stepData';
 import {
 	billingDateFor,
 	billingOffsets,
+	isNoticeOutcome,
 	outcomeSchema,
 	processorInputSchema,
 } from './stepData';
@@ -18,6 +19,12 @@ export type OffsetSummary = {
 	billingDate: string;
 	subscriptions: number;
 	emails: { renewalReminder: number; endOfOffer: number; coolingOff: number };
+	// whether the email data for those notices could be put together
+	emailData: {
+		built: number;
+		notBuilt: Record<string, number>;
+		failed: number;
+	};
 	notDue: number;
 	ineligible: number;
 	unsupported: Record<string, number>;
@@ -55,6 +62,15 @@ const failedFileSchema = z.array(z.object({ Input: inputSchema }));
 
 export type Result = { daysBefore: number; outcome: Outcome | 'failed' };
 
+const countByReason = (reasons: Array<string | undefined>) => {
+	const counts: Record<string, number> = {};
+	for (const reason of reasons) {
+		const key = reason ?? 'unknown';
+		counts[key] = (counts[key] ?? 0) + 1;
+	}
+	return counts;
+};
+
 function summariseOffset(
 	daysBefore: number,
 	billingDate: string,
@@ -65,13 +81,9 @@ function summariseOffset(
 	);
 	const count = (outcome: Outcome['outcome']) =>
 		outcomes.filter((o) => o.outcome === outcome).length;
-	const unsupported: Record<string, number> = {};
-	for (const { outcome, reason } of outcomes) {
-		if (outcome === 'unsupported') {
-			const key = reason ?? 'unknown';
-			unsupported[key] = (unsupported[key] ?? 0) + 1;
-		}
-	}
+	const emailStatuses = outcomes
+		.filter(isNoticeOutcome)
+		.flatMap(({ email }) => (email ? [email] : []));
 	return {
 		daysBefore,
 		billingDate,
@@ -81,9 +93,22 @@ function summariseOffset(
 			endOfOffer: count('endOfOffer'),
 			coolingOff: count('coolingOff'),
 		},
+		emailData: {
+			built: emailStatuses.filter((e) => e.status === 'built').length,
+			notBuilt: countByReason(
+				emailStatuses
+					.filter((e) => e.status === 'notBuilt')
+					.map((e) => e.reason),
+			),
+			failed: emailStatuses.filter((e) => e.status === 'failed').length,
+		},
 		notDue: count('notDue'),
 		ineligible: count('ineligible'),
-		unsupported,
+		unsupported: countByReason(
+			outcomes
+				.filter((o) => o.outcome === 'unsupported')
+				.map((o) => ('reason' in o ? o.reason : undefined)),
+		),
 		chargeNotBilling: count('chargeNotBilling'),
 		failed: results.length - outcomes.length,
 	};
