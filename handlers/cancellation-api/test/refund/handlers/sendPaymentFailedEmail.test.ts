@@ -2,7 +2,6 @@ import { sendEmail } from '@modules/email/email';
 import { stageFromEnvironment } from '@modules/stage';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { handler } from '../../../src/refund/handlers/sendPaymentFailedEmail';
-import { PermanentError } from '../../../src/refund/permanentError';
 import { getPaymentFailedEmailData } from '../../../src/refund/zuora/paymentFailedEmailData';
 
 jest.mock('@modules/email/email', () => ({
@@ -23,8 +22,15 @@ const zuoraClient = {} as ZuoraClient;
 const event = {
 	subscriptionNumber: 'A-S00123456',
 	accountNumber: 'A00123456',
-	invoiceId: 'invoice-1',
-	paymentId: 'payment-1',
+	invoiceIdsToBalance: ['newest', 'oldest'],
+};
+const emailData = {
+	subscriptionNumber: 'A-S00123456',
+	sfContactId: 'sf-contact-1',
+	emailAddress: 'test.user@thegulocal.com',
+	firstName: 'Test',
+	lastName: 'User',
+	product: 'Supporter Plus',
 };
 
 describe('sendPaymentFailedEmail handler', () => {
@@ -32,38 +38,16 @@ describe('sendPaymentFailedEmail handler', () => {
 		jest.resetAllMocks();
 		jest.mocked(stageFromEnvironment).mockReturnValue('CODE');
 		createZuoraClient.mockResolvedValue(zuoraClient);
-		jest.mocked(getPaymentFailedEmailData).mockResolvedValue({
-			subscriptionNumber: 'A-S00123456',
-			unpaidInvoiceId: 'invoice-1',
-			sfContactId: 'sf-contact-1',
-			emailAddress: 'test.user@thegulocal.com',
-			firstName: 'Test',
-			lastName: 'User',
-			paymentMethod: {
-				type: 'BankTransfer',
-				cardType: undefined,
-				cardExpiryMonth: undefined,
-				cardExpiryYear: undefined,
-			},
-			invoiceItems: [
-				{
-					ProductName: 'Supporter Plus',
-					ChargeAmount: 12,
-					ServiceStartDate: '2026-11-01',
-					ServiceEndDate: '2026-11-30',
-				},
-			],
-		});
+		jest.mocked(getPaymentFailedEmailData).mockResolvedValue(emailData);
 	});
 
-	it('reads the email data for the unpaid invoice and failed payment, and sends it for the stage', async () => {
-		await handler(event);
+	it('uses the newest unpaid invoice even when the merged legacy state contains old email fields', async () => {
+		await handler({ ...event, invoiceId: 'stale', paymentId: null });
 
 		expect(getPaymentFailedEmailData).toHaveBeenCalledWith(zuoraClient, {
 			subscriptionNumber: 'A-S00123456',
 			accountNumber: 'A00123456',
-			unpaidInvoiceId: 'invoice-1',
-			failedPaymentId: 'payment-1',
+			unpaidInvoiceId: 'newest',
 		});
 		expect(sendEmail).toHaveBeenCalledWith(
 			'CODE',
@@ -79,12 +63,5 @@ describe('sendPaymentFailedEmail handler', () => {
 		jest.mocked(sendEmail).mockRejectedValue(new Error('SQS unavailable'));
 
 		await expect(handler(event)).rejects.toThrow('SQS unavailable');
-	});
-
-	it('fails permanently without a payment id', async () => {
-		await expect(
-			handler({ ...event, paymentId: undefined }),
-		).rejects.toBeInstanceOf(PermanentError);
-		expect(sendEmail).not.toHaveBeenCalled();
 	});
 });

@@ -14,7 +14,6 @@ import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { createContribution } from '../../../../../modules/zuora/test/it-helpers/createGuardianSubscription';
 import { getLatestPositiveInvoiceId } from '../../../src/refund/latestInvoice';
 import { buildPaymentFailedEmail } from '../../../src/refund/paymentFailedEmail';
-import { getLatestInvoicePayment } from '../../../src/refund/zuora/invoicePayment';
 import { getPaymentFailedEmailData } from '../../../src/refund/zuora/paymentFailedEmailData';
 import { getSubscriptionInvoiceItems } from '../../../src/refund/zuora/subscriptionInvoiceItems';
 
@@ -30,54 +29,38 @@ describe('getPaymentFailedEmailData', () => {
 		);
 	});
 
-	it.each(['directDebit', 'visaCard'] as const)(
-		'reads the email fields for a %s subscription',
-		async (paymentMethod) => {
-			const zuoraClient = await ZuoraClient.create('CODE');
-			const subscriptionNumber = subscriptionNumberSchema.parse(
-				await createContribution(zuoraClient, { paymentMethod }),
-			);
-			const { accountNumber } = await getSubscription(
+	it('reads the subscriber and Zuora product for the email', async () => {
+		const zuoraClient = await ZuoraClient.create('CODE');
+		const subscriptionNumber = subscriptionNumberSchema.parse(
+			await createContribution(zuoraClient, { paymentMethod: 'directDebit' }),
+		);
+		const { accountNumber } = await getSubscription(
+			zuoraClient,
+			subscriptionNumber,
+			z.object({ accountNumber: z.string() }),
+		);
+		createdAccountNumbers.push(accountNumber);
+		const unpaidInvoiceId = getLatestPositiveInvoiceId(
+			await getSubscriptionInvoiceItems(
 				zuoraClient,
 				subscriptionNumber,
-				z.object({ accountNumber: z.string() }),
-			);
-			createdAccountNumbers.push(accountNumber);
-			const unpaidInvoiceId = getLatestPositiveInvoiceId(
-				await getSubscriptionInvoiceItems(
-					zuoraClient,
-					subscriptionNumber,
-					dayjs(),
-				),
-			);
+				dayjs(),
+			),
+		);
 
-			const payment = await getLatestInvoicePayment(
-				zuoraClient,
+		const email = buildPaymentFailedEmail(
+			await getPaymentFailedEmailData(zuoraClient, {
+				subscriptionNumber,
+				accountNumber,
 				unpaidInvoiceId,
-			);
-			if (payment === undefined) {
-				throw new Error(`Invoice ${unpaidInvoiceId} has no payment`);
-			}
+			}),
+		);
 
-			const email = buildPaymentFailedEmail(
-				await getPaymentFailedEmailData(zuoraClient, {
-					subscriptionNumber,
-					accountNumber,
-					unpaidInvoiceId,
-					failedPaymentId: payment.id,
-				}),
-			);
-
-			expect(email.To.ContactAttributes.SubscriberAttributes).toMatchObject({
-				subscriber_id: subscriptionNumber,
-				product: 'Contributor',
-				payment_method:
-					paymentMethod === 'directDebit'
-						? 'BankTransfer'
-						: 'CreditCardReferenceTransaction',
-				invoiceId: unpaidInvoiceId,
-			});
-		},
-		120_000,
-	);
+		expect(email.To.ContactAttributes.SubscriberAttributes).toEqual({
+			subscriber_id: subscriptionNumber,
+			product: 'Contributor',
+			first_name: 'Test',
+			last_name: 'User',
+		});
+	}, 120_000);
 });

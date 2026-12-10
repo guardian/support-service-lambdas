@@ -101,7 +101,15 @@ const failedDirectDebitCancelledOn = async (
 };
 
 const backdate = (zuoraClient: ZuoraClient, sub: TestSubscription) =>
-	backdateCancellation(zuoraClient, sub, dayjs());
+	backdateCancellation(
+		zuoraClient,
+		{
+			...sub,
+			invoiceIds: [sub.unpaidInvoiceId],
+			effectiveDate: sub.today.format('YYYY-MM-DD'),
+		},
+		dayjs(),
+	);
 
 const expectCancelledOnWithReasons = async (
 	zuoraClient: ZuoraClient,

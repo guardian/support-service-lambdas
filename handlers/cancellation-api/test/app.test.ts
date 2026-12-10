@@ -98,6 +98,7 @@ it.each([
 			accountNumber: 'A00000001',
 			cancellationOrderNumber: 'O-123',
 			cancellationBillingDate: '2024-06-10',
+			cancellationEffectiveDate: '2024-06-01',
 			refundDue: false,
 		});
 		const getAccountId = jest.fn(() => Promise.resolve('123456789012'));
@@ -407,8 +408,8 @@ describe('Cancellation API preview', () => {
 		{
 			latestBalance: 0,
 			olderBalance: 10,
-			status: 200,
-			expected: { type: 'scheduled', accessEndDate: '2024-07-06' },
+			status: 500,
+			expected: { message: 'Internal server error' },
 		},
 		{
 			latestBalance: 10,
@@ -420,8 +421,8 @@ describe('Cancellation API preview', () => {
 		{
 			latestBalance: 10,
 			olderBalance: 10,
-			status: 500,
-			expected: { message: 'Internal server error' },
+			status: 200,
+			expected: { type: 'immediate', willRefund: false },
 		},
 		{
 			latestBalance: null,
@@ -1020,6 +1021,7 @@ describe('Cancellation API execute', () => {
 				accountNumber: subscription.accountNumber,
 				cancellationOrderNumber: 'O-123',
 				cancellationBillingDate: '2024-06-02',
+				cancellationEffectiveDate: '2024-06-01',
 				refundDue: false,
 			},
 			{ product: 'Contribution', trigger: 'Backdate-PaymentFailure' },
@@ -1096,19 +1098,43 @@ describe('Cancellation API execute', () => {
 		expectCancellationDate('2024-05-01');
 	});
 
-	it('stops RC execute before writes when more than one unpaid invoice matches', async () => {
+	it('backdates RC to the earliest consecutive unpaid invoice', async () => {
 		balance = 10;
 		unpaidInvoiceIds.push('invoice-2');
 		subscriptionInvoiceItems.push(
 			invoiceItem('invoice-2', '2024-05-01T00:00:00'),
 		);
 
-		expect((await cancel()).status).toBe(500);
+		invoiceItems = [{ InvoiceId: 'invoice-2', ServiceStartDate: '2024-05-01' }];
+		expect((await cancel()).status).toBe(200);
+		expectCancellationDate('2024-05-01');
 		expect(
-			calls.filter(({ method }) => method !== 'GET').map(({ path }) => path),
-		).toEqual(['/v1/action/query', '/v1/action/query']);
-		expect(sendEmail).not.toHaveBeenCalled();
-		expect(publishCancellationEvent).not.toHaveBeenCalled();
+			calls.filter(({ path }) => path === '/v1/action/query'),
+		).toHaveLength(3);
+	});
+
+	it('does not backdate in preview or execute for a latest unpaid invoice outside the 40-day window', async () => {
+		subscription = supporterPlusPreviewSubscription({
+			lastPlanAddedDate: '2024-05-01',
+			chargedThroughDate: '2024-07-01',
+		});
+		balance = 10;
+		invoiceDate = '2024-05-01';
+		subscriptionInvoiceItems = [
+			invoiceItem('invoice-1', '2024-05-01T00:00:00'),
+		];
+		invoiceItems = [{ InvoiceId: 'invoice-1', ServiceStartDate: '2024-05-01' }];
+
+		const expected = { type: 'scheduled', accessEndDate: '2024-07-01' };
+		const previewResponse = await preview();
+		expect(previewResponse.status).toBe(200);
+		expect(await previewResponse.json()).toEqual(expected);
+
+		const cancelResponse = await cancel();
+		expect(cancelResponse.status).toBe(200);
+		expect(await cancelResponse.json()).toEqual(expected);
+		expectCancellationDate('2024-07-01');
+		expect(startRefundWorkflow).not.toHaveBeenCalled();
 	});
 
 	it('uses charged-through date when the subscription nets to zero on an outstanding invoice', async () => {
@@ -1171,6 +1197,7 @@ describe('Cancellation API execute', () => {
 			expect.objectContaining({
 				cancellationOrderNumber: 'O-123',
 				cancellationBillingDate: '2024-06-10',
+				cancellationEffectiveDate: '2024-05-27',
 				refundDue: true,
 			}),
 			{ product: 'SupporterPlus', trigger: 'Backdate-Product' },
@@ -1317,7 +1344,7 @@ describe('Cancellation API execute', () => {
 		).toHaveLength(1);
 	});
 
-	it('stops S+ before writes when the latest and previous invoices are both unpaid', async () => {
+	it('backdates S+ when the latest and previous invoices are both unpaid', async () => {
 		subscription = supporterPlusPreviewSubscription({
 			chargedThroughDate: '2024-07-06',
 		});
@@ -1327,10 +1354,34 @@ describe('Cancellation API execute', () => {
 			invoiceItem('invoice-2', '2024-05-01T00:00:00'),
 		);
 
+		invoiceItems = [{ InvoiceId: 'invoice-2', ServiceStartDate: '2024-05-01' }];
+		const response = await cancel();
+		expect(response.status).toBe(200);
+		expect(await response.json()).toEqual({
+			type: 'immediate',
+			willRefund: false,
+		});
+		expectCancellationDate('2024-05-01');
+		expect(startRefundWorkflow).toHaveBeenCalledTimes(1);
+	});
+
+	it('fails before cancelling or starting a workflow when unpaid invoices are not consecutive', async () => {
+		subscription = supporterPlusPreviewSubscription({
+			chargedThroughDate: '2024-07-06',
+		});
+		balance = 10;
+		unpaidInvoiceIds.push('invoice-3');
+		subscriptionInvoiceItems.push(
+			invoiceItem('invoice-2', '2024-05-15T00:00:00'),
+			invoiceItem('invoice-3', '2024-05-01T00:00:00'),
+		);
+
 		expect((await cancel()).status).toBe(500);
 		expect(
-			calls.filter(({ method }) => method !== 'GET').map(({ path }) => path),
-		).toEqual(['/v1/action/query', '/v1/action/query']);
+			calls.filter(({ path }) => path === '/v1/action/query'),
+		).toHaveLength(2);
+		expect(calls.some(({ path }) => path === '/v1/orders')).toBe(false);
+		expect(calls.some(({ method }) => method === 'PUT')).toBe(false);
 		expect(startRefundWorkflow).not.toHaveBeenCalled();
 	});
 

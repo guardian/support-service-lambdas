@@ -91,11 +91,11 @@ export class CancellationApi extends SrStack {
 			'generateCancellationInvoice',
 			'generates and posts the negative invoice for a cancellation',
 		);
-		const calculateRefundLambda = refundLambda(
+		const legacyCalculateCreditLambda = refundLambda(
 			'CalculateRefundLambda',
 			'calculate-refund',
 			'calculateRefund',
-			'calculates the refund (or credit) for a cancelled subscription',
+			'accepts the credit handoff from migrated refund executions',
 		);
 		const checkPaymentSettlementLambda = refundLambda(
 			'CheckPaymentSettlementLambda',
@@ -154,10 +154,7 @@ export class CancellationApi extends SrStack {
 		const balanceInvoices = step('BalanceInvoices', balanceInvoicesLambda).next(
 			Choice.jsonata(this, 'Backdated after a failed payment?')
 				.when(
-					// an owed invoice with no payment is also backdated, but there was no payment to fail
-					when(
-						'$states.input.backdated = true and $exists($states.input.paymentId)',
-					),
+					when('$states.input.backdated = true'),
 					step('SendPaymentFailedEmail', sendPaymentFailedEmailLambda).next(
 						succeed,
 					),
@@ -180,18 +177,16 @@ export class CancellationApi extends SrStack {
 					{ comment: 'Pending' },
 				)
 				.when(
-					when('$states.input.status = "Failed"'),
-					step('BackdateCancellation', backdateCancellationLambda)
-						.next(step('CalculateCredit', calculateRefundLambda))
-						.next(balanceInvoices),
-					{ comment: 'Failed' },
+					when('$states.input.refundDue = true'),
+					step('CreateRefund', createRefundLambda).next(balanceInvoices),
+					{ comment: 'Refund due' },
 				)
 				.when(
-					when(
-						'$states.input.status = "Settled" and $states.input.refundDue = true',
+					when('$states.input.status = "Failed"'),
+					step('BackdateCancellation', backdateCancellationLambda).next(
+						balanceInvoices,
 					),
-					step('CreateRefund', createRefundLambda).next(balanceInvoices),
-					{ comment: 'Settled, refund due' },
+					{ comment: 'Failed' },
 				)
 				.otherwise(succeed),
 		);
@@ -199,15 +194,7 @@ export class CancellationApi extends SrStack {
 		const refundDue = step(
 			'GenerateCancellationInvoice',
 			generateCancellationInvoiceLambda,
-		)
-			.next(step('CalculateRefund', calculateRefundLambda))
-			.next(
-				Choice.jsonata(this, 'Zero amount?')
-					.when(when('$states.input.refundAmount = 0'), balanceInvoices, {
-						comment: 'Yes',
-					})
-					.otherwise(checkPaymentSettlement),
-			);
+		).next(checkPaymentSettlement);
 
 		const stateMachine = new StateMachine(this, 'RefundStateMachine', {
 			stateMachineName: getNameWithStage(this, 'refund'),
@@ -224,6 +211,9 @@ export class CancellationApi extends SrStack {
 					.otherwise(checkPaymentSettlement),
 			),
 		});
+
+		// Temporary - can be deleted in 14 days. Migrated waiters keep their old graph and may still invoke CalculateCredit.
+		legacyCalculateCreditLambda.grantInvoke(stateMachine.role);
 
 		const metricProps = { period: Duration.minutes(5), statistic: 'Sum' };
 		new SrLambdaAlarm(this, 'RefundStateMachineFailureAlarm', {

@@ -16,6 +16,7 @@ export const refundWorkflowInputSchema = z.object({
 	cancellationOrderNumber: orderNumberSchema,
 	// the date the cancellation was made (not its effective date), used as the billing TargetDate
 	cancellationBillingDate: z.iso.date(),
+	cancellationEffectiveDate: z.iso.date(),
 	// decided by the cancellation Lambda: if true, generate the cancellation invoice and refund,
 	// otherwise go straight to the payment settlement check
 	refundDue: z.boolean(),

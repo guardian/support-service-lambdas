@@ -51,20 +51,18 @@ export async function previewHandler(
 				accessEndDate: zuoraTiming.effectiveDate,
 			});
 		case 'paymentFailureSensitive': {
-			const unpaidInvoiceId = await findUnpaidInvoiceId(
+			const oldestUnpaidInvoiceId = await findUnpaidInvoiceId(
 				services.zuoraClient,
 				request.params.subscriptionNumber,
 				today,
 			);
-			if (unpaidInvoiceId) {
+			if (oldestUnpaidInvoiceId) {
 				return { type: 'immediate', willRefund: false };
 			}
+			const charges = Object.values(plan?.ratePlanCharges ?? {});
 			return toCancellationResponse({
 				type: 'scheduled',
-				accessEndDate: getPaidPeriodEnd(
-					Object.values(plan?.ratePlanCharges ?? {}),
-					now,
-				),
+				accessEndDate: getPaidPeriodEnd(charges, now),
 			});
 		}
 	}

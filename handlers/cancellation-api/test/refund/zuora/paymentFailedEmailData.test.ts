@@ -14,7 +14,6 @@ const input = {
 	subscriptionNumber: subscriptionNumberSchema.parse('A-S00123456'),
 	accountNumber: 'A00123456',
 	unpaidInvoiceId: 'invoice-1',
-	failedPaymentId: 'payment-1',
 };
 
 const mockAccountAndContact = (
@@ -50,6 +49,43 @@ describe('getPaymentFailedEmailData', () => {
 		await expect(result).rejects.toBeInstanceOf(PermanentError);
 		await expect(result).rejects.toThrow(
 			'The account has no Salesforce contact',
+		);
+	});
+
+	it('gets the Zuora product from a positive charge without querying payments', async () => {
+		const invoiceItems = [
+			{ ProductName: 'Discounts', ChargeAmount: -3 },
+			{
+				ProductName: 'Contributor',
+				ChargeAmount: 12,
+			},
+		];
+		const query = mockAccountAndContact(
+			'sf-contact-1',
+			'test.user@thegulocal.com',
+		);
+		query.mockResolvedValueOnce(invoiceItems);
+
+		await expect(
+			getPaymentFailedEmailData(zuoraClient, input),
+		).resolves.toMatchObject({ product: 'Contributor' });
+		expect(query).toHaveBeenCalledTimes(3);
+		expect(query).toHaveBeenLastCalledWith(
+			zuoraClient,
+			expect.stringContaining('from InvoiceItem'),
+			expect.anything(),
+			1,
+		);
+	});
+
+	it('fails permanently if the invoice has no positive charges', async () => {
+		mockAccountAndContact(
+			'sf-contact-1',
+			'test.user@thegulocal.com',
+		).mockResolvedValueOnce([{ ProductName: 'Discounts', ChargeAmount: -3 }]);
+
+		await expect(getPaymentFailedEmailData(zuoraClient, input)).rejects.toThrow(
+			'Invoice invoice-1 has no charges',
 		);
 	});
 });

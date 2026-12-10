@@ -18,11 +18,13 @@ jest.mock('../../../src/refund/zuora/zeroInvoices');
 
 const zuoraClient = {} as ZuoraClient;
 const today = dayjs('2026-11-23');
+const start = '2026-11-01';
+const end = '2026-11-30';
 const input = {
 	subscriptionNumber: subscriptionNumberSchema.parse('A-S00123456'),
 	cancellationOrderNumber: orderNumberSchema.parse('O-00012345'),
-	paidInvoiceId: 'paid',
 	negativeInvoiceId: 'negative',
+	invoiceIdsToBalance: ['paid'],
 };
 
 const subscriptionItem = (InvoiceId: string) =>
@@ -30,8 +32,10 @@ const subscriptionItem = (InvoiceId: string) =>
 		Id: `${InvoiceId}-item`,
 		InvoiceId,
 		ChargeDate: '2026-11-01T10:00:00.000+00:00',
-		ChargeAmount: 10,
+		ChargeAmount: InvoiceId === 'negative' ? -10 : 10,
 		TaxAmount: 0,
+		ServiceStartDate: start,
+		ServiceEndDate: end,
 	});
 
 const invoiceItems = (...ids: string[]) =>
@@ -88,4 +92,40 @@ describe('balanceInvoices', () => {
 			expect(zeroInvoices).not.toHaveBeenCalled();
 		},
 	);
+
+	it('balances the whole matched plan and no unrelated invoice', async () => {
+		jest.mocked(getSubscriptionInvoiceItems).mockResolvedValue([
+			subscriptionItem('paid'),
+			subscriptionItem('earlier'),
+			subscriptionItem('unrelated'),
+			subscriptionInvoiceItemSchema.parse({
+				Id: 'negative-item',
+				InvoiceId: 'negative',
+				ChargeDate: '2026-11-23T10:00:00Z',
+				ChargeAmount: -20,
+				TaxAmount: 0,
+				ServiceStartDate: start,
+				ServiceEndDate: end,
+			}),
+		]);
+		jest
+			.mocked(getInvoiceItems)
+			.mockImplementation((_, id) =>
+				Promise.resolve(invoiceItems(`${id}-item`)),
+			);
+		await balanceInvoices(
+			zuoraClient,
+			{
+				...input,
+				invoiceIdsToBalance: ['paid', 'earlier'],
+			},
+			today,
+		);
+		expect(zeroInvoices).toHaveBeenCalledWith({
+			zuoraClient,
+			invoiceIds: ['paid', 'earlier', 'negative'],
+			adjustmentDate: today,
+			comment: 'A-S00123456-O-00012345',
+		});
+	});
 });

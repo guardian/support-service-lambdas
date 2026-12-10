@@ -19,7 +19,7 @@ const now = dayjs('2026-12-02T14:00:00');
 const today = now.startOf('day');
 
 it.each([true, false])(
-	'returns the two latest posted invoices and retains all subscription items (posted: %s)',
+	'returns posted positive invoices newest first and retains the subscription items (posted: %s)',
 	async (hasPostedInvoices) => {
 		const client = new ZuoraClient({
 			getAuthorisation: () =>
@@ -85,27 +85,14 @@ it.each([true, false])(
 				subscriptionNumberSchema.parse('A-S123'),
 				today,
 			),
-		).resolves.toEqual({
+		).resolves.toMatchObject({
 			subscriptionInvoiceItems: items.map((item) => ({
 				...item,
 				ChargeAmount: 1000,
 			})),
-			latestInvoice: hasPostedInvoices
-				? {
-						id: 'latest',
-						amount: 10,
-						balance: 0,
-						invoiceDate: dayjs('2026-12-01'),
-					}
-				: undefined,
-			previousInvoice: hasPostedInvoices
-				? {
-						id: 'previous',
-						amount: 10,
-						balance: 0,
-						invoiceDate: dayjs('2026-11-01'),
-					}
-				: undefined,
+			postedInvoices: hasPostedInvoices
+				? [{ id: 'latest' }, { id: 'previous' }, { id: 'oldest' }]
+				: [],
 		});
 		expect(post).toHaveBeenCalledTimes(2);
 	},

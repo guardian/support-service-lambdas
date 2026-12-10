@@ -4,15 +4,6 @@ import { PermanentError } from './permanentError';
 import { groupByInvoice, invoiceTotalPence } from './refundAmount';
 import type { SubscriptionInvoiceItem } from './subscriptionInvoiceItem';
 
-export function getOtherPositiveInvoiceIds(
-	invoiceItems: SubscriptionInvoiceItem[],
-	invoiceId: string,
-): string[] {
-	return getPositiveInvoices(invoiceItems)
-		.map(({ invoiceId }) => invoiceId)
-		.filter((id) => id !== invoiceId);
-}
-
 export function getLatestPositiveInvoiceId(
 	invoiceItems: SubscriptionInvoiceItem[],
 ): string {

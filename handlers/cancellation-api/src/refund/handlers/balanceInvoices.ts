@@ -16,8 +16,7 @@ import { parseStepInput } from './stepInput';
 const balanceInvoicesInputSchema = z.object({
 	subscriptionNumber: subscriptionNumberSchema,
 	cancellationOrderNumber: orderNumberSchema,
-	// the refunded invoice, or the unpaid invoice after backdating
-	paidInvoiceId: z.string().min(1),
+	invoiceIdsToBalance: z.array(z.string()),
 	// the cancellation invoice, or the credit invoice after backdating
 	negativeInvoiceId: z.string().min(1),
 });
@@ -43,13 +42,13 @@ export async function balanceInvoices(
 	input: BalanceInvoicesInput,
 	today: dayjs.Dayjs,
 ): Promise<void> {
-	const invoiceIds = [input.paidInvoiceId, input.negativeInvoiceId];
+	const { invoiceIdsToBalance, negativeInvoiceId } = input;
+	const invoiceIds = [...invoiceIdsToBalance, negativeInvoiceId];
 	const subscriptionInvoiceItems = await getSubscriptionInvoiceItems(
 		zuoraClient,
 		input.subscriptionNumber,
 		today,
 	);
-	// checks both before adjusting either, so neither is left half balanced
 	await assertInvoicesOnlyForSubscription(
 		zuoraClient,
 		invoiceIds,

@@ -55,6 +55,8 @@ pnpm it-test --runInBand rcCancellation.test.ts
 | [rcCancellation.test.ts](rcCancellation.test.ts) | Paid RC cancels at its future paid-through date; billing generates no further invoices. |
 | [rcPauseCancellation.test.ts](rcPauseCancellation.test.ts) | Active two-month pause; correct cancellation date and no invoices when billing beyond the pause. |
 | [rcPaymentFailureCancellation.test.ts](rcPaymentFailureCancellation.test.ts) | Backdates to the unpaid period. Local mode checks the workflow handoff; deployed CODE checks the matching posted credit and zero invoice balances. |
+| [rcMultipleUnpaidCancellation.test.ts](rcMultipleUnpaidCancellation.test.ts) | Local only: selects the oldest of two unpaid periods, runs backdating and balancing against CODE, and disposes of the fixture. |
+| [rcSwitchCancellationCredit.test.ts](rcSwitchCancellationCredit.test.ts) | Local only: selects the net upgrade invoice, not the gross cancellation credit, in CODE and disposes of the fixture. |
 | [rcPendingAmountChangeCancellation.test.ts](rcPendingAmountChangeCancellation.test.ts) | Future amount change does not alter the paid-through cancellation date or cause more invoices. |
 | [rcFutureStartCancellation.test.ts](rcFutureStartCancellation.test.ts) | Future-start RC cancels effective today and never generates an invoice. |
 | [rcSharedAccountCancellation.test.ts](rcSharedAccountCancellation.test.ts) (temporarily skipped) | AutoPay preservation on shared accounts; blocked by AutoPay turning off after adding a second RC, even without cancellation. See the test note. |

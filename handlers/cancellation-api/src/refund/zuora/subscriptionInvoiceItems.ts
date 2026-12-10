@@ -31,7 +31,7 @@ export async function getSubscriptionInvoiceItems(
 		.format('YYYY-MM-DDT00:00:00');
 	const records = await doQueryWithPageLimit(
 		zuoraClient,
-		zoql`select Id, InvoiceId, ChargeDate, ChargeAmount, TaxAmount from InvoiceItem where SubscriptionNumber = ${subscriptionNumber} and ChargeDate >= ${since}`,
+		zoql`select Id, InvoiceId, ChargeDate, ChargeAmount, TaxAmount, ServiceStartDate from InvoiceItem where SubscriptionNumber = ${subscriptionNumber} and ChargeDate >= ${since}`,
 		invoiceItemQueryRecordSchema,
 		1,
 	);

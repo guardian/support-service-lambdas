@@ -1,9 +1,11 @@
-import type { ZuoraClient } from '@modules/zuora/zuoraClient';
+import { stageFromEnvironment } from '@modules/stage';
+import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import {
 	createRefund,
-	getRefundablePaymentId,
+	handler,
 } from '../../../src/refund/handlers/createRefund';
 import { PermanentError } from '../../../src/refund/permanentError';
+import { refundWorkflowInputSchema } from '../../../src/refund/refundWorkflowInput';
 import {
 	getPaymentInvoiceIds,
 	getPaymentRefundAmount,
@@ -16,6 +18,7 @@ import {
 
 jest.mock('../../../src/refund/zuora/refund');
 jest.mock('../../../src/refund/zuora/invoicePayment');
+jest.mock('@modules/stage');
 
 const zuoraClient = {} as ZuoraClient;
 const input = {
@@ -122,35 +125,96 @@ describe('createRefund', () => {
 	});
 });
 
-describe('getRefundablePaymentId', () => {
-	const refundable = {
-		invoiceId: 'invoice-1',
-		paymentId: 'payment-1',
-		paymentAmount: 12,
-		refundAmount: 12,
-	};
-
-	it('returns the payment when it covers the refund', () => {
-		expect(getRefundablePaymentId(refundable)).toBe('payment-1');
+it('resumes a batch without reissuing the completed refund and returns only the invoices to balance', async () => {
+	jest.resetAllMocks();
+	const state = refundWorkflowInputSchema.parse({
+		subscriptionNumber: 'A-S00123456',
+		accountNumber: 'A001',
+		cancellationOrderNumber: 'O-00123456',
+		cancellationBillingDate: '2026-12-08',
+		cancellationEffectiveDate: '2026-12-01',
+		refundDue: true,
 	});
-
-	it('fails permanently if the invoice has no payment', () => {
-		expect(() =>
-			getRefundablePaymentId({ invoiceId: 'invoice-1', refundAmount: 12 }),
-		).toThrow(
-			new PermanentError(
-				'Invoice invoice-1 has no payment to refund, it may have been paid from credit balance',
-			),
+	jest
+		.mocked(getPaymentInvoiceIds)
+		.mockImplementation((_, id) =>
+			Promise.resolve([id === 'payment-1' ? 'invoice-1' : 'invoice-2']),
 		);
-	});
+	jest
+		.mocked(getRefundsByComment)
+		.mockResolvedValueOnce([
+			{ id: 'refund-1', amount: 12, status: 'Processed' },
+		])
+		.mockResolvedValueOnce([]);
+	jest.mocked(getPaymentRefundAmount).mockResolvedValue(0);
+	jest.mocked(createZuoraRefund).mockResolvedValue('refund-2');
+	jest
+		.mocked(getRefund)
+		.mockResolvedValue({ id: 'refund-2', amount: 18, status: 'Processed' });
 
-	it('fails permanently if the refund is more than the payment', () => {
-		expect(() =>
-			getRefundablePaymentId({ ...refundable, paymentAmount: 11.99 }),
-		).toThrow(
-			new PermanentError(
-				'Refund of 12 is more than payment payment-1 of 11.99 for invoice invoice-1, the rest may have been paid from credit balance',
-			),
-		);
+	jest.mocked(stageFromEnvironment).mockReturnValue('CODE');
+	const create = jest
+		.spyOn(ZuoraClient, 'create')
+		.mockResolvedValue(zuoraClient);
+	try {
+		await expect(
+			handler({
+				...state,
+				refundInvoiceIds: ['invoice-1', 'invoice-2'],
+				settlement: [
+					{
+						id: 'invoice-1',
+						amount: 12,
+						balance: 0,
+						serviceStart: '2026-12-02',
+						status: 'Settled',
+						payment: { id: 'payment-1', amount: 12 },
+					},
+					{
+						id: 'invoice-2',
+						amount: 18,
+						balance: 0,
+						serviceStart: '2026-12-01',
+						status: 'Settled',
+						payment: { id: 'payment-2', amount: 18 },
+					},
+				],
+			}),
+		).resolves.toEqual({ invoiceIdsToBalance: ['invoice-1', 'invoice-2'] });
+	} finally {
+		create.mockRestore();
+	}
+	expect(createZuoraRefund).toHaveBeenCalledTimes(1);
+	expect(createZuoraRefund).toHaveBeenCalledWith({
+		zuoraClient,
+		paymentId: 'payment-2',
+		amount: 18,
+		comment: 'A-S00123456-O-00123456-payment-2',
 	});
+});
+
+it('rejects missing refund invoice IDs before calling Zuora', async () => {
+	const create = jest.spyOn(ZuoraClient, 'create');
+	try {
+		await expect(
+			handler({
+				subscriptionNumber: 'A-S00123456',
+				cancellationOrderNumber: 'O-00123456',
+				cancellationEffectiveDate: '2026-12-01',
+				settlement: [
+					{
+						id: 'invoice-1',
+						amount: 12,
+						balance: 0,
+						serviceStart: '2026-12-01',
+						status: 'Settled',
+						payment: { id: 'payment-1', amount: 12 },
+					},
+				],
+			}),
+		).rejects.toThrow(/refundInvoiceIds/);
+		expect(create).not.toHaveBeenCalled();
+	} finally {
+		create.mockRestore();
+	}
 });

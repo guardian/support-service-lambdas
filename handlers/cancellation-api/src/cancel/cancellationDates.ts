@@ -8,6 +8,10 @@ import {
 } from '@modules/zuora/paymentMethodFromGateway';
 import type { RatePlanCharge } from '@modules/zuora/types';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
+import {
+	consecutiveFailures,
+	isInSettlementWindow,
+} from '../refund/consecutiveFailures';
 import { getPositiveInvoices } from '../refund/latestInvoice';
 import { getInvoiceServiceStartDate } from '../refund/zuora/invoiceServiceStartDate';
 import { getSubscriptionInvoiceItems } from '../refund/zuora/subscriptionInvoiceItems';
@@ -38,7 +42,7 @@ export async function getPaymentBasedCancellationTiming(
 		subscriptionNumber,
 		now,
 	);
-	const unpaidInvoiceId = getUnpaidInvoiceId(summary, subscriptionNumber);
+	const unpaidInvoiceId = oldestUnpaidInvoiceId(summary.postedInvoices, now);
 	if (unpaidInvoiceId !== undefined) {
 		return {
 			effectiveDate: await getInvoiceServiceStartDate(
@@ -55,7 +59,7 @@ export async function getPaymentBasedCancellationTiming(
 		effectiveDate: getPaidPeriodEnd(charges, now),
 		inPaymentFailure: false,
 	};
-	const { latestInvoice } = summary;
+	const [latestInvoice] = summary.postedInvoices;
 	if (
 		latestInvoice === undefined ||
 		!isDirectDebitPaymentMethod(paymentMethodFromGateway(gateway))
@@ -115,15 +119,15 @@ export async function getRecentInvoiceSummary(
 			},
 		]),
 	);
-	const [latest, previous] = positiveInvoices
-		.filter(({ invoiceId }) => postedById.has(invoiceId))
-		.sort((a, b) => b.chargeDate - a.chargeDate);
+	const postedInvoices = positiveInvoices
+		.toSorted((a, b) => b.chargeDate - a.chargeDate)
+		.flatMap(({ invoiceId }) => {
+			const invoice = postedById.get(invoiceId);
+			return invoice === undefined ? [] : [invoice];
+		});
 	return {
 		subscriptionInvoiceItems,
-		latestInvoice:
-			latest === undefined ? undefined : postedById.get(latest.invoiceId),
-		previousInvoice:
-			previous === undefined ? undefined : postedById.get(previous.invoiceId),
+		postedInvoices,
 	};
 }
 
@@ -131,29 +135,31 @@ export async function findUnpaidInvoiceId(
 	zuoraClient: ZuoraClient,
 	subscriptionNumber: SubscriptionNumber,
 	now: Dayjs,
-): Promise<string | undefined> {
+) {
 	const summary = await getRecentInvoiceSummary(
 		zuoraClient,
 		subscriptionNumber,
 		now,
 	);
-	return getUnpaidInvoiceId(summary, subscriptionNumber);
+	return oldestUnpaidInvoiceId(summary.postedInvoices, now);
 }
 
-function getUnpaidInvoiceId(
-	{
-		latestInvoice,
-		previousInvoice,
-	}: Awaited<ReturnType<typeof getRecentInvoiceSummary>>,
-	subscriptionNumber: SubscriptionNumber,
-): string | undefined {
-	if (latestInvoice === undefined || latestInvoice.balance <= 0) {
-		return undefined;
-	}
-	if (previousInvoice !== undefined && previousInvoice.balance > 0) {
+function oldestUnpaidInvoiceId(
+	postedInvoices: Awaited<
+		ReturnType<typeof getRecentInvoiceSummary>
+	>['postedInvoices'],
+	now: Dayjs,
+) {
+	const unpaid = consecutiveFailures(
+		postedInvoices.filter(({ invoiceDate }) =>
+			isInSettlementWindow(invoiceDate, now),
+		),
+		({ balance }) => balance > 0,
+	);
+	if (unpaid === undefined) {
 		throw new Error(
-			`Subscription ${subscriptionNumber} has multiple unpaid invoices: ${latestInvoice.id}, ${previousInvoice.id}`,
+			'Cannot safely backdate: unpaid invoices are not consecutive from the latest',
 		);
 	}
-	return latestInvoice.id;
+	return unpaid.at(-1)?.id;
 }
