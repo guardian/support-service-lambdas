@@ -19,7 +19,6 @@ export type OffsetSummary = {
 	billingDate: string;
 	subscriptions: number;
 	emails: { renewalReminder: number; endOfOffer: number; coolingOff: number };
-	// whether the email data for those notices could be put together
 	emailData: {
 		built: number;
 		notBuilt: Record<string, number>;

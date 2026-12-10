@@ -55,7 +55,6 @@ const isCredit = (chargeName: string) =>
 
 const roundToPence = (amount: number) => Math.round(amount * 100) / 100;
 
-// The payments from the billing date onwards, in date order
 export async function getUpcomingPayments(
 	zuoraClient: ZuoraClient,
 	accountNumber: string,
@@ -95,7 +94,6 @@ const invoiceItemsSchema = z.object({
 		.default([]),
 });
 
-// The amount invoiced for a subscription's billing period starting on a date, or undefined if nothing was invoiced
 export async function getInvoicedPayment(
 	zuoraClient: ZuoraClient,
 	subscriptionNumber: string,

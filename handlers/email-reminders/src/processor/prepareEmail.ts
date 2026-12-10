@@ -24,7 +24,6 @@ export const emailBuiltMessage = 'EMAIL_REMINDER_EMAIL_BUILT';
 export const emailNotBuiltMessage = 'EMAIL_REMINDER_EMAIL_NOT_BUILT';
 export const emailFailedMessage = 'EMAIL_REMINDER_EMAIL_FAILED';
 
-// Puts together the email for a notice and logs it; nothing is sent yet
 export async function prepareEmail(
 	services: EmailServices,
 	subscription: ReminderSubscription,

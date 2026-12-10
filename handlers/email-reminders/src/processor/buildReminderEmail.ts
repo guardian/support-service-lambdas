@@ -42,7 +42,6 @@ const billingFrequencies: Record<string, string> = {
 	Annual: 'annual',
 };
 
-// Cooling-off rights last 14 days from the start of the period
 const coolingOffDays = 14;
 
 const formatDate = (date: string) => dayjs.utc(date).format('D MMMM YYYY');

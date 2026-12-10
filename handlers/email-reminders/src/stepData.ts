@@ -87,7 +87,6 @@ export const noticeOutcomeSchema = z.object({
 });
 export type NoticeOutcome = z.infer<typeof noticeOutcomeSchema>;
 
-// What the processor decided for a subscription, returned to the map state and counted by the summarise step
 export const outcomeSchema = z.union([
 	noticeOutcomeSchema,
 	z.object({
