@@ -22,5 +22,9 @@ export const handler = async () => {
 	const response = await dynamoClient.send(getLiveTestNamesCommand);
 	const testNames = response.Items?.map((test) => test.name?.S);
 
-	return Promise.resolve({ testNames });
+	if (testNames === undefined || testNames.length == 0) {
+		return { hasLiveTests: false };
+	}
+
+	return Promise.resolve({ testNames, hasLiveTests: true });
 };

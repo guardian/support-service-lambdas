@@ -20,9 +20,12 @@ import {
 } from 'aws-cdk-lib/aws-iam';
 import { Architecture, LoggingFormat } from 'aws-cdk-lib/aws-lambda';
 import {
+	Choice,
+	Condition,
 	DefinitionBody,
 	Errors,
 	StateMachine,
+	Succeed,
 } from 'aws-cdk-lib/aws-stepfunctions';
 import { LambdaInvoke } from 'aws-cdk-lib/aws-stepfunctions-tasks';
 import { SrLambdaAlarm } from './cdk/SrLambdaAlarm';
@@ -118,21 +121,27 @@ export class SlotSpend extends GuStack {
 			lambdaFunction: updateLambda,
 		});
 
+		const earlyExit = new Succeed(this, 'Exited Early');
+
 		const stateMachine = new StateMachine(
 			this,
 			`SlotSpendStateMachine${this.stage}`,
 			{
 				definitionBody: DefinitionBody.fromChainable(
-					getTestsTask
-						.next(
-							queryLambdaTask.addRetry({
-								errors: [Errors.ALL],
-								interval: Duration.minutes(2),
-								maxAttempts: 5,
-								backoffRate: 2,
-							}),
-						)
-						.next(updateLambdaTask),
+					getTestsTask.next(
+						new Choice(this, 'Are There Live Tests?')
+							.when(Condition.booleanEquals('$.hasLiveTests', false), earlyExit)
+							.otherwise(
+								queryLambdaTask
+									.addRetry({
+										errors: [Errors.ALL],
+										interval: Duration.minutes(2),
+										maxAttempts: 5,
+										backoffRate: 2,
+									})
+									.next(updateLambdaTask),
+							),
+					),
 				),
 			},
 		);
