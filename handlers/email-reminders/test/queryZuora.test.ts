@@ -41,7 +41,7 @@ describe('queryZuora', () => {
 		);
 		for (const { query } of queries ?? []) {
 			expect(query).toContain(
-				"AND Subscription.Status = 'Active' AND Subscription.AutoRenew = true AND (SoldToContact.Country = 'United Kingdom' OR BillToContact.Country = 'United Kingdom')",
+				"AND Subscription.Status = 'Active' AND Subscription.AutoRenew = true AND BillToContact.Country = 'United Kingdom'",
 			);
 		}
 	});
