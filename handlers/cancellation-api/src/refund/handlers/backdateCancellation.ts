@@ -8,15 +8,13 @@ import { buildCancellationOrderRequest } from '@modules/zuora/orders/cancelSubsc
 import { executeOrderRequest } from '@modules/zuora/orders/orderRequests';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { planBackdate } from '../backdate';
-import { getOtherPositiveInvoiceIds } from '../latestInvoice';
+import { getPositiveInvoices } from '../latestInvoice';
 import { PermanentError } from '../permanentError';
 import {
 	selectFailedPeriods,
 	settlementSnapshotSchema,
 } from '../reconciliationPlan';
-import type { SubscriptionInvoiceItem } from '../subscriptionInvoiceItem';
 import { deleteOrder, orderExists } from '../zuora/cancellationOrder';
-import { getInvoiceServiceStartDate } from '../zuora/invoiceServiceStartDate';
 import { generateAndPostNegativeInvoice } from '../zuora/negativeInvoice';
 import { getSubscriptionCancellation } from '../zuora/subscriptionCancellation';
 import { getSubscriptionInvoiceItems } from '../zuora/subscriptionInvoiceItems';
@@ -40,7 +38,8 @@ const backdateCancellationInputSchema = z.object({
 type BackdateCancellationInput = Omit<
 	z.infer<typeof backdateCancellationInputSchema>,
 	'settlement'
-> & { unpaidInvoiceId: string };
+> &
+	ReturnType<typeof selectFailedPeriods>;
 
 export type BackdateCancellationOutput = {
 	backdated: boolean;
@@ -68,24 +67,16 @@ export async function backdateFailedPayments(
 	input: z.infer<typeof backdateCancellationInputSchema>,
 	today: dayjs.Dayjs,
 ) {
-	const items = await getSubscriptionInvoiceItems(
-		zuoraClient,
-		input.subscriptionNumber,
-		today,
-	);
 	const failure = selectFailedPeriods(input.settlement);
 	const { backdated, creditInvoiceId } = await backdateCancellation(
 		zuoraClient,
-		{ ...input, unpaidInvoiceId: failure.invoiceId, failure },
+		{ ...input, ...failure },
 		today,
-		items,
 	);
 	return {
 		backdated,
 		negativeInvoiceId: creditInvoiceId,
 		invoiceIdsToBalance: failure.invoiceIds,
-		invoiceId: failure.invoiceId,
-		paymentId: failure.paymentId,
 	};
 }
 
@@ -95,44 +86,29 @@ export async function backdateCancellation(
 		subscriptionNumber,
 		accountNumber,
 		cancellationOrderNumber,
-		unpaidInvoiceId,
-		failure,
-	}: BackdateCancellationInput & {
-		failure?: Pick<
-			ReturnType<typeof selectFailedPeriods>,
-			'invoiceIds' | 'effectiveDate'
-		>;
-	},
+		invoiceIds,
+		effectiveDate,
+	}: BackdateCancellationInput,
 	today: dayjs.Dayjs,
-	invoiceItems?: SubscriptionInvoiceItem[],
 ): Promise<BackdateCancellationOutput> {
-	// Backdating only clears the unpaid invoice, so leave a subscription that was already in arrears for manual handling
-	const selected = new Set(failure?.invoiceIds ?? [unpaidInvoiceId]);
+	const selected = new Set(invoiceIds);
+	const invoiceItems = await getSubscriptionInvoiceItems(
+		zuoraClient,
+		subscriptionNumber,
+		today,
+	);
 	const earlierUnpaidInvoiceIds = await getUnpaidInvoiceIds(
 		zuoraClient,
-		getOtherPositiveInvoiceIds(
-			invoiceItems ??
-				(await getSubscriptionInvoiceItems(
-					zuoraClient,
-					subscriptionNumber,
-					today,
-				)),
-			unpaidInvoiceId,
-		).filter((id) => !selected.has(id)),
+		getPositiveInvoices(invoiceItems)
+			.map(({ invoiceId }) => invoiceId)
+			.filter((id) => !selected.has(id)),
 	);
 	if (earlierUnpaidInvoiceIds.length > 0) {
 		throw new PermanentError(
-			`Subscription ${subscriptionNumber} has other unpaid invoices ${earlierUnpaidInvoiceIds.join(', ')}, as well as ${unpaidInvoiceId}`,
+			`Subscription ${subscriptionNumber} has other unpaid invoices ${earlierUnpaidInvoiceIds.join(', ')}, as well as ${invoiceIds.join(', ')}`,
 		);
 	}
-	const unpaidPeriodStart =
-		failure === undefined
-			? await getInvoiceServiceStartDate(
-					zuoraClient,
-					subscriptionNumber,
-					unpaidInvoiceId,
-				)
-			: dayjs(failure.effectiveDate);
+	const unpaidPeriodStart = dayjs(effectiveDate);
 	const cancellationOrderExists = await orderExists(
 		zuoraClient,
 		cancellationOrderNumber,

@@ -160,8 +160,9 @@ Input (see `src/refund/refundWorkflowInput.ts`):
 4. Pass only the selected invoice IDs to balancing, which verifies invoice
    ownership and clears the balances on those invoices and their credit.
    Refund retries recognise completed refunds by order and payment. Send the
-   failed-payment email when the cancellation moved earlier, even if the
-   oldest unpaid invoice has no payment record.
+   failed-payment email when the cancellation moved earlier, even if there
+   is no payment record. Use the newest selected invoice for the Zuora
+   product name.
 
 - Every step is safe to re-run: each Lambda checks Zuora for its own completed work first. Zuora idempotency keys aren't
   used because they expire after 24 hours and cache failures.

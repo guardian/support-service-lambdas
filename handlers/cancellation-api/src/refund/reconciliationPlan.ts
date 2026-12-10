@@ -105,18 +105,16 @@ export function selectFailedPeriods(invoices: SettlementSnapshot) {
 			'Cannot determine a safe backdate: a later invoice was paid',
 		);
 	}
-	const oldest = failed.toSorted((a, b) =>
-		a.serviceStart.localeCompare(b.serviceStart),
-	)[0];
-	if (oldest === undefined) {
+	const effectiveDate = failed
+		.map(({ serviceStart }) => serviceStart)
+		.toSorted()[0];
+	if (effectiveDate === undefined) {
 		throw new PermanentError('Missing unpaid invoices for backdate');
 	}
 	assertFullyUnpaid(failed);
 	return {
-		effectiveDate: oldest.serviceStart,
+		effectiveDate,
 		invoiceIds: failed.map(({ id }) => id),
-		invoiceId: oldest.id,
-		paymentId: oldest.payment?.id,
 	};
 }
 

@@ -213,8 +213,6 @@ it('uses the oldest consecutive failed period and ignores cleared invoices outsi
 		failure: {
 			effectiveDate: olderPeriod,
 			invoiceIds: ['latest', 'older'],
-			invoiceId: 'older',
-			paymentId: 'older-payment',
 		},
 	});
 	expect(result).not.toHaveProperty('refundInvoiceIds');

@@ -22,30 +22,15 @@ const zuoraClient = {} as ZuoraClient;
 const event = {
 	subscriptionNumber: 'A-S00123456',
 	accountNumber: 'A00123456',
-	invoiceId: 'invoice-1',
-	paymentId: 'payment-1',
+	invoiceIdsToBalance: ['newest', 'oldest'],
 };
 const emailData = {
 	subscriptionNumber: 'A-S00123456',
-	unpaidInvoiceId: 'invoice-1',
 	sfContactId: 'sf-contact-1',
 	emailAddress: 'test.user@thegulocal.com',
 	firstName: 'Test',
 	lastName: 'User',
-	paymentMethod: {
-		type: 'BankTransfer',
-		cardType: undefined,
-		cardExpiryMonth: undefined,
-		cardExpiryYear: undefined,
-	},
-	invoiceItems: [
-		{
-			ProductName: 'Supporter Plus',
-			ChargeAmount: 12,
-			ServiceStartDate: '2026-11-01',
-			ServiceEndDate: '2026-11-30',
-		},
-	],
+	product: 'Supporter Plus',
 };
 
 describe('sendPaymentFailedEmail handler', () => {
@@ -56,14 +41,13 @@ describe('sendPaymentFailedEmail handler', () => {
 		jest.mocked(getPaymentFailedEmailData).mockResolvedValue(emailData);
 	});
 
-	it('reads the email data for the unpaid invoice and failed payment, and sends it for the stage', async () => {
-		await handler(event);
+	it('uses the newest unpaid invoice even when the merged legacy state contains old email fields', async () => {
+		await handler({ ...event, invoiceId: 'stale', paymentId: null });
 
 		expect(getPaymentFailedEmailData).toHaveBeenCalledWith(zuoraClient, {
 			subscriptionNumber: 'A-S00123456',
 			accountNumber: 'A00123456',
-			unpaidInvoiceId: 'invoice-1',
-			failedPaymentId: 'payment-1',
+			unpaidInvoiceId: 'newest',
 		});
 		expect(sendEmail).toHaveBeenCalledWith(
 			'CODE',
@@ -79,30 +63,5 @@ describe('sendPaymentFailedEmail handler', () => {
 		jest.mocked(sendEmail).mockRejectedValue(new Error('SQS unavailable'));
 
 		await expect(handler(event)).rejects.toThrow('SQS unavailable');
-	});
-
-	it('sends the email even if there is no failed payment record', async () => {
-		const getData = jest.mocked(getPaymentFailedEmailData);
-		getData.mockResolvedValue({ ...emailData, paymentMethod: undefined });
-
-		await expect(
-			handler({
-				...event,
-				paymentId: null,
-			}),
-		).resolves.toEqual({});
-		expect(getData).toHaveBeenCalledWith(
-			zuoraClient,
-			expect.objectContaining({
-				unpaidInvoiceId: 'invoice-1',
-				failedPaymentId: undefined,
-			}),
-		);
-		const email = jest.mocked(sendEmail).mock.calls[0]?.[1];
-		expect(email?.To.ContactAttributes.SubscriberAttributes).toMatchObject({
-			payment_method: '',
-			card_type: '',
-			card_expiry_date: '',
-		});
 	});
 });
