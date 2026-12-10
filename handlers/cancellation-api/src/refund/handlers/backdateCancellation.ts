@@ -21,7 +21,7 @@ import { getSubscriptionInvoiceItems } from '../zuora/subscriptionInvoiceItems';
 import { getUnpaidInvoiceIds } from '../zuora/unpaidInvoices';
 import { parseStepInput } from './stepInput';
 
-// TODO:delete comment - Zuora also uses this code for an invalid order number.
+// Zuora uses this code for an invalid order number and can't delete due to being billed.
 const invoicedOrderDeletionErrorCode = '50000020';
 
 const completedOrderResponseSchema = z.object({
