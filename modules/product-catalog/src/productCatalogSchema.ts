@@ -30,6 +30,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(false),
+		productFamily: z.literal('Contribution'),
 		ratePlans: z.object({
 			Annual: z.object({
 				billingPeriod: z.literal('Annual'),
@@ -80,6 +81,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(false),
+		productFamily: z.literal('DigitalSubscription'),
 		ratePlans: z.object({
 			Annual: z.object({
 				billingPeriod: z.literal('Annual'),
@@ -235,6 +237,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(false),
+		productFamily: z.literal('GuardianAdLite'),
 		ratePlans: z.object({
 			Monthly: z.object({
 				billingPeriod: z.literal('Month'),
@@ -257,6 +260,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('stripe'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(false),
+		productFamily: z.literal('GuardianPatron'),
 		ratePlans: z.object({
 			GuardianPatron: z.object({
 				billingPeriod: z.literal('Month'),
@@ -278,6 +282,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(true),
+		productFamily: z.literal('GuardianWeekly'),
 		ratePlans: z.object({
 			Annual: z.object({
 				billingPeriod: z.literal('Annual'),
@@ -549,6 +554,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(true),
+		productFamily: z.literal('GuardianWeekly'),
 		ratePlans: z.object({
 			Annual: z.object({
 				billingPeriod: z.literal('Annual'),
@@ -743,6 +749,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(true),
+		productFamily: z.literal('GuardianWeekly'),
 		ratePlans: z.object({
 			Annual: z.object({
 				billingPeriod: z.literal('Annual'),
@@ -793,6 +800,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(true),
+		productFamily: z.literal('GuardianWeekly'),
 		ratePlans: z.object({
 			Annual: z.object({
 				billingPeriod: z.literal('Annual'),
@@ -857,6 +865,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(true),
+		productFamily: z.literal('GuardianWeekly'),
 		ratePlans: z.object({
 			Annual: z.object({
 				billingPeriod: z.literal('Annual'),
@@ -921,6 +930,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(true),
+		productFamily: z.literal('Newspaper'),
 		ratePlans: z.object({
 			Discount: z.object({
 				billingPeriod: z.literal('Month'),
@@ -1170,6 +1180,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(true),
+		productFamily: z.literal('Newspaper'),
 		ratePlans: z.object({
 			Discount: z.object({
 				billingPeriod: z.literal('Month'),
@@ -1357,6 +1368,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(true),
+		productFamily: z.literal('Newspaper'),
 		ratePlans: z.object({
 			Discount: z.object({
 				billingPeriod: z.literal('Month'),
@@ -1606,6 +1618,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('stripe'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(false),
+		productFamily: z.literal('OneTimeContribution'),
 		ratePlans: z.object({
 			OneTime: z.object({
 				billingPeriod: z.literal('OneTime'),
@@ -1627,6 +1640,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(false),
+		productFamily: z.literal('PartnerMembership'),
 		ratePlans: z.object({
 			Annual: z.object({
 				billingPeriod: z.literal('Annual'),
@@ -1705,6 +1719,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(false),
+		productFamily: z.literal('Patron'),
 		ratePlans: z.object({
 			Annual: z.object({
 				billingPeriod: z.literal('Annual'),
@@ -1897,6 +1912,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(true),
+		productFamily: z.literal('Newspaper'),
 		ratePlans: z.object({
 			Discount: z.object({
 				billingPeriod: z.literal('Month'),
@@ -2146,6 +2162,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(false),
+		productFamily: z.literal('SupporterMembership'),
 		ratePlans: z.object({
 			Annual: z.object({
 				billingPeriod: z.literal('Annual'),
@@ -2276,6 +2293,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(false),
+		productFamily: z.literal('SupporterPlus'),
 		ratePlans: z.object({
 			Annual: z.object({
 				billingPeriod: z.literal('Annual'),
@@ -2443,6 +2461,7 @@ export const productCatalogSchema = z.object({
 		billingSystem: z.literal('zuora'),
 		customerFacingName: z.string(),
 		isDeliveryProduct: z.literal(true),
+		productFamily: z.literal('TierThree'),
 		ratePlans: z.object({
 			Discount: z.object({
 				billingPeriod: z.literal('Month'),
