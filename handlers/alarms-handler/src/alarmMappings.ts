@@ -31,6 +31,7 @@ const teamToAppMappings: Record<Team, string[]> = {
 		'apps-metering-events',
 		'publishing-alarm-stack-cdk',
 		'mparticle-acquisitions-publisher',
+		'slot-spend',
 	],
 	LIFECYCLE: [
 		'cancellation-api',
