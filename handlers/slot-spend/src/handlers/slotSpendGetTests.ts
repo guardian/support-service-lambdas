@@ -1,15 +1,12 @@
 import { DynamoDBClient, QueryCommand } from '@aws-sdk/client-dynamodb';
 import { stageFromEnvironment } from '@modules/stage';
 
-const getTableName = () =>
-	`support-admin-console-channel-tests-${stageFromEnvironment()}`;
-
 export const handler = async () => {
 	const dynamoClient = new DynamoDBClient({});
 
-	const tableName = getTableName();
+	const tableName = `support-admin-console-channel-tests-${stageFromEnvironment()}`;
 
-	const command = new QueryCommand({
+	const getLiveTestNamesCommand = new QueryCommand({
 		TableName: tableName,
 		KeyConditionExpression: 'channel = :channel',
 		FilterExpression: '#status = :status',
@@ -22,8 +19,8 @@ export const handler = async () => {
 		},
 	});
 
-	const response = await dynamoClient.send(command);
-	const names = response.Items?.map((item) => item.name?.S);
+	const response = await dynamoClient.send(getLiveTestNamesCommand);
+	const testNames = response.Items?.map((test) => test.name?.S);
 
-	return Promise.resolve({ testNames: names });
+	return Promise.resolve({ testNames });
 };

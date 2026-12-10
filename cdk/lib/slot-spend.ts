@@ -53,7 +53,7 @@ export class SlotSpend extends GuStack {
 			}),
 		);
 
-		new Table(this, 'SlotSpendTable', {
+		const slotSpendTable = new Table(this, 'SlotSpendTable', {
 			tableName: `${appName}-${this.stage}`,
 			billingMode: BillingMode.PAY_PER_REQUEST,
 			partitionKey: { name: 'channel', type: AttributeType.STRING },
@@ -101,6 +101,8 @@ export class SlotSpend extends GuStack {
 			fileName: `${appName}.zip`,
 			architecture: Architecture.ARM_64,
 		});
+		channelTestsTable.grantReadWriteData(updateLambda);
+		slotSpendTable.grantWriteData(updateLambda);
 
 		const getTestsTask = new LambdaInvoke(this, 'GetTests', {
 			lambdaFunction: getTestsLambda,

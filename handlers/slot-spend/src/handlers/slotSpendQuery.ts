@@ -26,9 +26,8 @@ export const handler = async (event: Payload) => {
 		};
 
 		const result = await bigQueryClient.query(options);
-		console.log(result[0]);
-		const parsedResult = slotSpendQueryRowsSchema.parse(result[0]); // result[0] is all the rows returned by the query
-		return { rows: parsedResult };
+		const tests = slotSpendQueryRowsSchema.parse(result[0]); // result[0] is all the rows returned by the query
+		return { tests };
 	} catch (error) {
 		console.error('Error:', error);
 		throw error;
