@@ -89,7 +89,7 @@ class OrderRequestTest extends AnyFlatSpec with Matchers with EitherValues {
     val actions = request.subscriptions.head.orderActions
     actions should have length 2
     actions.head shouldBe TermsAndConditionsOrderAction(
-      triggerDates = TriggerDate.allOn(orderDate),
+      triggerDates = TriggerDate.allOn(creditDate),
       termsAndConditions = TermsAndConditions(
         lastTerm = LastTerm(termType = TermType.Termed, endDate = extendedTermEndDate),
       ),
@@ -99,9 +99,9 @@ class OrderRequestTest extends AnyFlatSpec with Matchers with EitherValues {
          |{
          |  "type": "TermsAndConditions",
          |  "triggerDates": [
-         |    {"name": "ContractEffective", "triggerDate": "$orderDate"},
-         |    {"name": "ServiceActivation", "triggerDate": "$orderDate"},
-         |    {"name": "CustomerAcceptance", "triggerDate": "$orderDate"}
+         |    {"name": "ContractEffective", "triggerDate": "$creditDate"},
+         |    {"name": "ServiceActivation", "triggerDate": "$creditDate"},
+         |    {"name": "CustomerAcceptance", "triggerDate": "$creditDate"}
          |  ],
          |  "termsAndConditions": {
          |    "lastTerm": {"termType": "TERMED", "endDate": "$extendedTermEndDate"}
