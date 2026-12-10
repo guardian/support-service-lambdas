@@ -8,7 +8,6 @@ exports[`The slot-spend stack matches the snapshot 1`] = `
       "GuLambdaFunction",
       "GuLambdaFunction",
       "GuLambdaFunction",
-      "GuAlarm",
       "GuStringParameter",
     ],
     "gu:cdk:version": "TEST",
@@ -363,11 +362,6 @@ exports[`The slot-spend stack matches the snapshot 1`] = `
       "Type": "AWS::Lambda::Function",
     },
     "SlotSpendStateMachineAlarm1BA2E1FC": {
-      "DependsOn": [
-        "SlotSpendStateMachineCODEAC262452",
-        "SlotSpendStateMachineCODERoleDefaultPolicyA56EA397",
-        "SlotSpendStateMachineCODERoleEC4FC3C8",
-      ],
       "Properties": {
         "ActionsEnabled": false,
         "AlarmActions": [
@@ -460,6 +454,28 @@ exports[`The slot-spend stack matches the snapshot 1`] = `
           },
         ],
         "Tags": [
+          {
+            "Key": "DiagnosticLinks",
+            "Value": {
+              "Fn::Join": [
+                "",
+                [
+                  "lambda:",
+                  {
+                    "Ref": "GetTestsLambda444A9B12",
+                  },
+                  " lambda:",
+                  {
+                    "Ref": "QueryLambda54767050",
+                  },
+                  " lambda:",
+                  {
+                    "Ref": "UpdateLambdaB1D05C43",
+                  },
+                ],
+              ],
+            },
+          },
           {
             "Key": "gu:cdk:version",
             "Value": "TEST",
@@ -1199,7 +1215,6 @@ exports[`The slot-spend stack matches the snapshot 2`] = `
       "GuLambdaFunction",
       "GuLambdaFunction",
       "GuLambdaFunction",
-      "GuAlarm",
       "GuStringParameter",
     ],
     "gu:cdk:version": "TEST",
@@ -1554,11 +1569,6 @@ exports[`The slot-spend stack matches the snapshot 2`] = `
       "Type": "AWS::Lambda::Function",
     },
     "SlotSpendStateMachineAlarm1BA2E1FC": {
-      "DependsOn": [
-        "SlotSpendStateMachinePROD4D439BDD",
-        "SlotSpendStateMachinePRODRoleDefaultPolicy150BBE9D",
-        "SlotSpendStateMachinePRODRole7D92E966",
-      ],
       "Properties": {
         "ActionsEnabled": true,
         "AlarmActions": [
@@ -1651,6 +1661,28 @@ exports[`The slot-spend stack matches the snapshot 2`] = `
           },
         ],
         "Tags": [
+          {
+            "Key": "DiagnosticLinks",
+            "Value": {
+              "Fn::Join": [
+                "",
+                [
+                  "lambda:",
+                  {
+                    "Ref": "GetTestsLambda444A9B12",
+                  },
+                  " lambda:",
+                  {
+                    "Ref": "QueryLambda54767050",
+                  },
+                  " lambda:",
+                  {
+                    "Ref": "UpdateLambdaB1D05C43",
+                  },
+                ],
+              ],
+            },
+          },
           {
             "Key": "gu:cdk:version",
             "Value": "TEST",
