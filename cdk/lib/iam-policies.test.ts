@@ -1,5 +1,5 @@
 import { App } from 'aws-cdk-lib';
-import { Template } from 'aws-cdk-lib/assertions';
+import { Match, Template } from 'aws-cdk-lib/assertions';
 import { IamPolicies } from './iam-policies';
 
 describe('The IamPolicies stack', () => {
@@ -10,4 +10,36 @@ describe('The IamPolicies stack', () => {
 		expect(Template.fromStack(codeStack).toJSON()).toMatchSnapshot();
 		expect(Template.fromStack(prodStack).toJSON()).toMatchSnapshot();
 	});
+
+	it.each(['CODE', 'PROD'] as const)(
+		'requires a CODE resource tag to read API keys from the %s IAM stack',
+		(stage) => {
+			const template = Template.fromStack(new IamPolicies(new App(), stage));
+			template.hasResourceProperties('AWS::IAM::ManagedPolicy', {
+				Path: Match.stringLikeRegexp('/membership-local-dev/$'),
+				PolicyDocument: {
+					Statement: Match.arrayWith([
+						{
+							Action: 'apigateway:GET',
+							Effect: 'Allow',
+							Resource: {
+								'Fn::Join': [
+									'',
+									[
+										'arn:aws:apigateway:',
+										{ Ref: 'AWS::Region' },
+										'::/apikeys/*',
+									],
+								],
+							},
+							Condition: Match.exact({
+								StringEquals: { 'aws:ResourceTag/Stage': 'CODE' },
+							}),
+						},
+					]),
+				},
+			});
+		},
+	);
+
 });

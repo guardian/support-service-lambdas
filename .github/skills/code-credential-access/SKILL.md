@@ -7,8 +7,10 @@ description:
 
 # CODE credential access
 
-Agent credentials must never grant access to PROD resources. This is to protect
-customer data, which must never be accessible to a developer LLM.
+Agent credentials are for CODE resources. The only PROD exception is
+`s3:GetObject` on the non-PII Zuora product catalogue at
+`s3://gu-zuora-catalog/PROD/Zuora-PROD/catalog.json`. Customer data must never
+be accessible to a developer LLM.
 
 ## How developers get credentials
 
@@ -27,7 +29,7 @@ separate terminal in the devcontainer.
    specific task.
 3. Put the change in `cdk/lib/iam-policies.ts` in a **separate PR** from the
    feature that needs it. Explain who needs access and what the grant excludes.
-   Check that the synthesized policy cannot access PROD resources.
+   Check that the synthesized policy stays within the permitted scope.
 4. For complex grants, the developer can deploy `iam-policies` to CODE and fetch
    temporary credentials in Janus to verify what the grant allows and denies.
    Use those credentials **only to test the policy**, not to carry out the task
@@ -36,5 +38,5 @@ separate terminal in the devcontainer.
 5. Before using the new grant for its intended task, get another developer's
    review and wait for the PR to be merged and `iam-policies` deployed to PROD.
    The developer then fetches fresh credentials for the released grant.
-   Deploying the policy via PROD does not change the CODE-only resource scope.
+   Deploying the policy via PROD does not broaden the grant's resource scope.
    The agent must not deploy the policy or grant itself access.
