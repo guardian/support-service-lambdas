@@ -19,11 +19,15 @@ const dynamoClient = new DynamoDBClient({});
 const slotSpendTableName = `slot-spend-${stageFromEnvironment()}`;
 const channelTestsTableName = `support-admin-console-channel-tests-${stageFromEnvironment()}`;
 
+const ChannelMapping: Record<string, string> = {
+	ACQUISITIONS_INLINE: 'Inline1',
+};
+
 const updateSlotSpendTable = async (test: Test) => {
 	const slotSpendUpdateCommand = new UpdateItemCommand({
 		TableName: slotSpendTableName,
 		Key: {
-			channel: { S: test.channel },
+			channel: { S: ChannelMapping[test.channel] ?? test.channel },
 			testName: { S: test.test_name },
 		},
 		UpdateExpression: 'SET spend = :spend',
@@ -38,7 +42,7 @@ const getBudgetFromChannelTestsTable = async (test: Test) => {
 	const channelTestsGetCommand = new GetItemCommand({
 		TableName: channelTestsTableName,
 		Key: {
-			channel: { S: 'Inline1' },
+			channel: { S: ChannelMapping[test.channel] ?? test.channel },
 			name: { S: test.test_name },
 		},
 		ProjectionExpression: 'variants',
@@ -51,7 +55,7 @@ const updateChannelTestsTable = async (test: Test) => {
 	const channelTestsUpdateCommand = new UpdateItemCommand({
 		TableName: channelTestsTableName,
 		Key: {
-			channel: { S: 'Inline1' },
+			channel: { S: ChannelMapping[test.channel] ?? test.channel },
 			name: { S: test.test_name },
 		},
 		UpdateExpression: 'SET #status = :status',
