@@ -200,6 +200,9 @@ importers:
       aws:
         specifier: workspace:*
         version: link:../../modules/aws
+      cancellations:
+        specifier: workspace:*
+        version: link:../../modules/cancellations
       dayjs:
         specifier: ^1.11.13
         version: 1.11.21
@@ -1275,6 +1278,12 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.4.3
+
+  modules/cancellations:
+    dependencies:
+      dayjs:
+        specifier: ^1.11.13
+        version: 1.11.21
 
   modules/email:
     dependencies:

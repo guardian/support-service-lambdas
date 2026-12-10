@@ -79,6 +79,14 @@ const moduleInternationalisation: ModuleDefinition = {
 	moduleDependencies: [],
 };
 
+const moduleCancellations: ModuleDefinition = {
+	name: 'cancellations',
+	dependencies: {
+		...dep['dayjs'],
+	},
+	moduleDependencies: [],
+};
+
 const moduleProductCatalog: ModuleDefinition = {
 	name: 'product-catalog',
 	devDependencies: {
@@ -1083,6 +1091,7 @@ const cancellationApi: HandlerDefinition = {
 		...devDeps.tsx,
 	},
 	moduleDependencies: [
+		moduleCancellations,
 		moduleAws,
 		moduleEmail,
 		moduleSubscriptionEvents,
@@ -1176,6 +1185,7 @@ export const build: BuildDefinition = {
 	modules: [
 		moduleAws,
 		moduleBigquery,
+		moduleCancellations,
 		moduleEmail,
 		moduleGuardianSubscription,
 		moduleIdentity,

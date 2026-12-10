@@ -1,3 +1,4 @@
+import { isWithinCoolingOff } from '@modules/cancellations/coolingOff';
 import type { CancellationRule } from './cancellationCatalog';
 
 export const supporterPlus: CancellationRule<'SupporterPlus'> = ({
@@ -10,10 +11,10 @@ export const supporterPlus: CancellationRule<'SupporterPlus'> = ({
 		throw new Error('Cannot cancel a Supporter Plus discount rate plan');
 	}
 	const emailProductType = 'Supporter Plus';
-	const isWithinCoolingOff =
+	if (
 		lastPlanAddedDate != null &&
-		today.isBefore(lastPlanAddedDate.add(15, 'day'), 'day');
-	if (isWithinCoolingOff) {
+		isWithinCoolingOff(lastPlanAddedDate, today)
+	) {
 		return {
 			emailProductType,
 			customerOutcome: { type: 'immediate', willRefund: true },
