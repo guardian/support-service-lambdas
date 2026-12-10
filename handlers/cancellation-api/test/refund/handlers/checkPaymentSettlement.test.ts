@@ -168,6 +168,24 @@ async function planObservedFailure() {
 	};
 }
 
+it('does not check a pending debit on the latest unpaid invoice outside the settlement window', async () => {
+	const date = '2026-10-29';
+	invoices([item('old', date, 12)], [posted('old', date, 12)]);
+	jest.mocked(getLatestInvoicePayment).mockResolvedValue(
+		payment('pending', {
+			paymentMethodType: 'BankTransfer',
+			gatewayState: 'Submitted',
+		}),
+	);
+
+	await expect(checkPaymentSettlement(client, input)).resolves.toEqual({
+		status: 'Settled',
+		settlement: [],
+	});
+	expect(getLatestInvoicePayment).not.toHaveBeenCalled();
+	expect(disableInvoiceAutoPay).not.toHaveBeenCalled();
+});
+
 it('uses the oldest consecutive failed period and ignores cleared invoices outside the window', async () => {
 	invoices(
 		[

@@ -151,10 +151,8 @@ function oldestUnpaidInvoiceId(
 	now: Dayjs,
 ) {
 	const unpaid = consecutiveFailures(
-		postedInvoices.filter(
-			(invoice, index) =>
-				isInSettlementWindow(invoice.invoiceDate, now) ||
-				(index === 0 && invoice.balance > 0),
+		postedInvoices.filter(({ invoiceDate }) =>
+			isInSettlementWindow(invoiceDate, now),
 		),
 		({ balance }) => balance > 0,
 	);

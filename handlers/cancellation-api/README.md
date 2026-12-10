@@ -142,9 +142,9 @@ Input (see `src/refund/refundWorkflowInput.ts`):
 1. If a refund is due, generate and post the cancellation credit. A £0
    refund still proceeds to settlement.
 2. Check posted net-positive invoices for the subscription in the 40-day window
-   ending on the request date, plus newer invoices and the latest invoice if
-   still owed. Verify ownership before disabling invoice AutoPay. If any
-   payment is pending, wait 24 hours and check again. If a cancellation credit
+   ending on the request date, plus newer invoices. Verify ownership before
+   disabling invoice AutoPay. If any payment is pending, wait 24 hours and
+   check again. If a cancellation credit
    is present, verify its ownership too and select the affected invoice IDs
    by effective date from the same invoice history.
 3. After settlement, the workflow checks if a refund is due before considering

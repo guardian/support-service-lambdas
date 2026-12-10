@@ -1113,6 +1113,30 @@ describe('Cancellation API execute', () => {
 		).toHaveLength(3);
 	});
 
+	it('does not backdate in preview or execute for a latest unpaid invoice outside the 40-day window', async () => {
+		subscription = supporterPlusPreviewSubscription({
+			lastPlanAddedDate: '2024-05-01',
+			chargedThroughDate: '2024-07-01',
+		});
+		balance = 10;
+		invoiceDate = '2024-05-01';
+		subscriptionInvoiceItems = [
+			invoiceItem('invoice-1', '2024-05-01T00:00:00'),
+		];
+		invoiceItems = [{ InvoiceId: 'invoice-1', ServiceStartDate: '2024-05-01' }];
+
+		const expected = { type: 'scheduled', accessEndDate: '2024-07-01' };
+		const previewResponse = await preview();
+		expect(previewResponse.status).toBe(200);
+		expect(await previewResponse.json()).toEqual(expected);
+
+		const cancelResponse = await cancel();
+		expect(cancelResponse.status).toBe(200);
+		expect(await cancelResponse.json()).toEqual(expected);
+		expectCancellationDate('2024-07-01');
+		expect(startRefundWorkflow).not.toHaveBeenCalled();
+	});
+
 	it('uses charged-through date when the subscription nets to zero on an outstanding invoice', async () => {
 		balance = 10;
 		subscriptionInvoiceItems.push(
