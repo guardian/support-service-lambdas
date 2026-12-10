@@ -38,6 +38,10 @@
       "hasTsSource": true
     },
     {
+      "subproject": "guardian-rulebook",
+      "hasTsSource": true
+    },
+    {
       "subproject": "iam-policies",
       "hasTsSource": false
     },

@@ -21,6 +21,7 @@ type SrScheduledLambdaProps = SrLambdaProps & {
 			 * place rather than replaced. If omitted, CloudFormation auto-generates it
 			 */
 			name?: string;
+			enabled?: boolean;
 		}
 	>;
 	/**
@@ -53,7 +54,7 @@ export class SrScheduledLambda extends SrLambda implements Construct {
 				targets: [new LambdaFunction(this, { event: rule.input })],
 				...(rule.description && { description: rule.description }),
 				...(rule.name && { ruleName: rule.name }),
-				enabled: true,
+				enabled: rule.enabled ?? true,
 			});
 		});
 

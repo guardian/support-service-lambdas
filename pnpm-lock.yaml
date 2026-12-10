@@ -379,6 +379,31 @@ importers:
         specifier: ^8.10.147
         version: 8.10.161
 
+  handlers/guardian-rulebook:
+    dependencies:
+      '@aws-sdk/client-cloudwatch':
+        specifier: ^3.940.0
+        version: 3.1058.0
+      '@aws-sdk/client-s3':
+        specifier: ^3.940.0
+        version: 3.1058.0
+      aws:
+        specifier: workspace:*
+        version: link:../../modules/aws
+      bigquery:
+        specifier: workspace:*
+        version: link:../../modules/bigquery
+      logger:
+        specifier: workspace:*
+        version: link:../../modules/logger
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3
+    devDependencies:
+      tsx:
+        specifier: ^4.21.0
+        version: 4.22.4
+
   handlers/iam-policies: {}
 
   handlers/identity-deletion-cleanup:
