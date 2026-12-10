@@ -41,5 +41,4 @@ describe('The IamPolicies stack', () => {
 			});
 		},
 	);
-
 });
