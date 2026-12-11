@@ -3,7 +3,10 @@ import {
 	GetItemCommand,
 	UpdateItemCommand,
 } from '@aws-sdk/client-dynamodb';
+import { getSSMParam } from '@modules/aws/ssm';
+import { logger } from '@modules/logger/logger';
 import { stageFromEnvironment } from '@modules/stage';
+import { GoogleChatClient } from '../lib/googleChatClient';
 
 interface Test {
 	channel: string;
@@ -70,6 +73,10 @@ const updateChannelTestsTable = async (test: Test) => {
 };
 
 export const handler = async (event: Payload) => {
+	const chatWebhookUrl = await getSSMParam(
+		`/slot-spend/${stageFromEnvironment()}/google-chat-webhook-url`,
+	);
+	const chatClient = GoogleChatClient.create(chatWebhookUrl);
 	await Promise.all(
 		event.tests.map(async (test) => {
 			await updateSlotSpendTable(test);
@@ -77,6 +84,13 @@ export const handler = async (event: Payload) => {
 			if (!isNaN(budget)) {
 				if (test.total_spend > budget) {
 					await updateChannelTestsTable(test);
+					await chatClient
+						.sendMessage({
+							text: `Test ${test.channel} exceeded its budget of ${budget} (total spend: ${test.total_spend})`,
+						})
+						.catch((error: unknown) => {
+							logger.error(`Failed to send message to google chat`, error);
+						});
 				}
 			}
 		}),
