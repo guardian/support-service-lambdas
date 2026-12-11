@@ -72,6 +72,12 @@ export class SlotSpend extends GuStack {
 			`support-admin-console-channel-tests-${this.stage}`,
 		);
 
+		const auditTable = Table.fromTableName(
+			this,
+			'AuditTable',
+			`support-admin-console-channel-tests-audit-${this.stage}`,
+		);
+
 		const getTestsLambda = new GuLambdaFunction(this, 'GetTestsLambda', {
 			app: appName,
 			functionName: `${appName}-get-tests-${this.stage}`,
@@ -106,6 +112,7 @@ export class SlotSpend extends GuStack {
 		});
 		channelTestsTable.grantReadWriteData(updateLambda);
 		slotSpendTable.grantWriteData(updateLambda);
+		auditTable.grantWriteData(updateLambda);
 
 		const getTestsTask = new LambdaInvoke(this, 'GetTests', {
 			lambdaFunction: getTestsLambda,
