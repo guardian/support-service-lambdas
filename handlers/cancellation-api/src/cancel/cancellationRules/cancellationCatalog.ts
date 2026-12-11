@@ -6,7 +6,7 @@ import type { ZuoraSubscription } from '@modules/zuora/types';
 import { adLite } from './adLite';
 import { contribution } from './contribution';
 import { digitalPlus } from './digitalPlus';
-import { guardianWeekly } from './guardianWeekly';
+import { printSubscription } from './printSubscription';
 import { supporterPlus } from './supporterPlus';
 
 type RuleInput<P extends ProductKey> = {
@@ -43,8 +43,12 @@ const cancellationCatalog = {
 	SupporterPlus: supporterPlus,
 	DigitalSubscription: digitalPlus,
 	GuardianAdLite: adLite,
-	GuardianWeeklyDomestic: guardianWeekly,
-	GuardianWeeklyRestOfWorld: guardianWeekly,
+	GuardianWeeklyDomestic: printSubscription,
+	GuardianWeeklyRestOfWorld: printSubscription,
+	HomeDelivery: printSubscription,
+	NationalDelivery: printSubscription,
+	NewspaperVoucher: printSubscription,
+	SubscriptionCard: printSubscription,
 } as const satisfies CancellationCatalog;
 
 export function getCancellationDecision<P extends ProductKey>(
