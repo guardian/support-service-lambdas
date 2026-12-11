@@ -1,0 +1,96 @@
+name: Update Buildcheck dependencies
+
+# Enable the weekly schedule after a successful branch dispatch (see
+# updateBuildcheckDependencies.md).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-buildcheck-dependencies-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      UPDATE_BRANCH: ${{ github.ref_name == github.event.repository.default_branch && 'automation/buildcheck-dependencies' || format('automation/buildcheck-dependencies-for/{0}', github.ref_name) }}
+      BASE_BRANCH: ${{ github.ref_name }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - name: Reject tag-based runs
+        if: github.ref_type != 'branch'
+        run: |
+          echo '::error::Select a branch, not a tag, when running the Buildcheck dependency updater.'
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: npm install --global corepack@0.31.0
+      - run: corepack enable
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: mise.toml
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Discover eligible releases
+        shell: bash
+        run: |
+          pnpm --filter ./buildcheck exec tsx src/dependencyUpdates/cli.ts --apply \
+            | tee "$RUNNER_TEMP/buildcheckVersions.md"
+
+      - name: Regenerate and validate changed dependencies
+        shell: bash
+        run: |
+          if git diff --quiet -- buildcheck/data/dependencies.ts; then
+            git diff --exit-code HEAD
+            exit 0
+          fi
+          pnpm exec prettier --write buildcheck/data/dependencies.ts
+          pnpm snapshot:update
+          pnpm install --lockfile-only
+          pnpm install --frozen-lockfile
+          pnpm --filter ./buildcheck test
+          pnpm --filter ./buildcheck type-check
+          pnpm --filter ./buildcheck lint
+          pnpm --filter ./buildcheck check-formatting
+          git diff --check
+          printf '\n' >> "$RUNNER_TEMP/buildcheckVersions.md"
+          pnpm --filter ./buildcheck exec tsx src/dependencyUpdates/cli.ts --check \
+            | tee -a "$RUNNER_TEMP/buildcheckVersions.md"
+
+      - name: Publish dependency updates
+        id: publication
+        env:
+          GH_TOKEN: ${{ secrets.BUILDCHECK_UPDATE_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::error::Configure BUILDCHECK_UPDATE_TOKEN as documented in .github/workflows/updateBuildcheckDependencies.md'
+            exit 1
+          fi
+          bash .github/scripts/publishBuildcheckDependencies.sh
+
+      - name: Summarise dependency updates
+        if: always()
+        env:
+          UPDATE_STATUS: ${{ steps.publication.outputs.status }}
+          PR_URL: ${{ steps.publication.outputs.url }}
+        shell: bash
+        run: |
+          {
+            printf '## Buildcheck dependency updates\n\nTarget branch: **%s**\n\n' "$BASE_BRANCH"
+            printf '%s\n\n' "${UPDATE_STATUS:-Update was not published. See the run logs.}"
+            if [[ -n "$PR_URL" ]]; then
+              printf '[View update PR](%s)\n\n' "$PR_URL"
+            fi
+            if [[ -f "$RUNNER_TEMP/buildcheckVersions.md" ]]; then
+              cat "$RUNNER_TEMP/buildcheckVersions.md"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
