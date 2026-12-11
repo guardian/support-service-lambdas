@@ -50,8 +50,11 @@ export const getReminderAccount = (
 	zuoraClient.get(`v1/accounts/${accountNumber}`, reminderAccountSchema);
 
 // Holiday and delivery credits are one-off reductions, so they would distort the regular payment amounts
-const isCredit = (chargeName: string) =>
-	/holiday credit|delivery-problem credit/i.test(chargeName);
+const creditChargeNames = new Set([
+	'Holiday Credit',
+	'Delivery-problem credit',
+]);
+const isCredit = (chargeName: string) => creditChargeNames.has(chargeName);
 
 const roundToPence = (amount: number) => Math.round(amount * 100) / 100;
 
