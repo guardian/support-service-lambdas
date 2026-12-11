@@ -11,9 +11,9 @@ gh() {
   case "$1 $2" in
     'pr list')
       if [[ " $* " == *' --state merged '* ]]; then
-        printf 'https://github.com/example/repo/pull/1\n'
+        printf '[{"url":"https://github.com/example/repo/pull/1","isCrossRepository":false}]\n'
       elif [[ -n "${TEST_PR-}" ]]; then
-        printf '[{"number":42,"url":"https://github.com/example/repo/pull/42"}]\n'
+        printf '[{"number":42,"url":"https://github.com/example/repo/pull/42","isCrossRepository":false}]\n'
       else
         printf '[]\n'
       fi
