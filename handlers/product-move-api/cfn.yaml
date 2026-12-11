@@ -21,8 +21,10 @@ Mappings:
   StageMap:
     PROD:
       DomainName: product-move-api.support.guardianapis.com
+      LegacyZuoraSecretArn: arn:aws:secretsmanager:eu-west-1:865473395570:secret:PROD/Zuora/User/ZuoraApiUser-oq5ISm
     CODE:
       DomainName: product-move-api-code.support.guardianapis.com
+      LegacyZuoraSecretArn: arn:aws:secretsmanager:eu-west-1:865473395570:secret:CODE/Zuora/User/ZuoraApiUser-zmOGho
 
 Resources:
   ProductMovementFailureAlarm:
@@ -182,8 +184,12 @@ Resources:
                 Resource:
                   - arn:aws:secretsmanager:eu-west-1:865473395570:secret:CODE/InvoicingApi-qNhLQS
                   - arn:aws:secretsmanager:eu-west-1:865473395570:secret:PROD/InvoicingApi-JBxYpW
-                  - arn:aws:secretsmanager:eu-west-1:865473395570:secret:CODE/Zuora/User/ZuoraApiUser-zmOGho
-                  - arn:aws:secretsmanager:eu-west-1:865473395570:secret:PROD/Zuora/User/ZuoraApiUser-oq5ISm
+                  # Retain the previous grant while the OAuth build is rolled out.
+                  - Fn::FindInMap: [ StageMap, !Ref Stage, LegacyZuoraSecretArn ]
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  Fn::Sub: arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${Stage}/Zuora-OAuth/SupportServiceLambdas-??????
         - PolicyName: ProductMoveApiLambdaRolePolicy5
           PolicyDocument:
             Statement:
@@ -438,8 +444,11 @@ Resources:
                 Resource:
                   - arn:aws:secretsmanager:eu-west-1:865473395570:secret:CODE/InvoicingApi-qNhLQS
                   - arn:aws:secretsmanager:eu-west-1:865473395570:secret:PROD/InvoicingApi-JBxYpW
-                  - arn:aws:secretsmanager:eu-west-1:865473395570:secret:CODE/Zuora/User/ZuoraApiUser-zmOGho
-                  - arn:aws:secretsmanager:eu-west-1:865473395570:secret:PROD/Zuora/User/ZuoraApiUser-oq5ISm
+                  - Fn::FindInMap: [ StageMap, !Ref Stage, LegacyZuoraSecretArn ]
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  Fn::Sub: arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${Stage}/Zuora-OAuth/SupportServiceLambdas-??????
       Tags:
         - Key: lambda:createdBy
           Value: SAM
@@ -598,15 +607,18 @@ Resources:
         - PolicyName: SalesforceTrackingLambdaRolePolicy3
           PolicyDocument:
             Statement:
-              Effect: Allow
-              Action:
-                - secretsmanager:DescribeSecret
-                - secretsmanager:GetSecretValue
-              Resource:
-                - arn:aws:secretsmanager:eu-west-1:865473395570:secret:CODE/Salesforce/User/SupportServiceLambdas-729iA5
-                - arn:aws:secretsmanager:eu-west-1:865473395570:secret:PROD/Salesforce/User/SupportServiceLambdas-417yMt
-                - arn:aws:secretsmanager:eu-west-1:865473395570:secret:CODE/Zuora/User/ZuoraApiUser-zmOGho
-                - arn:aws:secretsmanager:eu-west-1:865473395570:secret:PROD/Zuora/User/ZuoraApiUser-oq5ISm
+              - Effect: Allow
+                Action:
+                  - secretsmanager:DescribeSecret
+                  - secretsmanager:GetSecretValue
+                Resource:
+                  - arn:aws:secretsmanager:eu-west-1:865473395570:secret:CODE/Salesforce/User/SupportServiceLambdas-729iA5
+                  - arn:aws:secretsmanager:eu-west-1:865473395570:secret:PROD/Salesforce/User/SupportServiceLambdas-417yMt
+                  - Fn::FindInMap: [ StageMap, !Ref Stage, LegacyZuoraSecretArn ]
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  Fn::Sub: arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${Stage}/Zuora-OAuth/SupportServiceLambdas-??????
       Tags:
         - Key: lambda:createdBy
           Value: SAM

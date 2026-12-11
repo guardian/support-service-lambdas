@@ -25,7 +25,6 @@ There are several options for testing depending on your needs
 - integration tests
 - running in CODE
 
-(TODO confirm these instructions are correct...there is also get-secrets-as-env-vars.sh which may cache the passwords for CODE locally)
 To run main methods or integration tests locally, you need to have the AWS credentials.
 1. make sure your .aws/config file contains
 ```

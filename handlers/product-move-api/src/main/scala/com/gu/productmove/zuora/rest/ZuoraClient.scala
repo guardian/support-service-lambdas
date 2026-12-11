@@ -1,69 +1,85 @@
 package com.gu.productmove.zuora.rest
 
-import com.gu.productmove.Secrets
+import com.gu.productmove.GuStageLive.Stage
+import com.gu.productmove.{Secrets, ZuoraOAuthCredentials}
 import com.gu.productmove.endpoint.move.ProductMoveEndpointTypes.*
-import com.gu.productmove.zuora.rest.ZuoraClientLive.ZuoraRestConfig
 import sttp.client3.*
 import sttp.model.Uri
 import zio.json.*
-import zio.{Task, ZIO, ZLayer}
-
-import scala.util.Try
+import zio.{Task, UIO, ZIO, ZLayer}
 
 object ZuoraClientLive {
 
-  case class ZuoraRestConfig(
-      baseUrl: String,
-      username: String,
-      password: String,
-  )
+  private case class Token(@jsonField("access_token") accessToken: String) derives JsonDecoder
 
-  object ZuoraRestConfig {
-    given JsonDecoder[ZuoraRestConfig] = DeriveJsonDecoder.gen[ZuoraRestConfig]
-  }
-
-  val layer: ZLayer[SttpBackend[Task, Any] & Secrets, Throwable, ZuoraClient] =
+  val layer: ZLayer[SttpBackend[Task, Any] & Secrets & Stage, Nothing, ZuoraClient] =
     ZLayer {
       for {
         secrets <- ZIO.service[Secrets]
+        stage <- ZIO.service[Stage]
         sttpClient <- ZIO.service[SttpBackend[Task, Any]]
-        zuoraClient <- ZIO.fromTry(impl(secrets, sttpClient))
-        _ <- ZIO.logDebug("zuoraBaseUrl:   " + zuoraClient.baseUrl.toString)
-      } yield zuoraClient
+        client <- make(stage, secrets.getZuoraOAuthCredentials, sttpClient)
+      } yield client
     }
 
-  def impl(secrets: Secrets, sttpClient: SttpBackend[Task, Any]): Try[ZuoraClientLive] = {
-    for {
-      zuoraApiSecrets <- secrets.getZuoraApiUserSecrets
-      baseUrl <- Uri.parse(zuoraApiSecrets.baseUrl + "/").left.map(e => new Throwable("uri parse: " + e)).toTry
-    } yield ZuoraClientLive(
-      baseUrl,
-      sttpClient,
-      ZuoraRestConfig(zuoraApiSecrets.baseUrl, zuoraApiSecrets.username, zuoraApiSecrets.password),
-    )
+  private[productmove] def make(
+      stage: Stage,
+      credentials: Task[ZuoraOAuthCredentials],
+      sttpClient: SttpBackend[Task, Any],
+  ): UIO[ZuoraClient] = {
+    val serverUrl = stage match {
+      case Stage.CODE => "https://rest.apisandbox.zuora.com"
+      case Stage.PROD => "https://rest.zuora.com"
+    }
+
+    val accessToken = for {
+      oauth <- credentials
+      response <- sttpClient
+        .send(
+          basicRequest
+            .post(uri"$serverUrl/oauth/token")
+            .body(
+              "grant_type" -> "client_credentials",
+              "client_id" -> oauth.clientId,
+              "client_secret" -> oauth.clientSecret,
+            )
+            .followRedirects(false)
+            .logSettings(
+              logRequestBody = Some(false),
+              logResponseBody = Some(false),
+              logRequestHeaders = Some(false),
+              logResponseHeaders = Some(false),
+            ),
+        )
+        .orElseFail(new IllegalStateException("Could not request a Zuora OAuth token"))
+      body <- ZIO
+        .fromEither(response.body)
+        .orElseFail(new IllegalStateException(s"Zuora OAuth token request returned HTTP ${response.code.code}"))
+      token <- ZIO
+        .fromEither(body.fromJson[Token].filterOrElse(_.accessToken.trim.nonEmpty, "Empty token"))
+        .orElseFail(new IllegalStateException("Invalid Zuora OAuth token response"))
+    } yield token.accessToken
+
+    accessToken.memoize.map(new ZuoraClientLive(uri"$serverUrl/v1/", sttpClient, _))
   }
 }
 
-private class ZuoraClientLive(val baseUrl: Uri, sttpClient: SttpBackend[Task, Any], zuoraRestConfig: ZuoraRestConfig)
+private class ZuoraClientLive(baseUrl: Uri, sttpClient: SttpBackend[Task, Any], accessToken: Task[String])
     extends ZuoraClient {
 
-  override def send(request: Request[Either[String, String], Any]): Task[String] = {
-    val absoluteUri = baseUrl.resolve(request.uri)
-    sttpClient
-      .send(
+  override def send(request: Request[Either[String, String], Any]): Task[String] =
+    for {
+      token <- accessToken
+      response <- sttpClient.send(
         request
-          .headers(
-            Map(
-              "zuora-version" -> "211.0",
-              "apiSecretAccessKey" -> zuoraRestConfig.password,
-              "apiAccessKeyId" -> zuoraRestConfig.username,
-            ),
-          )
-          .copy(uri = absoluteUri),
+          .header("zuora-version", "211.0")
+          .auth
+          .bearer(token)
+          .logSettings(logRequestHeaders = Some(false))
+          .copy(uri = baseUrl.resolve(request.uri)),
       )
-      .map(_.body.left.map(e => new Throwable("response failure: " + e)))
-      .absolve
-  }
+      body <- ZIO.fromEither(response.body).mapError(error => new Throwable(s"response failure: $error"))
+    } yield body
 }
 
 trait ZuoraClient {
