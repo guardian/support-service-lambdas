@@ -15,8 +15,12 @@ description: Consult Guardian's integration rules when designing or reviewing ch
    supported exceptions or document their agreed handoff. Mark unexplored
    cases as not assessed; don't silently assume they're impossible.
 3. Check the latest approved aggregate report when an assumption changes the
-   design or the safeguards. Ask an authorised developer for approved
-   aggregate evidence; do not access the PROD publisher or warehouse directly.
+   design or the safeguards. Once the `membership-guardian-rulebook-read`
+   Janus grant is deployed, use credentials provided by an authorised developer
+   to read `s3://gu-guardian-rulebook/PROD/reports/latest.json`. The grant can read
+   and list `PROD/reports/`, including history, but cannot write or access the PROD
+   publisher, warehouse, or credentials. If the grant is unavailable, ask the
+   developer to share approved aggregates.
    Check its `asOfDate`, observation window, scope, and coverage. Missing
    counts and breakdowns are not zeros, and absence from a bounded
    report does not prove a case cannot occur. Payment failure itself is a
@@ -36,6 +40,9 @@ rules for vendor defaults, one-off incidents, or tentative ideas.
 
 If the rule is missing or differs from what's documented, briefly suggest
 adding or clarifying it without interrupting the current task. State what
-code can assume, when the rule applies, and any known exceptions. Label
-unverified assumptions as candidates. Don't edit the rulebook unless the
-developer asks you to.
+code can assume, when the rule applies, and any known exceptions. If asked
+to document it, add it to the
+[documented-only rules](../../../handlers/guardian-rulebook/proposedRules.md),
+even if no implementation is planned. Label unverified assumptions as
+proposed and distinguish them from approved but unchecked rules or exceptions.
+Only add an executable check when explicitly asked to implement it.

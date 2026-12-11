@@ -14,6 +14,12 @@
       "@modules/bigquery/*": [
         "../../modules/bigquery/src/*"
       ],
+      "@modules/product-catalog/*": [
+        "../../modules/product-catalog/src/*"
+      ],
+      "@modules/zuora-catalog/*": [
+        "../../modules/zuora-catalog/src/*"
+      ],
       "@modules/guardian-rulebook/*": [
         "../../modules/guardian-rulebook/src/*"
       ]

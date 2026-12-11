@@ -8,6 +8,7 @@ import { loadConfig } from '@modules/aws/appConfig';
 import { awsConfig } from '@modules/aws/config';
 import { buildAuthClient, runQueryWithStats } from '@modules/bigquery/bigquery';
 import { logger } from '@modules/logger/logger';
+import { wrapAwsClient } from '@modules/logger/wrapAwsClient';
 import { stageFromEnvironment } from '@modules/stage';
 import { paymentFailureReportSql } from './paymentFailure/query';
 import { buildPaymentFailureReport } from './paymentFailure/report';
@@ -18,32 +19,41 @@ import {
 	bigQueryProjectForStage,
 	queryCostMetricName,
 	reportApp,
-	reportBucketForStage,
-	reportPrefix,
+	reportBucketName,
+	reportPrefixForStage,
 	reportStack,
 	reportStage,
 } from './reportConfig';
 
 const configSchema = z.object({ gcpCredentials: z.string().min(1) });
 
-async function fetchReportRows(stage: string, project: string) {
+async function withSafeError<T>(step: () => Promise<T>, message: string) {
 	try {
-		const { gcpCredentials } = await loadConfig(
-			stage,
-			reportStack,
-			reportApp,
-			configSchema,
-		);
-		const auth = await buildAuthClient(gcpCredentials);
-		return await runQueryWithStats(auth, project, paymentFailureReportSql);
+		return await step();
 	} catch {
-		throw new Error('Could not read the Zuora aggregate report from BigQuery');
+		throw new Error(message);
 	}
+}
+
+async function fetchReportRows(stage: string, project: string) {
+	const { gcpCredentials } = await withSafeError(
+		() => loadConfig(stage, reportStack, reportApp, configSchema),
+		'Could not load Guardian Rulebook warehouse configuration',
+	);
+	const auth = await withSafeError(
+		() => buildAuthClient(gcpCredentials),
+		'Could not configure Guardian Rulebook BigQuery authentication',
+	);
+	logger.log(`Running the Guardian Rulebook query in ${project}`);
+	return withSafeError(
+		() => runQueryWithStats(auth, project, paymentFailureReportSql),
+		'Could not read the Zuora aggregate report from BigQuery',
+	);
 }
 
 async function recordQueryCost(estimatedCostUsd: number) {
 	try {
-		const cloudWatch = new CloudWatchClient(awsConfig);
+		const cloudWatch = wrapAwsClient(new CloudWatchClient(awsConfig));
 		await cloudWatch.send(
 			new PutMetricDataCommand({
 				Namespace: reportApp,
@@ -76,23 +86,32 @@ export const handler = async (): Promise<void> => {
 	}
 
 	const report = buildPaymentFailureReport(rows);
-	const bucket = reportBucketForStage(stage);
 	const s3 = new S3Client(awsConfig);
-	const upload = (key: string, body: string, contentType: string) =>
-		s3.send(
-			new PutObjectCommand({
-				Bucket: bucket,
-				Key: `${reportPrefix}/${key}`,
-				Body: body,
-				ContentType: contentType,
-			}),
-		);
+	const upload = (key: string, body: string, contentType: string) => {
+		const objectKey = `${reportPrefixForStage(stage)}/${key}`;
+		return s3
+			.send(
+				new PutObjectCommand({
+					Bucket: reportBucketName,
+					Key: objectKey,
+					Body: body,
+					ContentType: contentType,
+				}),
+			)
+			.catch(() => {
+				throw new Error(
+					`Could not publish Guardian Rulebook report to ${objectKey}`,
+				);
+			});
+	};
 
-	const json = JSON.stringify(report, null, 2);
+	const generatedAt = new Date().toISOString();
+	const json = JSON.stringify({ ...report, generatedAt }, null, 2);
 	const html = renderReport(
 		[paymentFailureReportSection(report)],
 		project,
 		queryUsage,
+		generatedAt,
 	);
 	const uploadReport = (prefix: string) =>
 		Promise.all([

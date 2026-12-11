@@ -51,6 +51,7 @@ export function renderReport(
 	sections: ReportSection[],
 	bigQueryProject: string,
 	queryUsage: QueryUsage | undefined,
+	generatedAt: string,
 ): string {
 	const bigQueryUrl = `https://console.cloud.google.com/bigquery?project=${encodeURIComponent(bigQueryProject)}`;
 	return `<!doctype html>
@@ -69,6 +70,7 @@ pre { overflow: auto; padding: 1rem; background: #f2f2f2; }
 </head>
 <body>
 <h1>Guardian Rulebook</h1>
+<p>Generated at ${escapeHtml(generatedAt)}.</p>
 <p>Query usage: ${queryUsage ? `${queryUsage.slotHours.toFixed(2)} slot-hours; ~$${queryUsage.estimatedCostUsd.toFixed(2)} estimated compute cost (not actual billing)` : 'Unavailable'}.</p>
 ${sections.map((section) => renderSection(section, bigQueryUrl)).join('\n')}
 </body>

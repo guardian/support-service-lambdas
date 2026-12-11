@@ -5,16 +5,13 @@ exports[`matches the CODE stack snapshot 1`] = `
   "Metadata": {
     "gu:cdk:constructs": [
       "GuardianRulebook",
-      "GuS3Bucket",
       "GuDistributionBucketParameter",
     ],
     "gu:cdk:version": "TEST",
   },
   "Outputs": {
     "ReportBucketName": {
-      "Value": {
-        "Ref": "ReportsGuardianrulebook362EF202",
-      },
+      "Value": "gu-guardian-rulebook",
     },
   },
   "Parameters": {
@@ -80,9 +77,19 @@ exports[`matches the CODE stack snapshot 1`] = `
             "Value": "CODE",
           },
         ],
-        "Timeout": 180,
+        "Timeout": 600,
       },
       "Type": "AWS::Lambda::Function",
+    },
+    "LambdaEventInvokeConfig9A47C8EE": {
+      "Properties": {
+        "FunctionName": {
+          "Ref": "LambdaD247545B",
+        },
+        "MaximumRetryAttempts": 0,
+        "Qualifier": "$LATEST",
+      },
+      "Type": "AWS::Lambda::EventInvokeConfig",
     },
     "LambdaRule0AllowEventRuleguardianrulebookCODELambda6948304F78C8A116": {
       "Properties": {
@@ -203,24 +210,6 @@ exports[`matches the CODE stack snapshot 1`] = `
         "PolicyDocument": {
           "Statement": [
             {
-              "Action": "s3:PutObject",
-              "Effect": "Allow",
-              "Resource": {
-                "Fn::Join": [
-                  "",
-                  [
-                    {
-                      "Fn::GetAtt": [
-                        "ReportsGuardianrulebook362EF202",
-                        "Arn",
-                      ],
-                    },
-                    "/reports/*",
-                  ],
-                ],
-              },
-            },
-            {
               "Action": [
                 "s3:GetObject*",
                 "s3:GetBucket*",
@@ -316,145 +305,6 @@ exports[`matches the CODE stack snapshot 1`] = `
       },
       "Type": "AWS::IAM::Policy",
     },
-    "ReportsGuardianrulebook362EF202": {
-      "DeletionPolicy": "Retain",
-      "Properties": {
-        "BucketEncryption": {
-          "ServerSideEncryptionConfiguration": [
-            {
-              "ServerSideEncryptionByDefault": {
-                "SSEAlgorithm": "AES256",
-              },
-            },
-          ],
-        },
-        "BucketName": "gu-guardian-rulebook-code",
-        "LifecycleConfiguration": {
-          "Rules": [
-            {
-              "ExpirationInDays": 90,
-              "Prefix": "reports/history/",
-              "Status": "Enabled",
-            },
-          ],
-        },
-        "PublicAccessBlockConfiguration": {
-          "BlockPublicAcls": true,
-          "BlockPublicPolicy": true,
-          "IgnorePublicAcls": true,
-          "RestrictPublicBuckets": true,
-        },
-        "Tags": [
-          {
-            "Key": "App",
-            "Value": "guardian-rulebook",
-          },
-          {
-            "Key": "gu:cdk:version",
-            "Value": "TEST",
-          },
-          {
-            "Key": "gu:repo",
-            "Value": "guardian/support-service-lambdas",
-          },
-          {
-            "Key": "Stack",
-            "Value": "support",
-          },
-          {
-            "Key": "Stage",
-            "Value": "CODE",
-          },
-        ],
-      },
-      "Type": "AWS::S3::Bucket",
-      "UpdateReplacePolicy": "Retain",
-    },
-    "ReportsGuardianrulebookPolicy8A067272": {
-      "Properties": {
-        "Bucket": {
-          "Ref": "ReportsGuardianrulebook362EF202",
-        },
-        "PolicyDocument": {
-          "Statement": [
-            {
-              "Action": "s3:*",
-              "Condition": {
-                "Bool": {
-                  "aws:SecureTransport": "false",
-                },
-              },
-              "Effect": "Deny",
-              "Principal": {
-                "AWS": "*",
-              },
-              "Resource": [
-                {
-                  "Fn::GetAtt": [
-                    "ReportsGuardianrulebook362EF202",
-                    "Arn",
-                  ],
-                },
-                {
-                  "Fn::Join": [
-                    "",
-                    [
-                      {
-                        "Fn::GetAtt": [
-                          "ReportsGuardianrulebook362EF202",
-                          "Arn",
-                        ],
-                      },
-                      "/*",
-                    ],
-                  ],
-                },
-              ],
-            },
-            {
-              "Action": [
-                "s3:PutObject*",
-                "s3:DeleteObject*",
-                "s3:RestoreObject",
-                "s3:ReplicateObject",
-                "s3:ReplicateDelete",
-                "s3:ReplicateTags",
-              ],
-              "Condition": {
-                "ArnNotEquals": {
-                  "aws:PrincipalArn": {
-                    "Fn::GetAtt": [
-                      "ReportWriter0A1AEEF8",
-                      "Arn",
-                    ],
-                  },
-                },
-              },
-              "Effect": "Deny",
-              "Principal": {
-                "AWS": "*",
-              },
-              "Resource": {
-                "Fn::Join": [
-                  "",
-                  [
-                    {
-                      "Fn::GetAtt": [
-                        "ReportsGuardianrulebook362EF202",
-                        "Arn",
-                      ],
-                    },
-                    "/*",
-                  ],
-                ],
-              },
-            },
-          ],
-          "Version": "2012-10-17",
-        },
-      },
-      "Type": "AWS::S3::BucketPolicy",
-    },
   },
 }
 `;
@@ -464,16 +314,14 @@ exports[`matches the PROD stack snapshot 1`] = `
   "Metadata": {
     "gu:cdk:constructs": [
       "GuardianRulebook",
-      "GuS3Bucket",
       "GuDistributionBucketParameter",
+      "GuS3Bucket",
     ],
     "gu:cdk:version": "TEST",
   },
   "Outputs": {
     "ReportBucketName": {
-      "Value": {
-        "Ref": "ReportsGuardianrulebook362EF202",
-      },
+      "Value": "gu-guardian-rulebook",
     },
   },
   "Parameters": {
@@ -619,7 +467,7 @@ exports[`matches the PROD stack snapshot 1`] = `
             "Value": "PROD",
           },
         ],
-        "Timeout": 180,
+        "Timeout": 600,
       },
       "Type": "AWS::Lambda::Function",
     },
@@ -720,6 +568,16 @@ exports[`matches the PROD stack snapshot 1`] = `
         "TreatMissingData": "notBreaching",
       },
       "Type": "AWS::CloudWatch::Alarm",
+    },
+    "LambdaEventInvokeConfig9A47C8EE": {
+      "Properties": {
+        "FunctionName": {
+          "Ref": "LambdaD247545B",
+        },
+        "MaximumRetryAttempts": 0,
+        "Qualifier": "$LATEST",
+      },
+      "Type": "AWS::Lambda::EventInvokeConfig",
     },
     "LambdaRule0AllowEventRuleguardianrulebookPRODLambda7FAF03BD00201D8A": {
       "Properties": {
@@ -840,24 +698,6 @@ exports[`matches the PROD stack snapshot 1`] = `
         "PolicyDocument": {
           "Statement": [
             {
-              "Action": "s3:PutObject",
-              "Effect": "Allow",
-              "Resource": {
-                "Fn::Join": [
-                  "",
-                  [
-                    {
-                      "Fn::GetAtt": [
-                        "ReportsGuardianrulebook362EF202",
-                        "Arn",
-                      ],
-                    },
-                    "/reports/*",
-                  ],
-                ],
-              },
-            },
-            {
               "Action": [
                 "s3:GetObject*",
                 "s3:GetBucket*",
@@ -942,6 +782,24 @@ exports[`matches the PROD stack snapshot 1`] = `
               },
             },
             {
+              "Action": "s3:PutObject",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    {
+                      "Fn::GetAtt": [
+                        "ReportsGuardianrulebook362EF202",
+                        "Arn",
+                      ],
+                    },
+                    "/PROD/reports/*",
+                  ],
+                ],
+              },
+            },
+            {
               "Action": "cloudwatch:PutMetricData",
               "Condition": {
                 "StringEquals": {
@@ -980,7 +838,7 @@ exports[`matches the PROD stack snapshot 1`] = `
           "Rules": [
             {
               "ExpirationInDays": 90,
-              "Prefix": "reports/history/",
+              "Prefix": "PROD/reports/history/",
               "Status": "Enabled",
             },
           ],

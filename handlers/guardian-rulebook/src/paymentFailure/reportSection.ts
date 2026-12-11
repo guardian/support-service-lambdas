@@ -45,7 +45,7 @@ export function paymentFailureReportSection(
 			formatCount(row.subscriptions_overdue_other_violation),
 			formatCount(row.subscriptions_with_coverage_gaps),
 		]),
-		note: 'Unrecognised category labels are grouped under Other (combined). Missing counts are not zeros.',
+		note: 'Unrecognised category labels are grouped under Other. Missing counts are not zeros.',
 		sql,
 	};
 }

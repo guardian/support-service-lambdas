@@ -24,7 +24,8 @@
     "zod": "catalog:",
     "aws": "workspace:*",
     "bigquery": "workspace:*",
-    "logger": "workspace:*"
+    "logger": "workspace:*",
+    "product-catalog": "workspace:*"
   },
   "devDependencies": {
     "tsx": "^4.21.0"

@@ -1138,7 +1138,12 @@ const guardianRulebook: HandlerDefinition = {
 	extraScripts: {
 		'generate-sql': 'tsx src/generateSql.ts',
 	},
-	moduleDependencies: [moduleAws, moduleBigquery, moduleLogger],
+	moduleDependencies: [
+		moduleAws,
+		moduleBigquery,
+		moduleLogger,
+		moduleProductCatalog,
+	],
 };
 
 // MARKER new-lambda: buildcheck-const

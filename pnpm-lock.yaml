@@ -396,6 +396,9 @@ importers:
       logger:
         specifier: workspace:*
         version: link:../../modules/logger
+      product-catalog:
+        specifier: workspace:*
+        version: link:../../modules/product-catalog
       zod:
         specifier: 'catalog:'
         version: 4.4.3

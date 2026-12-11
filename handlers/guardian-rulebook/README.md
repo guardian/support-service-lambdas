@@ -4,18 +4,21 @@ The Guardian Rulebook records what developers and agents can assume about
 how Guardian uses the systems it integrates with, which exceptions to handle,
 and what to investigate.
 
-## Rules
+## Implemented rules
 
 | Rule | Guardian expectation | References |
 | --- | --- | --- |
 | Zuora payment-failure deadline | Recover payment or complete cancellation within 40 calendar days. | [Rule definition](src/paymentFailure/rules.ts) · [SQL snapshot](querySnapshots/paymentFailure.sql) |
 
+See [documented-only rules](proposedRules.md) for proposed constraints and
+approved exceptions that are not checked.
+
 ## Daily checker Lambda
 
 The Lambda validates the rule against aggregate BigQuery data and publishes
-JSON and HTML to private S3. It runs daily in PROD and fails if its BigQuery
-configuration is missing. A CODE deployment is available, but its scheduled
-invocation skips the query and does not access PROD Fivetran data.
+JSON and HTML to a private S3 bucket owned by the PROD stack. It runs daily
+in PROD and fails if its BigQuery configuration is missing. The CODE stack
+references the same bucket but does not write to it or query PROD Fivetran.
 
 ## How to
 
@@ -34,16 +37,18 @@ developer runs the query in the PROD BigQuery console:
 ### 2. Read the latest published report
 
 With authorised PROD report access, download
-`s3://gu-guardian-rulebook/reports/latest.html` and open it in a browser.
-Check the report date for staleness. The page shows the counts, slot-hours,
+`s3://gu-guardian-rulebook/PROD/reports/latest.html` and open it in a browser.
+Once deployed, the dedicated `membership-guardian-rulebook-read` Janus
+grant can list and read the `PROD/reports/` prefix only.
+Check the report date for staleness and compare the generation timestamp if
+you use both HTML and JSON. The page shows the counts, slot-hours,
 estimated compute cost, and copyable SQL with the dates pinned. The BigQuery
 link requires separate warehouse access.
 
-The same bucket has `reports/latest.json` and 90 days of dated reports under
-`reports/history/`. Counts have no minimum size. The publisher groups
-unrecognised category labels under `Other (combined)` instead of exposing
-free text. Get data-owner approval before sharing aggregates with AI. Any
-new developer reader grant belongs in a separate IAM PR.
+The same bucket has `PROD/reports/latest.json` and 90 days of dated reports
+under `PROD/reports/history/`. Counts have no minimum size. The publisher groups
+unrecognised category labels under `Other` instead of exposing
+free text. Get data-owner approval before sharing aggregates with AI.
 
 ### 3. Change the query and test locally
 
@@ -59,7 +64,8 @@ pnpm cdk:test
 ```
 
 These checks build the handler and verify snapshot sync, publication filters,
-usage reporting, and the CODE and PROD stacks. No live credentials are needed.
+usage reporting, and the CODE and PROD stacks. They do not execute the SQL
+against BigQuery. No live credentials are needed.
 
 ## References
 

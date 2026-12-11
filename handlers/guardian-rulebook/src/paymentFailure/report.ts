@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { zuoraCatalogToProductKey } from '@modules/product-catalog/zuoraToProductNameMappings';
 import { subscriptionRules } from './rules';
 
 const date = z.union([
@@ -43,17 +44,7 @@ type Breakdown = Exclude<ReportRow['breakdown'], 'overall'>;
 
 const publicLabels: Record<Breakdown, ReadonlySet<string>> = {
 	product: new Set([
-		'Contributor',
-		'Supporter Plus',
-		'Newspaper Voucher',
-		'Digital Pack',
-		'Newspaper Digital Voucher',
-		'Guardian Ad-Lite',
-		'Newspaper Delivery',
-		'Supporter',
-		'Newspaper - National Delivery',
-		'Guardian Weekly - Domestic',
-		'Guardian Weekly - ROW',
+		...Object.keys(zuoraCatalogToProductKey),
 		'Unknown product',
 		'Multiple products',
 	]),
@@ -98,7 +89,7 @@ function publicBreakdown(rows: ReportRow[], breakdown: Breakdown): ReportRow[] {
 				total.subscriptions_overdue_other_violation +
 				row.subscriptions_overdue_other_violation,
 		}),
-		{ ...first, category: 'Other (combined)' },
+		{ ...first, category: 'Other' },
 	);
 	return [...recognised, combined];
 }

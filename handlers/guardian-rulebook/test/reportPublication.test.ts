@@ -24,7 +24,7 @@ it('publishes only aggregate rows and combines unfamiliar product labels', () =>
 		{
 			...counts,
 			breakdown: 'product',
-			category: 'Contributor',
+			category: 'Tier Three',
 			subscriptions_in_scope: 240,
 			subscriptions_unresolved: 70,
 			subscriptions_overdue: 30,
@@ -57,8 +57,8 @@ it('publishes only aggregate rows and combines unfamiliar product labels', () =>
 	]);
 	expect(report.rows.map(({ category }) => category)).toEqual([
 		'All subscriptions',
-		'Contributor',
-		'Other (combined)',
+		'Tier Three',
+		'Other',
 	]);
 	expect(report.rows[1]?.subscriptions_with_coverage_gaps).toBeNull();
 	expect(report.rows[2]).toMatchObject({
@@ -70,6 +70,7 @@ it('publishes only aggregate rows and combines unfamiliar product labels', () =>
 		[paymentFailureReportSection(report)],
 		'datatech-platform-prod',
 		undefined,
+		'2026-12-10T12:00:00.000Z',
 	);
 	expect(html).toContain(
 		'https://console.cloud.google.com/bigquery?project=datatech-platform-prod',
@@ -93,7 +94,7 @@ it('publishes small known gap and other violation counts in JSON and HTML', () =
 		{
 			...counts,
 			breakdown: 'product',
-			category: 'Digital Pack',
+			category: 'Patron',
 			subscriptions_in_scope: 3,
 			subscriptions_unresolved: 2,
 			subscriptions_overdue: 1,
@@ -121,15 +122,16 @@ it('publishes small known gap and other violation counts in JSON and HTML', () =
 		]),
 	).toEqual([
 		['All subscriptions', 1, 0],
-		['Digital Pack', 1, 0],
+		['Patron', 1, 0],
 		['Direct Debit', 1, 0],
 	]);
 	const html = renderReport(
 		[paymentFailureReportSection(report)],
 		'datatech-platform-prod',
 		undefined,
+		'2026-12-10T12:00:00.000Z',
 	);
-	expect(html).toContain('<th scope="row">Digital Pack</th>');
+	expect(html).toContain('<th scope="row">Patron</th>');
 	expect(html).toContain('<th scope="row">Direct Debit</th>');
 	expect(html).toContain('<th>Known gap</th><th>Other violations</th>');
 });
@@ -148,6 +150,7 @@ it('renders independent rule sections in the same HTML document', () => {
 		],
 		'datatech-platform-prod',
 		undefined,
+		'2026-12-10T12:00:00.000Z',
 	);
 	expect(html.match(/<!doctype html>/g)).toHaveLength(1);
 	expect(html).toContain('<h2>Zuora payment failure</h2>');

@@ -1,7 +1,7 @@
 import type { PutMetricDataCommand } from '@aws-sdk/client-cloudwatch';
 import type { PutObjectCommand } from '@aws-sdk/client-s3';
 import { loadConfig } from '@modules/aws/appConfig';
-import { runQueryWithStats } from '@modules/bigquery/bigquery';
+import { buildAuthClient, runQueryWithStats } from '@modules/bigquery/bigquery';
 import { stageFromEnvironment } from '@modules/stage';
 import { handler } from '../src';
 
@@ -10,7 +10,10 @@ const mockSendMetric = jest.fn<Promise<void>, [PutMetricDataCommand]>();
 
 jest.mock('@aws-sdk/client-cloudwatch', () => ({
 	...jest.requireActual<object>('@aws-sdk/client-cloudwatch'),
-	CloudWatchClient: jest.fn(() => ({ send: mockSendMetric })),
+	CloudWatchClient: jest.fn(() => ({
+		send: mockSendMetric,
+		middlewareStack: { add: jest.fn() },
+	})),
 }));
 jest.mock('@aws-sdk/client-s3', () => ({
 	...jest.requireActual<object>('@aws-sdk/client-s3'),
@@ -63,10 +66,10 @@ it('publishes the per-run usage estimate and saves dated reports before latest',
 	});
 	expect(metric?.MetricData?.[0]?.Value).toBeCloseTo(1.17);
 	expect(mockSend.mock.calls.map(([command]) => command.input.Key)).toEqual([
-		'reports/history/2026-12-10.json',
-		'reports/history/2026-12-10.html',
-		'reports/latest.json',
-		'reports/latest.html',
+		'PROD/reports/history/2026-12-10.json',
+		'PROD/reports/history/2026-12-10.html',
+		'PROD/reports/latest.json',
+		'PROD/reports/latest.html',
 	]);
 	expect(mockSend.mock.calls[2]?.[0].input).toMatchObject({
 		Bucket: 'gu-guardian-rulebook',
@@ -77,6 +80,13 @@ it('publishes the per-run usage estimate and saves dated reports before latest',
 	expect(latestHtml?.Body).toContain(
 		'15.00 slot-hours; ~$1.17 estimated compute cost',
 	);
+	const latestJsonBody = mockSend.mock.calls[2]?.[0].input.Body;
+	const generatedAt =
+		typeof latestJsonBody === 'string'
+			? /"generatedAt": "([^"]+)"/.exec(latestJsonBody)?.[1]
+			: undefined;
+	expect(generatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
+	expect(latestHtml?.Body).toContain(`Generated at ${generatedAt}.`);
 });
 
 it.each([undefined, '-1'])(
@@ -119,4 +129,24 @@ it('leaves the latest report untouched when the query fails', async () => {
 		'Could not read the Zuora aggregate report',
 	);
 	expect(mockSend).not.toHaveBeenCalled();
+});
+
+it('reports missing warehouse configuration without exposing the underlying error', async () => {
+	jest.mocked(loadConfig).mockRejectedValueOnce(new Error('config contents'));
+
+	await expect(handler()).rejects.toThrow(
+		/^Could not load Guardian Rulebook warehouse configuration$/,
+	);
+	expect(buildAuthClient).not.toHaveBeenCalled();
+});
+
+it('distinguishes an authentication configuration failure from a query failure', async () => {
+	jest
+		.mocked(buildAuthClient)
+		.mockRejectedValueOnce(new Error('credential contents'));
+
+	await expect(handler()).rejects.toThrow(
+		/^Could not configure Guardian Rulebook BigQuery authentication$/,
+	);
+	expect(runQueryWithStats).not.toHaveBeenCalled();
 });

@@ -20,8 +20,8 @@ import {
 	queryCostAlarmThresholdUsd,
 	queryCostMetricName,
 	reportApp,
-	reportBucketForStage,
-	reportPrefix,
+	reportBucketName,
+	reportPrefixForStage,
 	reportStack,
 	reportStage,
 } from '../../../handlers/guardian-rulebook/src/reportConfig';
@@ -34,16 +34,6 @@ export class GuardianRulebook extends SrStack {
 	constructor(scope: App, stage: SrStageNames) {
 		super(scope, { app: reportApp, stack: reportStack, stage });
 
-		const bucket = new GuS3Bucket(this, 'Reports', {
-			app: reportApp,
-			bucketName: reportBucketForStage(stage),
-			encryption: BucketEncryption.S3_MANAGED,
-			enforceSSL: true,
-			lifecycleRules: [
-				{ prefix: `${reportPrefix}/history/`, expiration: Duration.days(90) },
-			],
-		});
-
 		const writer = new Role(this, 'ReportWriter', {
 			roleName: `${reportApp}-writer-${this.stage.toLowerCase()}`,
 			assumedBy: new ServicePrincipal('lambda.amazonaws.com'),
@@ -53,29 +43,6 @@ export class GuardianRulebook extends SrStack {
 				),
 			],
 		});
-		writer.addToPolicy(
-			new PolicyStatement({
-				actions: ['s3:PutObject'],
-				resources: [bucket.arnForObjects(`${reportPrefix}/*`)],
-			}),
-		);
-		bucket.addToResourcePolicy(
-			new PolicyStatement({
-				effect: Effect.DENY,
-				principals: [new AnyPrincipal()],
-				actions: [
-					's3:PutObject*',
-					's3:DeleteObject*',
-					's3:RestoreObject',
-					's3:ReplicateObject',
-					's3:ReplicateDelete',
-					's3:ReplicateTags',
-				],
-				resources: [bucket.arnForObjects('*')],
-				conditions: { ArnNotEquals: { 'aws:PrincipalArn': writer.roleArn } },
-			}),
-		);
-
 		const lambda = new SrScheduledLambda(this, 'Lambda', {
 			rules: [
 				{
@@ -83,13 +50,49 @@ export class GuardianRulebook extends SrStack {
 					description: 'Validate Guardian rulebook rules against source data',
 				},
 			],
-			lambdaOverrides: { role: writer, timeout: Duration.minutes(3) },
+			lambdaOverrides: {
+				role: writer,
+				timeout: Duration.minutes(10),
+				retryAttempts: 0,
+			},
 			monitoring: {
 				errorImpact: 'The Guardian Rulebook report may be stale.',
 			},
 		});
 
 		if (stage === reportStage) {
+			const reportPrefix = reportPrefixForStage(stage);
+			const bucket = new GuS3Bucket(this, 'Reports', {
+				app: reportApp,
+				bucketName: reportBucketName,
+				encryption: BucketEncryption.S3_MANAGED,
+				enforceSSL: true,
+				lifecycleRules: [
+					{ prefix: `${reportPrefix}/history/`, expiration: Duration.days(90) },
+				],
+			});
+			writer.addToPolicy(
+				new PolicyStatement({
+					actions: ['s3:PutObject'],
+					resources: [bucket.arnForObjects(`${reportPrefix}/*`)],
+				}),
+			);
+			bucket.addToResourcePolicy(
+				new PolicyStatement({
+					effect: Effect.DENY,
+					principals: [new AnyPrincipal()],
+					actions: [
+						's3:PutObject*',
+						's3:DeleteObject*',
+						's3:RestoreObject',
+						's3:ReplicateObject',
+						's3:ReplicateDelete',
+						's3:ReplicateTags',
+					],
+					resources: [bucket.arnForObjects('*')],
+					conditions: { ArnNotEquals: { 'aws:PrincipalArn': writer.roleArn } },
+				}),
+			);
 			writer.addToPolicy(
 				new PolicyStatement({
 					actions: ['cloudwatch:PutMetricData'],
@@ -116,6 +119,6 @@ export class GuardianRulebook extends SrStack {
 			});
 		}
 
-		new CfnOutput(this, 'ReportBucketName', { value: bucket.bucketName });
+		new CfnOutput(this, 'ReportBucketName', { value: reportBucketName });
 	}
 }
