@@ -5,6 +5,11 @@ import type {
 	ExternalAccountClientOptions,
 } from 'google-auth-library';
 import { ExternalAccountClient } from 'google-auth-library';
+import { z } from 'zod';
+
+const jobMetadata = z.object({
+	statistics: z.object({ totalSlotMs: z.string() }).optional(),
+});
 
 export const buildAuthClient = async (
 	clientConfig: string,
@@ -32,9 +37,19 @@ export const runQuery = async (
 	projectId: string,
 	query: string,
 ): Promise<QueryRowsResponse> => {
-	const bigQueryClient = new BigQuery({
-		projectId,
-		authClient,
-	});
+	const bigQueryClient = new BigQuery({ projectId, authClient });
 	return await bigQueryClient.query(query);
 };
+
+export async function runQueryWithStats(
+	authClient: BaseExternalAccountClient,
+	projectId: string,
+	query: string,
+): Promise<{ rows: unknown; totalSlotMs: string | undefined }> {
+	const bigQueryClient = new BigQuery({ projectId, authClient });
+	const [job] = await bigQueryClient.createQueryJob(query);
+	const [rows] = await job.getQueryResults();
+	const metadata = await job.getMetadata().catch(() => undefined);
+	const { data } = jobMetadata.safeParse(metadata?.[0]);
+	return { rows, totalSlotMs: data?.statistics?.totalSlotMs };
+}

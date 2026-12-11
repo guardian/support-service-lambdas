@@ -19,6 +19,7 @@ import { DiscountApi } from '../lib/discount-api';
 import { DiscountExpiryNotifier } from '../lib/discount-expiry-notifier';
 import { EmailReminders } from '../lib/email-reminders';
 import { GenerateProductCatalog } from '../lib/generate-product-catalog';
+import { GuardianRulebook } from '../lib/guardian-rulebook/guardianRulebook';
 import { HolidayStopProcessor } from '../lib/holiday-stop-processor';
 import { IamPolicies } from '../lib/iam-policies';
 import { IdentityDeletionCleanup } from '../lib/identity-deletion-cleanup';
@@ -204,6 +205,7 @@ const stacks: Array<new (app: App, stage: SrStageNames) => unknown> = [
 	SecurityGroupsUpdater,
 	CancellationApi,
 	EmailReminders,
+	GuardianRulebook,
 	// MARKER new-lambda: cdk-bin
 ];
 

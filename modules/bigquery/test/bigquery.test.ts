@@ -2,7 +2,7 @@ import { BigQuery } from '@google-cloud/bigquery';
 import type { QueryRowsResponse } from '@google-cloud/bigquery';
 import type { BaseExternalAccountClient } from 'google-auth-library';
 import { ExternalAccountClient } from 'google-auth-library';
-import { buildAuthClient, runQuery } from '../src/bigquery';
+import { buildAuthClient, runQuery, runQueryWithStats } from '../src/bigquery';
 
 jest.mock('@google-cloud/bigquery');
 jest.mock('google-auth-library');
@@ -19,6 +19,39 @@ describe('bigquery.ts', () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks();
+	});
+
+	describe('runQueryWithStats', () => {
+		it.each([false, true])(
+			'returns query rows even if fetching job metadata fails: %s',
+			async (metadataFails) => {
+				const rows = [{ count: 10 }];
+				const getQueryResults = jest.fn().mockResolvedValue([rows]);
+				const getMetadata = metadataFails
+					? jest.fn().mockRejectedValue(new Error('metadata unavailable'))
+					: jest
+							.fn()
+							.mockResolvedValue([{ statistics: { totalSlotMs: '3600000' } }]);
+				const createQueryJob = (
+					BigQuery.prototype.createQueryJob as jest.Mock
+				).mockResolvedValue([{ getQueryResults, getMetadata }]);
+
+				await expect(
+					runQueryWithStats(
+						mockAuthClient as BaseExternalAccountClient,
+						projectId,
+						query,
+					),
+				).resolves.toEqual({
+					rows,
+					totalSlotMs: metadataFails ? undefined : '3600000',
+				});
+				expect(createQueryJob).toHaveBeenCalledWith(query);
+				expect(getQueryResults.mock.invocationCallOrder[0]).toBeLessThan(
+					getMetadata.mock.invocationCallOrder[0] ?? 0,
+				);
+			},
+		);
 	});
 
 	describe('runQuery', () => {

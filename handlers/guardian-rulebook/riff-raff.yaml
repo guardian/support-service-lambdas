@@ -1,0 +1,26 @@
+# MANAGED FILE: to push changes see buildcheck/README.md - template: buildcheck/data/templates/handler/riff-raff.yaml.ts
+stacks:
+  - support
+regions:
+  - eu-west-1
+allowedStages:
+  - CODE
+  - PROD
+deployments:
+  guardian-rulebook-cloudformation:
+    type: cloud-formation
+    app: guardian-rulebook
+    parameters:
+      templateStagePaths:
+        CODE: guardian-rulebook-CODE.template.json
+        PROD: guardian-rulebook-PROD.template.json
+  guardian-rulebook:
+    type: aws-lambda
+    parameters:
+      fileName: guardian-rulebook.zip
+      bucketSsmLookup: true
+      prefixStack: false
+      functionNames:
+        - guardian-rulebook-
+    dependencies:
+      - guardian-rulebook-cloudformation
