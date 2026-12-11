@@ -93,6 +93,7 @@ describe('DoPreviewAction with a pending amendment subscription', () => {
 			targetInformation.contributionCharge,
 			targetInformation.discount?.productRatePlanId['CODE'],
 			subscriptionInformation,
+			targetInformation.startsNewContract,
 		);
 
 		const result = await new DoPreviewAction(

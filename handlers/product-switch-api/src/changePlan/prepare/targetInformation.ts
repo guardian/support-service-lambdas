@@ -19,6 +19,7 @@ import {
 } from './switchCatalogHelper';
 
 export type TargetInformation = {
+	startsNewContract: boolean;
 	ongoingPrice: number; // sf tracking
 	productRatePlanId: string; // order, supporter product data
 	ratePlanName: string; // supporter product data

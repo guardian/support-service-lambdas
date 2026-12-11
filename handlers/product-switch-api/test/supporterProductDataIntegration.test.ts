@@ -34,6 +34,7 @@ test('supporter product data', async () => {
 			chargeIds: ['chargeId'],
 		},
 		target: {
+			startsNewContract: true,
 			productRatePlanId: '8a128ed885fc6ded018602296ace3eb8',
 			subscriptionChargeId: 'subscriptionChargeId',
 			ongoingPrice: 10,

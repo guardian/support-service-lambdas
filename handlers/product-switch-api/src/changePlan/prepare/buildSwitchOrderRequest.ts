@@ -63,6 +63,7 @@ export class SwitchOrderRequestBuilder {
 		private contributionCharge: TargetContribution | undefined,
 		private discountProductRatePlanId: string | undefined,
 		private subscriptionInformation: SubscriptionInformation,
+		private startsNewContract: boolean,
 	) {}
 
 	build(orderDate: dayjs.Dayjs): OrderRequest {
@@ -78,7 +79,13 @@ export class SwitchOrderRequestBuilder {
 			subscriptions: [
 				{
 					subscriptionNumber,
-					customFields: { LastPlanAddedDate__c: zuoraDateFormat(orderDate) },
+					...(this.startsNewContract
+						? {
+								customFields: {
+									LastPlanAddedDate__c: zuoraDateFormat(orderDate),
+								},
+							}
+						: {}),
 					orderActions: [
 						buildChangePlanOrderAction(
 							orderDate,
