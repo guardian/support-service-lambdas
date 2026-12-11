@@ -5,6 +5,9 @@
       "@modules/*": [
         "../../modules/*"
       ],
+      "@modules/cancellations/*": [
+        "../../modules/cancellations/src/*"
+      ],
       "@modules/aws/*": [
         "../../modules/aws/src/*"
       ],

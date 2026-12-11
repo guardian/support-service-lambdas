@@ -25,6 +25,7 @@
     "dayjs": "^1.11.13",
     "hono": "^4.13.18",
     "@hono/zod-openapi": "^1.6.3",
+    "cancellations": "workspace:*",
     "aws": "workspace:*",
     "email": "workspace:*",
     "subscription-events": "workspace:*",
