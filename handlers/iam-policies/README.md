@@ -1,9 +1,8 @@
 ## IAM Policies
 
-This CDK-only handler currently adds a single role to janus.  This allows daily development AWS access.
-
-It allows developers to access CODE and DEV config and other resources, while blocking access to PROD resources.  It
-should support all common non-PROD development tasks (if something is missing, add it).
+This CDK-only handler defines Janus grants. The Local Development grant
+supports routine non-PROD work. For agent access limits and approved
+exceptions, see the [CODE credential access skill](../../.github/skills/code-credential-access/SKILL.md).
 
 This gives additional safety due to lower trust with the local machine (for any reason, including AI agents or
 phishing/compromise)

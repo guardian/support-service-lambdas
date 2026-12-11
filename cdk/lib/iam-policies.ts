@@ -2,6 +2,11 @@ import type { GuStack } from '@guardian/cdk/lib/constructs/core';
 import { GuDeveloperPolicyExperimental } from '@guardian/cdk/lib/experimental/constructs/iam/policies';
 import { type App } from 'aws-cdk-lib';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
+import {
+	reportBucketName,
+	reportPrefixForStage,
+	reportStage,
+} from '../../handlers/guardian-rulebook/src/reportConfig';
 import type { SrQueueName } from './cdk/policies';
 import type { SrStageNames } from './cdk/SrStack';
 import { SrStack } from './cdk/SrStack';
@@ -63,6 +68,24 @@ export class IamPolicies extends SrStack {
 			withoutPolicyChecks: true,
 			statements: getEmailRemindersCodeReadPolicies(this.region, this.account),
 		});
+
+		if (stage === reportStage) {
+			const reportObjects = `${reportPrefixForStage(stage)}/*`;
+			new GuDeveloperPolicyExperimental(this, 'GuardianRulebookReadPolicy', {
+				friendlyName: 'Guardian Rulebook aggregate reports (read only)',
+				grantId: 'membership-guardian-rulebook-read',
+				// TODO:delete comment - The wildcard includes dated reports, but cannot match any key outside the reports prefix.
+				withoutPolicyChecks: true,
+				statements: [
+					new AllowS3GetPolicy(reportBucketName, [reportObjects]),
+					new PolicyStatement({
+						actions: ['s3:ListBucket'],
+						resources: [`arn:aws:s3:::${reportBucketName}`],
+						conditions: { StringLike: { 's3:prefix': reportObjects } },
+					}),
+				],
+			});
+		}
 	}
 }
 
