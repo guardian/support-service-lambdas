@@ -126,7 +126,7 @@ describe('Supporter Plus cancellation rule', () => {
 		},
 	});
 
-	it.each(['2026-11-18', '2026-12-03'])(
+	it.each(['2026-11-18', '2026-12-02'])(
 		'uses %s as a cooling-off backdate even without a charged-through date',
 		(lastPlanAddedDate) => {
 			const decision = supporterPlus({
@@ -145,7 +145,7 @@ describe('Supporter Plus cancellation rule', () => {
 		},
 	);
 
-	it.each(['2026-11-17', null, undefined])(
+	it.each(['2026-11-17', '2026-12-03', null, undefined])(
 		'schedules access end without a backdate when the last-plan-added date is %s',
 		(lastPlanAddedDate) => {
 			const decision = supporterPlus({

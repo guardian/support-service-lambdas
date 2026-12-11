@@ -4,6 +4,7 @@ import type { GuardianRatePlan } from '@modules/guardian-subscription/reprocessR
 import type { ProductKey } from '@modules/product-catalog/productCatalog';
 import type { ZuoraSubscription } from '@modules/zuora/types';
 import { contribution } from './contribution';
+import { digitalPlus } from './digitalPlus';
 import { supporterPlus } from './supporterPlus';
 
 type RuleInput<P extends ProductKey> = {
@@ -38,6 +39,7 @@ type CancellationCatalog = {
 const cancellationCatalog = {
 	Contribution: contribution,
 	SupporterPlus: supporterPlus,
+	DigitalSubscription: digitalPlus,
 } as const satisfies CancellationCatalog;
 
 export function getCancellationDecision<P extends ProductKey>(

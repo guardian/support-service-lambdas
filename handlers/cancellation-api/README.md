@@ -18,15 +18,22 @@ access ends on the shared paid-through date unless the latest invoice is unpaid.
 Already-cancelled subscriptions and recognised products
 that preview doesn't support return 400.
 
-Execute supports Recurring Contributions, Supporter Plus, and subscriptions
-with no current plan. It sends confirmation emails and cancellation events
-after cancelling in Zuora. For Supporter Plus, an eligible cooling-off
-cancellation backdates to `LastPlanAddedDate__c`. Otherwise an unpaid latest
-invoice can trigger immediate cancellation without a refund; a paid
-cancellation is scheduled for the shared paid-through date. Both products
-require the current plan's charges to agree on a paid-through date when
-using that fallback. A missing date, conflicting dates, or a date at or
-before today after the noon bill-run deadline is an error.
+Preview and execute support recurring Digital Plus on Zuora. The initial
+refund window uses `LastPlanAddedDate__c` and requires a current plan. An
+unbilled trial with no current plan cancels immediately without a refund.
+Legacy trials first bill on day 16, after the 14-day window closes. If the
+date is missing, normal cancellation timing applies. Preview can decide
+unbilled trial and eligible cooling-off outcomes without fetching invoices.
+
+Execute supports Recurring Contributions, Supporter Plus, recurring Digital
+Plus, and subscriptions with no current plan. It sends confirmation emails
+and cancellation events after cancelling in Zuora. Eligible initial
+cooling-off cancellations backdate to the recorded qualifying date. Outside
+cooling-off, a payment-failure backdate can cancel immediately without a
+refund; a paid cancellation is scheduled for the shared paid-through date.
+The current plan's charges must agree on that date when using the fallback.
+A missing date, conflicting dates, or a date at or before today after the
+noon bill-run deadline is an error.
 Do not connect real customer journeys yet.
 
 `immediate` means access ends today (entitlement updates usually propagate within
@@ -114,10 +121,10 @@ do not need a key.
 ## 2. Refund workflow
 
 A Step Functions state machine, `cancellation-api-refund-{stage}`, that settles
-the money after a subscription has been cancelled. After a confirmed RC or
-S+ order, execute starts it for a payment-failure backdate or if the latest
+the money after a subscription has been cancelled. After a confirmed RC,
+S+ or D+ order, execute starts it for a payment-failure backdate or if the latest
 posted positive invoice is less than 30 days old and the account's current
-gateway indicates Direct Debit. S+ also starts it when a cooling-off refund
+gateway indicates Direct Debit. S+ and D+ also start it when a cooling-off refund
 is due. If unpaid invoices aren't consecutive from the latest, the API
 returns an error before cancelling. The API does not look up payments to
 decide whether to start the workflow; the workflow checks actual settlement.
