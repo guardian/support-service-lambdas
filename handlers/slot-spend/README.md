@@ -16,7 +16,7 @@ This lambda queries the BigQuery table datatech-platform.intermediate.slot_spend
 
 ### 3. slotSpendUpdate
 
-This lambda updates the `slot-spend` DynamoDB table with the latest amounts spent on each test. Then it queries the `support-admin-console-channel-tests` DynamoDB table for the budget of each test. Then it checks if the amount spent is greater than the budget, and if it is it changes the test status from `live` to `draft`.
+This lambda updates the `slot-spend` DynamoDB table with the latest amounts spent on each test. Then it queries the `support-admin-console-channel-tests` DynamoDB table for the budget of each test. Then it checks if the amount spent is greater than the budget, and if it is it changes the test status from `live` to `draft`. Finally, the `support-admin-console-channel-tests-audit` table is updated, and `userEmail` in the new row is set to `Budget system`.
 
 ## Health
 
