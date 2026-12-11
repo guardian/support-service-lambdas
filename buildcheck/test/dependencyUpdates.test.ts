@@ -70,36 +70,23 @@ describe('Buildcheck dependency updates', () => {
 		);
 	});
 
-	it('keeps mismatched AWS baselines until a common release can converge without downgrading', () => {
-		const mixed = catalog.replace(
-			"['one', 'two']",
-			"['one', 'two'], { '@aws-sdk/two': '3.4.0' }",
+	it('updates AWS packages on independent release lines without holding back the shared pin', () => {
+		const withUtility = catalog.replace(
+			"...awsClients(['one', 'two'])",
+			"...awsClients(['one', 'two']),\n\t'@aws-sdk/utility': '3.0.0'",
 		);
 		const metadata = fixture();
-		const blocked = selectUpdates(mixed, metadata, now);
-		expect(blocked.changes.map(({ name }) => name)).toEqual([
-			'@example/lib',
-			'tool',
-		]);
-		expect(blocked.warning?.blocked).toEqual([
-			{ name: '@aws-sdk/two', reason: 'would downgrade from 3.4.0' },
-		]);
-
 		metadata.set(
-			'@aws-sdk/two',
-			registry({ '3.4.0': mature, '3.5.0': mature }),
+			'@aws-sdk/utility',
+			registry({ '3.0.0': mature, '3.0.1': mature }),
 		);
-		metadata.set(
-			'@aws-sdk/one',
-			registry({ '3.1.0': mature, '3.5.0': mature }),
-		);
-		const updated = selectUpdates(mixed, metadata, now);
-		expect(
-			[...readCatalog(updated.updatedText).aws.values()].map(
-				({ version }) => version,
-			),
-		).toEqual(['3.5.0', '3.5.0']);
-		expect(updated.warning).toBeUndefined();
+		const result = selectUpdates(withUtility, metadata, now);
+		const updated = readCatalog(result.updatedText);
+		expect(updated.shared.version).toBe('3.2.0');
+		expect(updated.direct.get('@aws-sdk/utility')?.version).toBe('3.0.1');
+		expect(result.warning?.blocked).toEqual([
+			{ name: '@aws-sdk/two', reason: 'still in cooldown' },
+		]);
 	});
 
 	it('reports a client that has not published the later release even if the group stays put', () => {

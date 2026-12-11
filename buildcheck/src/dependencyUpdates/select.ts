@@ -39,7 +39,7 @@ export function selectUpdates(
 	metadata: ReadonlyMap<string, Metadata>,
 	now: number,
 ) {
-	const { direct, aws, shared, baseline } = readCatalog(text);
+	const { direct, aws, shared } = readCatalog(text);
 	const edits: Array<{ start: number; end: number; value: string }> = [];
 	const changes: Change[] = [];
 	const unchanged: string[] = [];
@@ -55,7 +55,7 @@ export function selectUpdates(
 				if (
 					!exactVersion.test(version) ||
 					!compatible(current, version) ||
-					compareVersions(version, current) < 0
+					compareVersions(version, current) <= 0
 				) {
 					return false;
 				}
@@ -74,7 +74,7 @@ export function selectUpdates(
 	for (const [name, pin] of direct) {
 		const { eligible } = lookup(name, pin.version);
 		const [next] = [...eligible].sort((a, b) => compareVersions(b, a));
-		if (next && next !== pin.version) {
+		if (next) {
 			edits.push({ ...pin, value: next });
 			changes.push({ name, from: pin.version, to: next });
 		} else {
@@ -82,10 +82,9 @@ export function selectUpdates(
 		}
 	}
 
-	const releases = [...aws].map(([name, pin]) => ({
+	const releases = [...aws.keys()].map((name) => ({
 		name,
-		pin,
-		...lookup(name, pin.version),
+		...lookup(name, shared.version),
 	}));
 	const candidates = [
 		...new Set(releases.flatMap(({ eligible }) => [...eligible])),
@@ -94,52 +93,35 @@ export function selectUpdates(
 		releases.every(({ eligible }) => eligible.has(version)),
 	);
 	if (common) {
-		if (common !== shared.version) {
-			edits.push({ ...shared, value: common });
-		}
-		if (baseline && releases.some(({ pin }) => pin !== shared)) {
-			edits.push({ ...baseline, value: '{}' });
-		}
+		edits.push({ ...shared, value: common });
 	}
-	for (const { name, pin } of releases) {
-		if (common && pin.version !== common) {
-			changes.push({ name, from: pin.version, to: common });
+	for (const { name } of releases) {
+		if (common) {
+			changes.push({ name, from: shared.version, to: common });
 		} else {
 			unchanged.push(name);
 		}
 	}
 
-	const higher = candidates.find(
-		(version) =>
-			(!common || compareVersions(version, common) > 0) &&
-			releases.some(
-				({ eligible, pin }) =>
-					eligible.has(version) && compareVersions(version, pin.version) > 0,
-			),
-	);
-	const warning = higher
-		? {
-				version: higher,
-				selected: common,
-				available: releases
-					.filter(({ eligible }) => eligible.has(higher))
-					.map(({ name }) => name),
-				blocked: releases.flatMap(({ name, pin, versions, eligible }) => {
-					if (eligible.has(higher)) {
-						return [];
-					}
-					const reason =
-						compareVersions(higher, pin.version) < 0
-							? `would downgrade from ${pin.version}`
-							: !compatible(pin.version, higher)
-								? `incompatible with ${pin.version}`
-								: versions.has(higher)
-									? 'still in cooldown'
-									: 'not published';
-					return [{ name, reason }];
-				}),
-			}
-		: undefined;
+	const [higher] = candidates;
+	const warning =
+		higher && higher !== common
+			? {
+					version: higher,
+					selected: common,
+					available: releases
+						.filter(({ eligible }) => eligible.has(higher))
+						.map(({ name }) => name),
+					blocked: releases
+						.filter(({ eligible }) => !eligible.has(higher))
+						.map(({ name, versions }) => ({
+							name,
+							reason: versions.has(higher)
+								? 'still in cooldown'
+								: 'not published',
+						})),
+				}
+			: undefined;
 	const updatedText = edits
 		.sort((a, b) => b.start - a.start)
 		.reduce(

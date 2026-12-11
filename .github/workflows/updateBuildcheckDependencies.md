@@ -4,9 +4,11 @@
 versions for the dependencies owned by [Buildcheck](../../buildcheck/data/dependencies.ts).
 It waits seven days after publication and stays within the current major (minor for
 `0.x`). It skips prereleases and deprecated dependencies. Root dependencies and
-pnpm overrides are not changed. AWS SDK clients update together when a common release
-won't downgrade any member. If some clients have a newer eligible release than
-the group can use, the PR and Actions summary explain what blocked it.
+pnpm overrides are not changed. Packages in `awsClients(...)` share a pin and
+only bump to a release published for the whole group. If some group members
+have a newer eligible release, the PR and Actions summary explain what blocked
+it. `@aws-sdk/util-dynamodb` and `@aws-sdk/credential-provider-node` are published
+on separate version lines and advance independently.
 
 The workflow regenerates managed manifests, refreshes the lockfile, and passes
 Buildcheck validation before creating or refreshing a single PR per target branch.

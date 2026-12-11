@@ -47,28 +47,6 @@ export function readCatalog(text: string) {
 	const shared = readPin(initializer('awsClientVersion'), source);
 	const direct = new Map<string, Pin>();
 	const aws = new Map<string, Pin>();
-	let baseline: { start: number; end: number } | undefined;
-
-	function addProperties(
-		properties: readonly ts.ObjectLiteralElementLike[],
-		destination: Map<string, Pin>,
-	) {
-		for (const property of properties) {
-			if (
-				!ts.isPropertyAssignment(property) ||
-				!(ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))
-			) {
-				throw new Error(
-					`Unsupported catalog entry: ${property.getText(source)}`,
-				);
-			}
-			const name = property.name.text;
-			if (!packageName.test(name) || destination.has(name)) {
-				throw new Error(`Invalid or duplicate catalog package: ${name}`);
-			}
-			destination.set(name, readPin(property.initializer, source));
-		}
-	}
 
 	for (const name of ['dep', 'devDeps']) {
 		const call = initializer(name);
@@ -86,7 +64,19 @@ export function readCatalog(text: string) {
 		}
 		for (const property of object.properties) {
 			if (!ts.isSpreadAssignment(property)) {
-				addProperties([property], direct);
+				if (
+					!ts.isPropertyAssignment(property) ||
+					!(ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))
+				) {
+					throw new Error(
+						`Unsupported catalog entry: ${property.getText(source)}`,
+					);
+				}
+				const key = property.name.text;
+				if (!packageName.test(key) || direct.has(key)) {
+					throw new Error(`Invalid or duplicate catalog package: ${key}`);
+				}
+				direct.set(key, readPin(property.initializer, source));
 				continue;
 			}
 			const group = property.expression;
@@ -96,26 +86,13 @@ export function readCatalog(text: string) {
 				!ts.isCallExpression(group) ||
 				!ts.isIdentifier(group.expression) ||
 				group.expression.text !== 'awsClients' ||
-				group.arguments.length < 1 ||
-				group.arguments.length > 2
+				group.arguments.length !== 1
 			) {
 				throw new Error(`Unsupported catalog group: ${group.getText(source)}`);
 			}
 			const ids = group.arguments[0];
 			if (!ts.isArrayLiteralExpression(ids) || !ids.elements.length) {
 				throw new Error('Expected a nonempty AWS client list');
-			}
-			const exceptions = new Map<string, Pin>();
-			if (group.arguments.length === 2) {
-				const overrides = group.arguments[1];
-				if (!ts.isObjectLiteralExpression(overrides)) {
-					throw new Error('Expected an AWS baseline object');
-				}
-				addProperties(overrides.properties, exceptions);
-				baseline = {
-					start: overrides.getStart(source),
-					end: overrides.getEnd(),
-				};
 			}
 			for (const id of ids.elements) {
 				if (!ts.isStringLiteral(id)) {
@@ -125,16 +102,12 @@ export function readCatalog(text: string) {
 				if (!packageName.test(fullName) || aws.has(fullName)) {
 					throw new Error(`Invalid or duplicate AWS client: ${fullName}`);
 				}
-				aws.set(fullName, exceptions.get(fullName) ?? shared);
-				exceptions.delete(fullName);
-			}
-			if (exceptions.size) {
-				throw new Error('Unknown AWS baseline client');
+				aws.set(fullName, shared);
 			}
 		}
 	}
 	if (!aws.size || [...aws.keys()].some((name) => direct.has(name))) {
 		throw new Error('Expected one AWS group without duplicate packages');
 	}
-	return { direct, aws, shared, baseline };
+	return { direct, aws, shared };
 }
