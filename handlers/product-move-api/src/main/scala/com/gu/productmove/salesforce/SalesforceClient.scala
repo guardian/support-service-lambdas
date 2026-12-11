@@ -18,19 +18,10 @@ import zio.{IO, RIO, RLayer, Task, ZIO, ZLayer}
 import java.time.LocalDate
 import scala.concurrent.duration.{Duration, SECONDS}
 
-case class SalesforceConfig(
-    stage: String,
-    url: String,
-    client_id: String,
-    client_secret: String,
-    username: String,
-    password: String,
-    token: String,
+case class SalesforceAuthDetails(
+    @jsonField("access_token") accessToken: String,
+    @jsonField("instance_url") instanceUrl: String,
 )
-
-given JsonDecoder[SalesforceConfig] = DeriveJsonDecoder.gen[SalesforceConfig]
-
-case class SalesforceAuthDetails(access_token: String, instance_url: String)
 
 given JsonDecoder[SalesforceAuthDetails] = DeriveJsonDecoder.gen[SalesforceAuthDetails]
 
@@ -47,10 +38,10 @@ object SalesforceClientLive {
         secrets <- ZIO.service[Secrets]
         salesforceSSLSecrets <- secrets.getSalesforceSSLSecrets
         url = salesforceSSLSecrets.url
-        clientId = salesforceSSLSecrets.client_id
-        clientSecret = salesforceSSLSecrets.client_secret
+        clientId = salesforceSSLSecrets.clientId
+        clientSecret = salesforceSSLSecrets.clientSecret
         username = salesforceSSLSecrets.username
-        password = salesforceSSLSecrets.password
+        loginPassphrase = salesforceSSLSecrets.loginPassphrase
         token = salesforceSSLSecrets.token
 
         _ <- ZIO.log("salesforceUrl: " + url)
@@ -65,7 +56,7 @@ object SalesforceClientLive {
               "client_id" -> clientId,
               "client_secret" -> clientSecret,
               "username" -> username,
-              "password" -> s"${password}${token}",
+              "password" -> s"${loginPassphrase}${token}",
             ),
           )
           .post(uri"${url}/services/oauth2/token")
@@ -79,7 +70,7 @@ object SalesforceClientLive {
             response.body
           }
           .absolve
-        base_uri <- ZIO.fromEither(Uri.parse(auth.instance_url).left.map(e => new Throwable(s"url parsing error: $e")))
+        base_uri <- ZIO.fromEither(Uri.parse(auth.instanceUrl).left.map(e => new Throwable(s"url parsing error: $e")))
 
       } yield new SalesforceClient {
 
@@ -89,7 +80,7 @@ object SalesforceClientLive {
           basicRequest
             .headers(
               Map(
-                "Authorization" -> s"Bearer ${auth.access_token}",
+                "Authorization" -> s"Bearer ${auth.accessToken}",
               ),
             )
             .get(absoluteUri)
@@ -115,7 +106,7 @@ object SalesforceClientLive {
             .contentType("application/json")
             .headers(
               Map(
-                "Authorization" -> s"Bearer ${auth.access_token}",
+                "Authorization" -> s"Bearer ${auth.accessToken}",
               ),
             )
             .post(absoluteUri)
