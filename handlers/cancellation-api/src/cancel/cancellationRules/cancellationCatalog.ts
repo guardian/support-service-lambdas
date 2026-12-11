@@ -4,7 +4,7 @@ import type { GuardianRatePlan } from '@modules/guardian-subscription/reprocessR
 import type { ProductKey } from '@modules/product-catalog/productCatalog';
 import type { ZuoraSubscription } from '@modules/zuora/types';
 import { contribution } from './contribution';
-import { supporterPlus } from './supporterPlus';
+import { supporterPlus } from './supporterPlus/supporterPlusRule';
 
 type RuleInput<P extends ProductKey> = {
 	plan: GuardianRatePlan<P>;

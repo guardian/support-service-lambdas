@@ -19,6 +19,7 @@ export const zuoraSubscriptionSchema = z.object({
 	accountNumber: z.string(),
 	subscriptionNumber: z.string(),
 	status: z.enum(['Active', 'Cancelled']),
+	autoRenew: z.boolean().optional(),
 	contractEffectiveDate: z.coerce.date(),
 	serviceActivationDate: z.coerce.date(),
 	customerAcceptanceDate: z.coerce.date(),

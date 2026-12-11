@@ -6,6 +6,8 @@ export const subscriptionInvoiceItemSchema = z.object({
 	InvoiceId: z.string(),
 	ChargeDate: z.string(),
 	ServiceStartDate: z.iso.date().optional(),
+	ServiceEndDate: z.iso.date().nullish(),
+	ProductName: z.string().nullish(),
 	ChargeAmount: penceSchema,
 	TaxAmount: penceSchema,
 });

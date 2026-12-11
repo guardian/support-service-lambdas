@@ -20,6 +20,12 @@ export const identityHeadersSchema = z.object({
 	}),
 });
 
+export const applyDmccaRulesSchema = z.boolean().optional().openapi({
+	description:
+		'Temporarily opt in to the additional DMCCA cooling-off rules. Omit or set to false to keep existing eligibility.',
+	example: true,
+});
+
 export const cancellationResponseSchema = z
 	.discriminatedUnion('type', [
 		z.strictObject({

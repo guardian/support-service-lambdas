@@ -23,14 +23,16 @@ import { disableCancellationAutoPay } from '../cancellationAutoPay';
 import {
 	type CancellationTiming,
 	getPaymentBasedCancellationTiming,
+	type RecentInvoiceSummary,
 } from '../cancellationDates';
-import {
-	type CancellationDecision,
-	type CancellationOutcome,
-	getCancellationDecision,
+import type {
+	CancellationDecision,
+	CancellationOutcome,
 } from '../cancellationRules/cancellationCatalog';
+import { getSubscriptionCancellationDecision } from '../cancellationRules/subscriptionCancellationDecision';
 import { getCurrentCancellationPlan } from '../getCurrentCancellationPlan';
 import {
+	applyDmccaRulesSchema,
 	type CancellationResponse,
 	cancellationResponses,
 	identityHeadersSchema,
@@ -51,11 +53,15 @@ export async function cancelHandler(
 	const plan = getCurrentCancellationPlan(services, subscription, today);
 	const subscriptionNumber = request.params.subscriptionNumber;
 	// get the cancellation from the business rule
-	const ruleDecision = getCancellationDecision(
-		plan,
-		subscription.LastPlanAddedDate__c,
-		today,
-	);
+	const { decision: ruleDecision, recentInvoices } =
+		await getSubscriptionCancellationDecision(services.zuoraClient, {
+			plan,
+			subscriptionNumber,
+			subscription,
+			account,
+			today,
+			applyDmccaRules: request.body.applyDmccaRules === true,
+		});
 	// now refine the cancellation based on payment failure
 	const { effectiveDate, workflowTrigger, customerOutcome } =
 		await resolveCancellation(services.zuoraClient, {
@@ -64,6 +70,7 @@ export async function cancelHandler(
 			ruleDecision,
 			gateway: account.billingAndPayment.paymentGateway,
 			now,
+			recentInvoices,
 		});
 
 	await updateSubscription(services.zuoraClient, subscriptionNumber, {
@@ -143,12 +150,14 @@ async function resolveCancellation(
 		ruleDecision: { zuoraTiming, customerOutcome: ruleOutcome },
 		gateway,
 		now,
+		recentInvoices,
 	}: {
 		subscriptionNumber: SubscriptionNumber;
 		charges: RatePlanCharge[];
 		ruleDecision: CancellationDecision;
 		gateway: AccountPaymentGateway;
 		now: Dayjs;
+		recentInvoices?: RecentInvoiceSummary;
 	},
 ): Promise<CancellationTiming & { customerOutcome: CancellationOutcome }> {
 	switch (zuoraTiming.type) {
@@ -174,6 +183,7 @@ async function resolveCancellation(
 					charges,
 					gateway,
 					now,
+					recentInvoices,
 				});
 			return {
 				effectiveDate,
@@ -212,6 +222,7 @@ const route = createRoute({
 				'application/json': {
 					schema: z.strictObject({
 						reason: z.string().trim().min(1),
+						applyDmccaRules: applyDmccaRulesSchema,
 					}),
 				},
 			},

@@ -10,9 +10,10 @@ import {
 } from '@modules/routing/withMMAIdentityCheck';
 import type { CancellationServices } from '..';
 import { findUnpaidInvoiceId, getPaidPeriodEnd } from '../cancellationDates';
-import { getCancellationDecision } from '../cancellationRules/cancellationCatalog';
+import { getSubscriptionCancellationDecision } from '../cancellationRules/subscriptionCancellationDecision';
 import { getCurrentCancellationPlan } from '../getCurrentCancellationPlan';
 import {
+	applyDmccaRulesSchema,
 	type CancellationResponse,
 	cancellationResponses,
 	identityHeadersSchema,
@@ -23,7 +24,7 @@ import {
 export async function previewHandler(
 	services: CancellationServices,
 	request: JsonRequest<typeof route>,
-	{ subscription }: SubscriptionAndAccount,
+	{ subscription, account }: SubscriptionAndAccount,
 ): Promise<CancellationResponse> {
 	if (subscription.status === 'Cancelled') {
 		throw new ValidationError('Subscription is already cancelled');
@@ -31,11 +32,17 @@ export async function previewHandler(
 	const now = services.now();
 	const today = now.startOf('day');
 	const plan = getCurrentCancellationPlan(services, subscription, today);
-	const { customerOutcome, zuoraTiming } = getCancellationDecision(
+	const {
+		decision: { customerOutcome, zuoraTiming },
+		recentInvoices,
+	} = await getSubscriptionCancellationDecision(services.zuoraClient, {
 		plan,
-		subscription.LastPlanAddedDate__c,
+		subscriptionNumber: request.params.subscriptionNumber,
+		subscription,
+		account,
 		today,
-	);
+		applyDmccaRules: request.body.applyDmccaRules === true,
+	});
 	if (customerOutcome.type === 'immediate') {
 		return toCancellationResponse(customerOutcome);
 	}
@@ -55,6 +62,7 @@ export async function previewHandler(
 				services.zuoraClient,
 				request.params.subscriptionNumber,
 				today,
+				recentInvoices,
 			);
 			if (oldestUnpaidInvoiceId) {
 				return { type: 'immediate', willRefund: false };
@@ -81,7 +89,11 @@ const route = createRoute({
 		headers: identityHeadersSchema,
 		body: {
 			required: true,
-			content: { 'application/json': { schema: z.strictObject({}) } },
+			content: {
+				'application/json': {
+					schema: z.strictObject({ applyDmccaRules: applyDmccaRulesSchema }),
+				},
+			},
 		},
 	},
 	responses: cancellationResponses,

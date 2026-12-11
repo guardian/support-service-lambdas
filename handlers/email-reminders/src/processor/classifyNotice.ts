@@ -1,5 +1,10 @@
 import dayjs, { type Dayjs } from 'dayjs';
 import utcPlugin from 'dayjs/plugin/utc';
+import {
+	billingPeriodMonths,
+	getDiscountPeriods,
+	getOfferEndDates,
+} from '@modules/zuora/discountPeriods';
 import { zuoraDateFormat } from '@modules/zuora/utils';
 
 dayjs.extend(utcPlugin);
@@ -44,18 +49,9 @@ export type Classification =
 			discountEndDates: string[];
 	  };
 
-const isDiscountCharge = (charge: ClassifiableCharge) =>
-	charge.model.startsWith('Discount');
-
 // The Discounts product also holds credits such as holiday stops
 export const isDiscountRatePlan = (ratePlan: { productName: string }) =>
 	ratePlan.productName === 'Discounts';
-
-const billingPeriodMonths: Record<string, number> = {
-	Month: 1,
-	Quarter: 3,
-	Annual: 12,
-};
 
 const utc = (date: Date) => dayjs.utc(date);
 
@@ -68,33 +64,6 @@ const latest = (dates: Dayjs[]) =>
 // Rounded to absorb bill cycle day alignment
 const monthsBetween = (from: Dayjs, to: Dayjs) =>
 	Math.round(to.diff(from, 'month', true));
-
-// Zuora caps a discount's effectiveEndDate at the term end, so work out the real end from its periods.
-// A discount's billing periods are its own, which can differ from the product's (e.g. 12 months off an annual plan).
-function discountEndDate(
-	charge: ClassifiableCharge,
-	productPeriodMonths: number,
-): Dayjs | undefined {
-	const { upToPeriods, upToPeriodsType, effectiveStartDate } = charge;
-	const periodMonths =
-		(charge.billingPeriod === null
-			? undefined
-			: billingPeriodMonths[charge.billingPeriod]) ?? productPeriodMonths;
-	if (upToPeriods === null) {
-		return undefined;
-	}
-	switch (upToPeriodsType) {
-		case 'Months':
-			return utc(effectiveStartDate).add(upToPeriods, 'month');
-		case 'Billing_Periods':
-			return utc(effectiveStartDate).add(upToPeriods * periodMonths, 'month');
-		case 'Years':
-			return utc(effectiveStartDate).add(upToPeriods * 12, 'month');
-		case null:
-		default:
-			return undefined;
-	}
-}
 
 // Billing starts on the customer acceptance date for almost all charges, which can be weeks after the contract date,
 // e.g. after a trial or when delivery starts; some older charges are triggered on the contract date instead.
@@ -230,27 +199,15 @@ export function classifyNotice(
 		};
 	}
 
-	const discountPeriods = currentRatePlans
-		.flatMap((ratePlan) => ratePlan.ratePlanCharges)
-		.filter(isDiscountCharge)
-		.map((charge) => ({
-			start: utc(charge.effectiveStartDate),
-			end: discountEndDate(charge, periodMonths),
-		}));
+	const discountPeriods = getDiscountPeriods(
+		currentRatePlans.flatMap((ratePlan) => ratePlan.ratePlanCharges),
+		periodMonths,
+	);
 	// We only count an offer as ended when no other discount follows directly on from it,
 	// otherwise the price doesn't actually go up and we should not send a notice.
 	// This can happen when there is a cancellation save discount followed immediately by
 	// another one, either booked together or before the first ends.
-	const isStillDiscounted = (date: Dayjs) =>
-		discountPeriods.some(
-			({ start, end }) =>
-				!start.isAfter(date) && (end === undefined || end.isAfter(date)),
-		);
-	const discountEnds = discountPeriods
-		.map(({ end }) => end)
-		.filter((date): date is Dayjs => date !== undefined)
-		.filter((date) => !isStillDiscounted(date))
-		.sort((a, b) => a.diff(b));
+	const discountEnds = getOfferEndDates(discountPeriods);
 
 	const billingStart = billingStartDate(subscription, productCharge);
 	// Including a switch on the billing date, which starts the new product's billing rather than renewing

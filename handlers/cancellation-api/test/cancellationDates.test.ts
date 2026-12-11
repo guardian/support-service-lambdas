@@ -12,7 +12,7 @@ import {
 	getPaidPeriodEnd,
 	getRecentInvoiceSummary,
 } from '../src/cancel/cancellationDates';
-import { supporterPlus } from '../src/cancel/cancellationRules/supporterPlus';
+import { supporterPlus } from '../src/cancel/cancellationRules/supporterPlus/supporterPlusRule';
 import { getCurrentCancellationPlan } from '../src/cancel/getCurrentCancellationPlan';
 
 const now = dayjs('2026-12-02T14:00:00');

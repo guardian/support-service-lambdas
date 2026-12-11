@@ -1,4 +1,4 @@
-import type { CancellationRule } from './cancellationCatalog';
+import type { CancellationRule } from '../cancellationCatalog';
 
 export const supporterPlus: CancellationRule<'SupporterPlus'> = ({
 	today,
