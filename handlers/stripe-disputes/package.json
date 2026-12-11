@@ -19,9 +19,9 @@
   "NOTICE2": "all dependencies are defined in buildcheck/data/build.ts",
   "dependencies": {
     "aws-sdk": "^2.1692.0",
-    "dayjs": "^1.11.13",
-    "stripe": "^18.5.0",
-    "zod": "catalog:",
+    "dayjs": "1.11.21",
+    "stripe": "18.5.0",
+    "zod": "4.4.3",
     "email": "workspace:*",
     "routing": "workspace:*",
     "salesforce": "workspace:*",
@@ -29,7 +29,7 @@
     "zuora": "workspace:*"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.147",
-    "@types/stripe": "^8.0.417"
+    "@types/aws-lambda": "8.10.161",
+    "@types/stripe": "8.0.417"
   }
 }

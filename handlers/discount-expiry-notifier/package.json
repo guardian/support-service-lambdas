@@ -18,19 +18,19 @@
   "NOTICE1": "MANAGED FILE: to push changes see buildcheck/README.md - template: buildcheck/data/templates/handler/package.json.ts",
   "NOTICE2": "all dependencies are defined in buildcheck/data/build.ts",
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.940.0",
-    "@google-cloud/bigquery": "^7.9.3",
+    "@aws-sdk/client-s3": "3.1058.0",
+    "@google-cloud/bigquery": "7.9.4",
     "aws-sdk": "^2.1692.0",
-    "dayjs": "^1.11.13",
-    "google-auth-library": "^9.15.0",
-    "zod": "catalog:",
+    "dayjs": "1.11.21",
+    "google-auth-library": "9.15.1",
+    "zod": "4.4.3",
     "aws": "workspace:*",
     "bigquery": "workspace:*",
     "email": "workspace:*",
     "zuora": "workspace:*"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.147",
+    "@types/aws-lambda": "8.10.161",
     "@types/aws-sdk": "^2.7.4"
   }
 }

@@ -18,12 +18,12 @@
   "NOTICE1": "MANAGED FILE: to push changes see buildcheck/README.md - template: buildcheck/data/templates/handler/package.json.ts",
   "NOTICE2": "all dependencies are defined in buildcheck/data/build.ts",
   "dependencies": {
-    "@aws-sdk/client-dynamodb": "^3.940.0",
-    "@aws-sdk/client-ssm": "^3.940.0",
-    "@aws-sdk/util-dynamodb": "^3.940.0",
-    "dayjs": "^1.11.13",
-    "fast-xml-parser": "^5.5.8",
-    "zod": "catalog:",
+    "@aws-sdk/client-dynamodb": "3.1058.0",
+    "@aws-sdk/client-ssm": "3.1058.0",
+    "@aws-sdk/util-dynamodb": "3.996.2",
+    "dayjs": "1.11.21",
+    "fast-xml-parser": "5.8.0",
+    "zod": "4.4.3",
     "aws": "workspace:*",
     "identity": "workspace:*",
     "product-benefits": "workspace:*",
@@ -33,6 +33,6 @@
     "zuora": "workspace:*"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.147"
+    "@types/aws-lambda": "8.10.161"
   }
 }

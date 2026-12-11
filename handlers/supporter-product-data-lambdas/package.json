@@ -19,17 +19,17 @@
   "NOTICE1": "MANAGED FILE: to push changes see buildcheck/README.md - template: buildcheck/data/templates/handler/package.json.ts",
   "NOTICE2": "all dependencies are defined in buildcheck/data/build.ts",
   "dependencies": {
-    "@aws-sdk/client-cloudwatch": "^3.940.0",
-    "@aws-sdk/client-dynamodb": "^3.940.0",
-    "@aws-sdk/util-dynamodb": "^3.940.0",
-    "@aws-sdk/client-s3": "^3.940.0",
-    "@aws-sdk/client-sqs": "^3.940.0",
-    "@aws-sdk/client-ssm": "^3.940.0",
-    "@aws-sdk/client-secrets-manager": "^3.940.0",
-    "@aws-sdk/credential-provider-node": "^3.940.0",
-    "@aws-sdk/lib-storage": "^3.940.0",
-    "dayjs": "^1.11.13",
-    "zod": "catalog:",
+    "@aws-sdk/client-cloudwatch": "3.1058.0",
+    "@aws-sdk/client-dynamodb": "3.1058.0",
+    "@aws-sdk/util-dynamodb": "3.996.2",
+    "@aws-sdk/client-s3": "3.1058.0",
+    "@aws-sdk/client-sqs": "3.1058.0",
+    "@aws-sdk/client-ssm": "3.1058.0",
+    "@aws-sdk/client-secrets-manager": "3.1058.0",
+    "@aws-sdk/credential-provider-node": "3.972.70",
+    "@aws-sdk/lib-storage": "3.1058.0",
+    "dayjs": "1.11.21",
+    "zod": "4.4.3",
     "logger": "workspace:*",
     "multiple-account": "workspace:*",
     "zuora": "workspace:*",
@@ -37,7 +37,7 @@
     "supporter-product-data": "workspace:*"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.147",
-    "tsx": "^4.21.0"
+    "@types/aws-lambda": "8.10.161",
+    "tsx": "4.22.4"
   }
 }
