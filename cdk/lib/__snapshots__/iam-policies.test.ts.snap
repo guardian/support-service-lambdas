@@ -680,6 +680,11 @@ exports[`The IamPolicies stack matches the snapshot 1`] = `
             },
             {
               "Action": "apigateway:GET",
+              "Condition": {
+                "StringEquals": {
+                  "aws:ResourceTag/Stage": "CODE",
+                },
+              },
               "Effect": "Allow",
               "Resource": {
                 "Fn::Join": [
@@ -1557,6 +1562,11 @@ exports[`The IamPolicies stack matches the snapshot 2`] = `
             },
             {
               "Action": "apigateway:GET",
+              "Condition": {
+                "StringEquals": {
+                  "aws:ResourceTag/Stage": "CODE",
+                },
+              },
               "Effect": "Allow",
               "Resource": {
                 "Fn::Join": [

@@ -231,9 +231,10 @@ function getManageFrontendPolicies(region: string, account: string) {
 			`arn:aws:cloudformation:${region}:${account}:stack/support-CODE-*`,
 		],
 	});
-	const unsafeAllowGetAllApiKeys = new PolicyStatement({
+	const allowGetCodeApiKeys = new PolicyStatement({
 		actions: ['apigateway:GET'],
-		resources: [`arn:aws:apigateway:${region}::/apikeys/*`], // FIXME only CODE ones
+		resources: [`arn:aws:apigateway:${region}::/apikeys/*`],
+		conditions: { StringEquals: { 'aws:ResourceTag/Stage': 'CODE' } },
 	});
 	const allowInvokeApi = new PolicyStatement({
 		actions: ['execute-api:Invoke'],
@@ -243,7 +244,7 @@ function getManageFrontendPolicies(region: string, account: string) {
 	return [
 		fulfilmentDatesBucketPolicy,
 		allowListStackResources,
-		unsafeAllowGetAllApiKeys,
+		allowGetCodeApiKeys,
 		allowInvokeApi,
 	];
 }
