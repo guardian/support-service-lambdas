@@ -1,5 +1,6 @@
-import { renderPaymentFailureReport } from '../src/paymentFailure/renderReport';
 import { buildPaymentFailureReport } from '../src/paymentFailure/report';
+import { paymentFailureReportSection } from '../src/paymentFailure/reportSection';
+import { renderReport } from '../src/renderReport';
 
 const counts = {
 	as_of_date: { value: '2026-12-10' },
@@ -65,8 +66,8 @@ it('publishes only aggregate rows and combines unfamiliar product labels', () =>
 		subscriptions_overdue_known_gap: 6,
 		subscriptions_overdue_other_violation: 14,
 	});
-	const html = renderPaymentFailureReport(
-		report,
+	const html = renderReport(
+		[paymentFailureReportSection(report)],
 		'datatech-platform-prod',
 		undefined,
 	);
@@ -123,14 +124,35 @@ it('publishes small known gap and other violation counts in JSON and HTML', () =
 		['Digital Pack', 1, 0],
 		['Direct Debit', 1, 0],
 	]);
-	const html = renderPaymentFailureReport(
-		report,
+	const html = renderReport(
+		[paymentFailureReportSection(report)],
 		'datatech-platform-prod',
 		undefined,
 	);
 	expect(html).toContain('<th scope="row">Digital Pack</th>');
 	expect(html).toContain('<th scope="row">Direct Debit</th>');
 	expect(html).toContain('<th>Known gap</th><th>Other violations</th>');
+});
+
+it('renders independent rule sections in the same HTML document', () => {
+	const html = renderReport(
+		[
+			paymentFailureReportSection(buildPaymentFailureReport([overall])),
+			{
+				title: 'Another <rule>',
+				summary: [],
+				columns: ['Category'],
+				rowHeaderColumn: 0,
+				rows: [['Pass']],
+			},
+		],
+		'datatech-platform-prod',
+		undefined,
+	);
+	expect(html.match(/<!doctype html>/g)).toHaveLength(1);
+	expect(html).toContain('<h2>Zuora payment failure</h2>');
+	expect(html).toContain('<h2>Another &lt;rule&gt;</h2>');
+	expect(html).toContain('<th scope="row">Pass</th>');
 });
 
 it('rejects an overdue split that does not account for all violations', () => {

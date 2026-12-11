@@ -4,6 +4,7 @@ stacks:
 regions:
   - eu-west-1
 allowedStages:
+  - CODE
   - PROD
 deployments:
   guardian-rulebook-cloudformation:
@@ -11,6 +12,7 @@ deployments:
     app: guardian-rulebook
     parameters:
       templateStagePaths:
+        CODE: guardian-rulebook-CODE.template.json
         PROD: guardian-rulebook-PROD.template.json
   guardian-rulebook:
     type: aws-lambda

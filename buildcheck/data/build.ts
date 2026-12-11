@@ -1127,7 +1127,6 @@ const emailReminders: HandlerDefinition = {
 
 const guardianRulebook: HandlerDefinition = {
 	name: 'guardian-rulebook',
-	allowedStages: ['PROD'],
 	dependencies: {
 		...dep['@aws-sdk/client-cloudwatch'],
 		...dep['@aws-sdk/client-s3'],

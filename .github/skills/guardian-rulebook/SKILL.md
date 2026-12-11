@@ -7,7 +7,7 @@ description: Consult Guardian's integration rules when designing or reviewing ch
 
 1. Read the relevant rule before deciding what the code needs to handle. Start
    with the [Guardian Rulebook README](../../../handlers/guardian-rulebook/README.md).
-   For payment failure, read the [Guardian policy](../../../handlers/guardian-rulebook/src/paymentFailure/rule.md)
+   For payment failure, read the [Guardian policy](../../../handlers/guardian-rulebook/src/paymentFailure/rules.ts)
    and the [Zuora payment states](../../../handlers/guardian-rulebook/src/paymentFailure/paymentStates.ts)
    separately: what the data means is not the same as what Guardian supports.
 2. Distinguish **expected**, **supported exceptions**, and **known or unknown

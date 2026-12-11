@@ -1,4 +1,8 @@
--- Generated snapshot of src/paymentFailure/query.ts. Run pnpm generate-sql to regenerate.
+-- Generated from src/paymentFailure/query.ts.
+-- Run pnpm generate-sql from the handler directory to regenerate.
+-- If you have BigQuery access, you can paste this file into the
+-- query editor in the console and run it to see the results.
+
 DECLARE report_as_of DATE DEFAULT CURRENT_DATE('Europe/London');
 DECLARE report_due_since DATE DEFAULT DATE_SUB(report_as_of, INTERVAL 13 MONTH);
 

@@ -10,14 +10,15 @@ import { buildAuthClient, runQueryWithStats } from '@modules/bigquery/bigquery';
 import { logger } from '@modules/logger/logger';
 import { stageFromEnvironment } from '@modules/stage';
 import { paymentFailureReportSql } from './paymentFailure/query';
-import { renderPaymentFailureReport } from './paymentFailure/renderReport';
 import { buildPaymentFailureReport } from './paymentFailure/report';
+import { paymentFailureReportSection } from './paymentFailure/reportSection';
 import { estimateQueryUsage } from './queryUsage';
+import { renderReport } from './renderReport';
 import {
 	bigQueryProjectForStage,
 	queryCostMetricName,
 	reportApp,
-	reportBucketName,
+	reportBucketForStage,
 	reportPrefix,
 	reportStack,
 	reportStage,
@@ -59,7 +60,10 @@ async function recordQueryCost(estimatedCostUsd: number) {
 export const handler = async (): Promise<void> => {
 	const stage = stageFromEnvironment();
 	if (stage !== reportStage) {
-		throw new Error('Guardian Rulebook must only run in PROD');
+		logger.log(
+			'Skipping Guardian Rulebook: no non-PROD warehouse source configured',
+		);
+		return;
 	}
 
 	const project = bigQueryProjectForStage(stage);
@@ -72,11 +76,12 @@ export const handler = async (): Promise<void> => {
 	}
 
 	const report = buildPaymentFailureReport(rows);
+	const bucket = reportBucketForStage(stage);
 	const s3 = new S3Client(awsConfig);
 	const upload = (key: string, body: string, contentType: string) =>
 		s3.send(
 			new PutObjectCommand({
-				Bucket: reportBucketName,
+				Bucket: bucket,
 				Key: `${reportPrefix}/${key}`,
 				Body: body,
 				ContentType: contentType,
@@ -84,7 +89,11 @@ export const handler = async (): Promise<void> => {
 		);
 
 	const json = JSON.stringify(report, null, 2);
-	const html = renderPaymentFailureReport(report, project, queryUsage);
+	const html = renderReport(
+		[paymentFailureReportSection(report)],
+		project,
+		queryUsage,
+	);
 	const uploadReport = (prefix: string) =>
 		Promise.all([
 			upload(`${prefix}.json`, json, 'application/json'),

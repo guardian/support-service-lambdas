@@ -16,6 +16,11 @@ export const querySnapshots = [
 			'querySnapshots',
 			`${basename(dirname(source))}.sql`,
 		),
-		contents: `-- Generated snapshot of ${sourcePath}. Run pnpm generate-sql to regenerate.\n${sql}`,
+		contents: `-- Generated from ${sourcePath}.
+-- Run pnpm generate-sql from the handler directory to regenerate.
+-- If you have BigQuery access, you can paste this file into the
+-- query editor in the console and run it to see the results.
+
+${sql}`,
 	};
 });

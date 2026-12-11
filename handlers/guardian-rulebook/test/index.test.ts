@@ -101,12 +101,13 @@ it('still publishes the report when CloudWatch rejects the cost metric', async (
 	expect(mockSend.mock.calls[3]?.[0].input.Body).toContain('15.00 slot-hours');
 });
 
-it('rejects CODE before loading credentials or accessing BigQuery', async () => {
+it('skips a CODE run before loading credentials or accessing BigQuery', async () => {
 	jest.mocked(stageFromEnvironment).mockReturnValue('CODE');
 
-	await expect(handler()).rejects.toThrow('must only run in PROD');
+	await handler();
 	expect(loadConfig).not.toHaveBeenCalled();
 	expect(runQueryWithStats).not.toHaveBeenCalled();
+	expect(mockSend).not.toHaveBeenCalled();
 });
 
 it('leaves the latest report untouched when the query fails', async () => {

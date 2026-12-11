@@ -1,5 +1,7 @@
 export type SubscriptionRule = {
 	id: string;
+	expectation: string;
+	coverage: string;
 	violations: string;
-	knownGapPredicate?: string;
+	knownGap?: { predicate: string; description: string };
 };

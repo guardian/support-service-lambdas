@@ -8,14 +8,14 @@ and what to investigate.
 
 | Rule | Guardian expectation | References |
 | --- | --- | --- |
-| Zuora payment-failure deadline | Recover payment or complete cancellation within 40 calendar days of the first unresolved invoice's original due date. Retries do not restart the clock. | [Rule definition](src/paymentFailure/rule.md) · [SQL snapshot](querySnapshots/paymentFailure.sql) |
+| Zuora payment-failure deadline | Recover payment or complete cancellation within 40 calendar days. | [Rule definition](src/paymentFailure/rules.ts) · [SQL snapshot](querySnapshots/paymentFailure.sql) |
 
 ## Daily checker Lambda
 
-The Lambda validates that rule against aggregate BigQuery data and publishes
-JSON and HTML to private S3. The publisher and warehouse are PROD-only. The
-daily schedule is disabled for the initial rollout. CODE must not access
-PROD Fivetran data.
+The Lambda validates the rule against aggregate BigQuery data and publishes
+JSON and HTML to private S3. It runs daily in PROD and fails if its BigQuery
+configuration is missing. A CODE deployment is available, but its scheduled
+invocation skips the query and does not access PROD Fivetran data.
 
 ## How to
 
@@ -59,7 +59,7 @@ pnpm cdk:test
 ```
 
 These checks build the handler and verify snapshot sync, publication filters,
-usage reporting, and the PROD-only stack. No live credentials are needed.
+usage reporting, and the CODE and PROD stacks. No live credentials are needed.
 
 ## References
 

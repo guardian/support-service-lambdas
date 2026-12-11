@@ -167,7 +167,6 @@ new PromotionsLambdas(app, 'PROD', {
 });
 
 new SendTestDataToMparticle(app, 'CODE');
-new GuardianRulebook(app);
 
 const stacks: Array<new (app: App, stage: SrStageNames) => unknown> = [
 	ImovoVoucherApi,
@@ -206,6 +205,7 @@ const stacks: Array<new (app: App, stage: SrStageNames) => unknown> = [
 	SecurityGroupsUpdater,
 	CancellationApi,
 	EmailReminders,
+	GuardianRulebook,
 	// MARKER new-lambda: cdk-bin
 ];
 

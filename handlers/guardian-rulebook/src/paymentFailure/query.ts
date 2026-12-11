@@ -25,7 +25,7 @@ report_subscriptions AS (
     failures.days_in_payment_failure IS NOT NULL AS unresolved,
     CASE
       WHEN overdue.subscription_name IS NULL THEN NULL
-      WHEN ${paymentFailureRule.knownGapPredicate} THEN 'known_gap'
+      WHEN ${paymentFailureRule.knownGap.predicate} THEN 'known_gap'
       ELSE 'other_violation'
     END AS violation_type,
     failures.has_coverage_gap
