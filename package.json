@@ -32,9 +32,9 @@
 		"knip": "^6.29.0",
 		"prettier": "^3.3.3",
 		"ts-jest": "^29.4.11",
-		"typescript": "catalog:",
-		"@typescript/native": "catalog:",
-		"zod": "catalog:"
+		"typescript": "npm:@typescript/typescript6@^6.0.2",
+		"@typescript/native": "npm:typescript@^7.0.2",
+		"zod": "^4.4.3"
 	},
 	"pnpm": {
 		"overrides": {
