@@ -328,6 +328,65 @@ function digitalSubscription({
 	});
 }
 
+const weeklyProductNames = {
+	GuardianWeeklyDomestic: 'Guardian Weekly - Domestic',
+	GuardianWeeklyRestOfWorld: 'Guardian Weekly - ROW',
+} as const;
+
+function guardianWeeklySubscription(
+	productKey: keyof typeof weeklyProductNames,
+	plan: { id: string },
+	{ serviceStart = '2024-06-01', chargedThrough = '2024-07-01' } = {},
+) {
+	const product = getIfDefined(
+		catalog.products.find(
+			({ name }) => name === weeklyProductNames[productKey],
+		),
+		'Missing Guardian Weekly product fixture',
+	);
+	const ratePlan = getIfDefined(
+		product.productRatePlans.find(({ id }) => id === plan.id),
+		'Missing Guardian Weekly rate plan fixture',
+	);
+	const template = getIfDefined(
+		legacyHolidayCreditJson.ratePlans.find(
+			({ productName }) => productName === 'Guardian Weekly - Domestic',
+		),
+		'Missing Guardian Weekly subscription fixture',
+	);
+	const charge = getIfDefined(
+		template.ratePlanCharges[0],
+		'Missing Guardian Weekly charge fixture',
+	);
+	return zuoraSubscriptionSchema.parse({
+		...subscriptionJson,
+		customerAcceptanceDate: serviceStart,
+		LastPlanAddedDate__c: '2024-06-09',
+		ratePlans: [
+			{
+				...template,
+				lastChangeType: 'Add',
+				productId: product.id,
+				productName: product.name,
+				productRatePlanId: ratePlan.id,
+				ratePlanName: ratePlan.name,
+				ratePlanCharges: ratePlan.productRatePlanCharges.map(
+					(catalogCharge) => ({
+						...charge,
+						id: catalogCharge.id,
+						productRatePlanChargeId: catalogCharge.id,
+						name: catalogCharge.name,
+						billingPeriod: catalogCharge.billingPeriod,
+						effectiveStartDate: serviceStart,
+						effectiveEndDate: '2025-06-01',
+						chargedThroughDate: chargedThrough,
+					}),
+				),
+			},
+		],
+	});
+}
+
 describe('Cancellation API preview', () => {
 	beforeEach(() => {
 		jest.spyOn(logger, 'log').mockImplementation(() => undefined);
@@ -1538,6 +1597,156 @@ describe('Cancellation API execute', () => {
 		expect(calls.every(({ method }) => method === 'GET')).toBe(true);
 		expect(startRefundWorkflow).not.toHaveBeenCalled();
 	});
+
+	it.each([
+		[
+			'GuardianWeeklyDomestic',
+			productCatalog.GuardianWeeklyDomestic.ratePlans.MonthlyPlus,
+		],
+		[
+			'GuardianWeeklyRestOfWorld',
+			productCatalog.GuardianWeeklyRestOfWorld.ratePlans.QuarterlyPlus,
+		],
+	] as const)(
+		'uses paid-through timing without a cooling-off refund for %s',
+		async (product, plan) => {
+			subscription = guardianWeeklySubscription(product, plan);
+			paymentGateway = 'PayPal Express';
+			const outcome = { type: 'scheduled', accessEndDate: '2024-07-01' };
+
+			const prediction = await preview();
+			expect(prediction.status).toBe(200);
+			expect(await prediction.json()).toEqual(outcome);
+			expect(calls).toHaveLength(4);
+			expect(
+				calls.every(
+					({ method, path }) => method === 'GET' || path === '/v1/action/query',
+				),
+			).toBe(true);
+			const result = await cancel();
+			expect(result.status).toBe(200);
+			expect(await result.json()).toEqual(outcome);
+			expectCancellationDate('2024-07-01');
+			expect(startRefundWorkflow).not.toHaveBeenCalled();
+			expect(
+				sendEmail.mock.calls[0]?.[0].To.ContactAttributes.SubscriberAttributes,
+			).toMatchObject({
+				product_type: 'Guardian Weekly',
+			});
+			expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+		},
+	);
+
+	it('cancels Guardian Weekly before fulfilment without fetching invoices', async () => {
+		subscription = guardianWeeklySubscription(
+			'GuardianWeeklyDomestic',
+			productCatalog.GuardianWeeklyDomestic.ratePlans.MonthlyPlus,
+			{ serviceStart: '2024-06-14' },
+		);
+		const outcome = { type: 'immediate', willRefund: false };
+		const prediction = await preview();
+		expect(prediction.status).toBe(200);
+		expect(await prediction.json()).toEqual(outcome);
+		expect(calls).toHaveLength(2);
+		const result = await cancel();
+		expect(result.status).toBe(200);
+		expect(await result.json()).toEqual(outcome);
+		expectCancellationDate('2024-06-10');
+		expect(calls.some(({ path }) => path === '/v1/action/query')).toBe(false);
+		expect(startRefundWorkflow).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		{
+			gateway: 'PayPal Express',
+			amountDue: 10,
+			date: '2024-06-01',
+			trigger: 'Backdate-PaymentFailure',
+		},
+		{
+			gateway: 'GoCardless',
+			amountDue: 0,
+			date: '2024-07-01',
+			trigger: 'Check-DirectDebit',
+		},
+	] as const)(
+		'uses $trigger without requesting a cash refund for Guardian Weekly',
+		async ({ gateway, amountDue, date, trigger }) => {
+			subscription = guardianWeeklySubscription(
+				'GuardianWeeklyRestOfWorld',
+				productCatalog.GuardianWeeklyRestOfWorld.ratePlans.MonthlyPlus,
+			);
+			paymentGateway = gateway;
+			balance = amountDue;
+			const outcome =
+				amountDue > 0
+					? { type: 'immediate', willRefund: false }
+					: { type: 'scheduled', accessEndDate: date };
+			const prediction = await preview();
+			expect(prediction.status).toBe(200);
+			expect(await prediction.json()).toEqual(outcome);
+			expect(calls).toHaveLength(4);
+			const result = await cancel();
+			expect(result.status).toBe(200);
+			expect(await result.json()).toEqual(outcome);
+			expectCancellationDate(date);
+			expect(startRefundWorkflow).toHaveBeenCalledWith(
+				expect.objectContaining({
+					cancellationEffectiveDate: date,
+					refundDue: false,
+				}),
+				{ product: 'GuardianWeeklyRestOfWorld', trigger },
+			);
+		},
+	);
+
+	it('rejects fixed-term Guardian Weekly gifts without writes', async () => {
+		subscription = guardianWeeklySubscription(
+			'GuardianWeeklyDomestic',
+			productCatalog.GuardianWeeklyDomestic.ratePlans.OneYearGift,
+		);
+		expect((await preview()).status).toBe(400);
+		expect((await cancel()).status).toBe(400);
+		expect(calls.every(({ method }) => method === 'GET')).toBe(true);
+	});
+
+	it.each([
+		['2024-06-10T11:00:00', 200],
+		['2024-06-10T13:00:00', 500],
+	] as const)(
+		'applies the bill-run cutoff for Guardian Weekly at %s',
+		async (time, status) => {
+			now.mockReturnValue(dayjs(time));
+			subscription = guardianWeeklySubscription(
+				'GuardianWeeklyDomestic',
+				productCatalog.GuardianWeeklyDomestic.ratePlans.MonthlyPlus,
+				{ chargedThrough: '2024-06-10' },
+			);
+			paymentGateway = 'PayPal Express';
+			const prediction = await preview();
+			expect(prediction.status).toBe(status);
+			const result = await cancel();
+			expect(result.status).toBe(status);
+			if (status === 200) {
+				expect(await prediction.json()).toEqual({
+					type: 'scheduled',
+					accessEndDate: '2024-06-10',
+				});
+				expect(await result.json()).toEqual({
+					type: 'scheduled',
+					accessEndDate: '2024-06-10',
+				});
+				expectCancellationDate('2024-06-10');
+			} else {
+				expect(
+					calls.every(
+						({ method, path }) =>
+							method === 'GET' || path === '/v1/action/query',
+					),
+				).toBe(true);
+			}
+		},
+	);
 
 	it.each([
 		{
