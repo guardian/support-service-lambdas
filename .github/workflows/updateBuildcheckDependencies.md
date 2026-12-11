@@ -12,7 +12,8 @@ on separate version lines and advance independently.
 
 The workflow regenerates managed manifests, refreshes the lockfile, and passes
 Buildcheck validation before creating or refreshing a single PR per target branch.
-Normal PR CI still runs; the workflow never merges the PR.
+It runs Mondays at 09:23 UTC, one hour after the mise updater, and can also be
+dispatched manually. Normal PR CI still runs; the workflow never merges the PR.
 
 ## Test it
 
@@ -40,17 +41,15 @@ The `[TEST: my-test-branch]` PR targets `my-test-branch` and uses
 only the expected pins and generated files changed, `CI-Typescript` starts, and
 a second run doesn't push an identical update. If the test branch is the rollout
 branch, merge the generated PR into it only if you want the first batch of bumps
-included in the rollout; otherwise close the test PR. Once tested, enable the
-weekly schedule by adding a cron entry under `on.schedule` (e.g. `41 8 * * 3`,
-Wednesday at 08:41 UTC, separate from the mise update).
+included in the rollout; otherwise close the test PR.
 
 ## Credentials and troubleshooting
 
-Set the Actions secret `BUILDCHECK_UPDATE_TOKEN` to a fine-grained PAT scoped to
-this repository with **Contents: read and write** and **Pull requests: read and
-write**. Only the publishing step uses it. When rotating, replace the secret,
-verify a test branch run that pushes a PR, then revoke the old token. The default
-`GITHUB_TOKEN` ordinarily does not trigger PR CI.
+The publishing step reuses the mise updater's `TOOLCHAIN_UPDATE_TOKEN` Actions
+secret. It needs **Contents: read and write** and **Pull requests: read and
+write** on this repository. Follow the [mise token rotation instructions](updateToolVersions.md#how-to-rotate-the-token)
+and verify that both workflows can publish before revoking the old token. The
+default `GITHUB_TOKEN` ordinarily does not trigger PR CI.
 
 Check the Actions summary for updates, an unchanged proposal, or an obsolete PR
 that was closed. A failed discovery or validation step leaves any existing PR

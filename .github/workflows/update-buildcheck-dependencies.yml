@@ -1,8 +1,8 @@
 name: Update Buildcheck dependencies
 
-# Enable the weekly schedule after a successful branch dispatch (see
-# updateBuildcheckDependencies.md).
 on:
+  schedule:
+    - cron: '23 9 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -68,11 +68,11 @@ jobs:
       - name: Publish dependency updates
         id: publication
         env:
-          GH_TOKEN: ${{ secrets.BUILDCHECK_UPDATE_TOKEN }}
+          GH_TOKEN: ${{ secrets.TOOLCHAIN_UPDATE_TOKEN }}
         shell: bash
         run: |
           if [[ -z "$GH_TOKEN" ]]; then
-            echo '::error::Configure BUILDCHECK_UPDATE_TOKEN as documented in .github/workflows/updateBuildcheckDependencies.md'
+            echo '::error::Configure TOOLCHAIN_UPDATE_TOKEN as documented in .github/workflows/updateBuildcheckDependencies.md'
             exit 1
           fi
           bash .github/scripts/publishBuildcheckDependencies.sh
