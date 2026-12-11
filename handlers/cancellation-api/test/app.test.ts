@@ -34,9 +34,10 @@ import { refundWorkflowInputSchema } from '../src/refund/refundWorkflowInput';
 jest.mock('@hono/aws-lambda', () => ({ handle: jest.fn() }));
 
 const catalog = zuoraCatalogSchema.parse(catalogJson);
+const productCatalog = generateProductCatalog(catalog);
 const subscriptionParser = new GuardianSubscriptionParser(
 	catalog,
-	generateProductCatalog(catalog),
+	productCatalog,
 );
 const account = zuoraAccountSchema.parse(accountJson);
 const zuoraClient = new ZuoraClient({
@@ -254,6 +255,68 @@ function invoiceItem(InvoiceId: string, ChargeDate: string, ChargeAmount = 10) {
 		ChargeAmount,
 		TaxAmount: 0,
 	};
+}
+
+function digitalPlusSubscription({
+	acquisitionDate,
+	acceptanceDate = acquisitionDate,
+	lastPlanAddedDate,
+	chargeStart = acceptanceDate,
+	ratePlanKey = 'Monthly',
+}: {
+	acquisitionDate: string;
+	acceptanceDate?: string;
+	lastPlanAddedDate?: string;
+	chargeStart?: string;
+	ratePlanKey?: keyof typeof productCatalog.DigitalSubscription.ratePlans;
+}) {
+	const product = getIfDefined(
+		catalog.products.find(({ name }) => name === 'Digital Pack'),
+		'Missing Digital Pack fixture',
+	);
+	const ratePlan = getIfDefined(
+		product.productRatePlans.find(
+			({ id }) =>
+				id === productCatalog.DigitalSubscription.ratePlans[ratePlanKey].id,
+		),
+		'Missing Digital Pack rate plan',
+	);
+	const template = getIfDefined(
+		supporterPlusJson.ratePlans[0],
+		'Missing template plan',
+	);
+	const templateCharge = getIfDefined(
+		template.ratePlanCharges[0],
+		'Missing template charge',
+	);
+	return zuoraSubscriptionSchema.parse({
+		...supporterPlusJson,
+		contractEffectiveDate: acquisitionDate,
+		customerAcceptanceDate: acceptanceDate,
+		subscriptionStartDate: acquisitionDate,
+		LastPlanAddedDate__c: lastPlanAddedDate,
+		ratePlans: [
+			{
+				...template,
+				lastChangeType: 'Add',
+				productName: product.name,
+				productId: product.id,
+				productRatePlanId: ratePlan.id,
+				ratePlanName: ratePlan.name,
+				ratePlanCharges: ratePlan.productRatePlanCharges.map((charge) => ({
+					...templateCharge,
+					id: charge.id,
+					productRatePlanChargeId: charge.id,
+					name: charge.name,
+					billingPeriod: charge.billingPeriod,
+					triggerEvent: charge.triggerEvent,
+					effectiveStartDate: chargeStart,
+					effectiveEndDate: '2025-06-01',
+					chargedThroughDate: '2024-07-01',
+				})),
+			},
+		],
+	});
 }
 
 describe('Cancellation API preview', () => {
@@ -1207,6 +1270,202 @@ describe('Cancellation API execute', () => {
 		expect(attributes).toMatchObject({ product_type: 'Supporter Plus' });
 		expect(attributes).not.toHaveProperty('cancellation_effective_date');
 		expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		{
+			scenario: 'day 14 on day-0 billing',
+			fixture: {
+				acquisitionDate: '2024-05-27',
+				lastPlanAddedDate: '2024-05-27',
+				ratePlanKey: 'MonthlyTaxExclusive',
+			},
+			outcome: { type: 'immediate', willRefund: true },
+			cancellationDate: '2024-05-27',
+			invoiceQueries: 0,
+		},
+		{
+			scenario: 'day-0 billing without a stored plan-added date',
+			fixture: { acquisitionDate: '2024-05-27' },
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			cancellationDate: '2024-07-01',
+			invoiceQueries: 2,
+		},
+		{
+			scenario: 'day 15 on day-0 billing',
+			fixture: {
+				acquisitionDate: '2024-05-26',
+				lastPlanAddedDate: '2024-05-26',
+			},
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			cancellationDate: '2024-07-01',
+			invoiceQueries: 2,
+		},
+		{
+			scenario: 'a future plan-added date on a current plan',
+			fixture: {
+				acquisitionDate: '2024-06-01',
+				lastPlanAddedDate: '2024-06-11',
+			},
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			cancellationDate: '2024-07-01',
+			invoiceQueries: 2,
+		},
+		{
+			scenario: 'an unbilled trial without current charges',
+			fixture: {
+				acquisitionDate: '2024-06-01',
+				acceptanceDate: '2024-06-17',
+				lastPlanAddedDate: '2024-06-01',
+			},
+			outcome: { type: 'immediate', willRefund: false },
+			cancellationDate: '2024-06-10',
+			invoiceQueries: 0,
+		},
+		{
+			scenario: 'the first charge after a trial',
+			fixture: {
+				acquisitionDate: '2024-05-25',
+				acceptanceDate: '2024-06-10',
+				lastPlanAddedDate: '2024-05-25',
+			},
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			cancellationDate: '2024-07-01',
+			invoiceQueries: 2,
+		},
+		{
+			scenario: 'an open window recorded by the old tier switch',
+			fixture: {
+				acquisitionDate: '2024-01-01',
+				chargeStart: '2024-06-04',
+				lastPlanAddedDate: '2024-06-04',
+			},
+			outcome: { type: 'immediate', willRefund: true },
+			cancellationDate: '2024-06-04',
+			invoiceQueries: 0,
+		},
+		{
+			scenario: 'a tier switch preserving an earlier open window',
+			fixture: {
+				acquisitionDate: '2024-05-27',
+				chargeStart: '2024-06-04',
+				lastPlanAddedDate: '2024-05-27',
+			},
+			outcome: { type: 'immediate', willRefund: true },
+			cancellationDate: '2024-05-27',
+			invoiceQueries: 0,
+		},
+		{
+			scenario: 'a tier switch that does not renew an expired window',
+			fixture: {
+				acquisitionDate: '2024-01-01',
+				chargeStart: '2024-06-04',
+				lastPlanAddedDate: '2024-01-01',
+			},
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			cancellationDate: '2024-07-01',
+			invoiceQueries: 2,
+		},
+	] as const)(
+		'previews and executes Digital Plus for $scenario',
+		async ({ fixture, outcome, cancellationDate, invoiceQueries }) => {
+			subscription = digitalPlusSubscription(fixture);
+			paymentGateway = 'PayPal Express';
+
+			const prediction = await preview();
+			expect(prediction.status).toBe(200);
+			expect(await prediction.json()).toEqual(outcome);
+			expect(calls).toHaveLength(2 + invoiceQueries);
+			expect(
+				calls.every(
+					({ method, path }) => method === 'GET' || path === '/v1/action/query',
+				),
+			).toBe(true);
+
+			const result = await cancel();
+			expect(result.status).toBe(200);
+			expect(await result.json()).toEqual(outcome);
+			expectCancellationDate(cancellationDate);
+			expect(currentSegmentReads).toBe(2);
+			expect(
+				calls.filter(({ path }) => path === '/v1/action/query'),
+			).toHaveLength(2 * invoiceQueries);
+			if (outcome.type === 'immediate' && outcome.willRefund) {
+				expect(startRefundWorkflow).toHaveBeenCalledWith(
+					expect.objectContaining({
+						cancellationEffectiveDate: cancellationDate,
+						refundDue: true,
+					}),
+					{ product: 'DigitalSubscription', trigger: 'Backdate-Product' },
+				);
+			} else {
+				expect(startRefundWorkflow).not.toHaveBeenCalled();
+			}
+			expect(
+				sendEmail.mock.calls[0]?.[0].To.ContactAttributes.SubscriberAttributes,
+			).toMatchObject({
+				product_type:
+					outcome.type === 'immediate' && !outcome.willRefund
+						? 'Subscription'
+						: 'Digital Plus',
+			});
+			expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+		},
+	);
+
+	it.each([
+		{
+			scenario: 'an unpaid card invoice',
+			gateway: 'PayPal Express',
+			amountDue: 10,
+			trigger: 'Backdate-PaymentFailure',
+		},
+		{
+			scenario: 'a recent Direct Debit invoice',
+			gateway: 'GoCardless',
+			amountDue: 0,
+			trigger: 'Check-DirectDebit',
+		},
+	] as const)(
+		'uses the shared workflow for Digital Plus with $scenario',
+		async ({ gateway, amountDue, trigger }) => {
+			subscription = digitalPlusSubscription({ acquisitionDate: '2024-01-01' });
+			balance = amountDue;
+			paymentGateway = gateway;
+			const outcome =
+				amountDue > 0
+					? { type: 'immediate', willRefund: false }
+					: { type: 'scheduled', accessEndDate: '2024-07-01' };
+			const prediction = await preview();
+			expect(prediction.status).toBe(200);
+			expect(await prediction.json()).toEqual(outcome);
+			expect(calls).toHaveLength(4);
+
+			const result = await cancel();
+			expect(result.status).toBe(200);
+			expect(await result.json()).toEqual(outcome);
+			const effectiveDate = amountDue > 0 ? '2024-06-01' : '2024-07-01';
+			expectCancellationDate(effectiveDate);
+			expect(startRefundWorkflow).toHaveBeenCalledWith(
+				expect.objectContaining({
+					cancellationEffectiveDate: effectiveDate,
+					refundDue: false,
+				}),
+				{ product: 'DigitalSubscription', trigger },
+			);
+		},
+	);
+
+	it('does not enable fixed-term Digital Plus gifts', async () => {
+		subscription = digitalPlusSubscription({
+			acquisitionDate: '2024-06-01',
+			ratePlanKey: 'OneYearGift',
+		});
+
+		expect((await preview()).status).toBe(400);
+		expect((await cancel()).status).toBe(400);
+		expect(calls.every(({ method }) => method === 'GET')).toBe(true);
+		expect(startRefundWorkflow).not.toHaveBeenCalled();
 	});
 
 	it.each([
