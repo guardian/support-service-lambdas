@@ -4,7 +4,7 @@ import {
 	withVersion,
 } from '../src/util/dependencyMapper';
 
-const awsClientVersion = '3.1058.0';
+const awsClientVersion = '3.1186.0';
 
 // these are predefined existing or recommended dependencies for use in your lambdas
 export const dep = separateDepRecords({
@@ -25,38 +25,27 @@ export const dep = separateDepRecords({
 	'google-auth-library': '9.15.1',
 	'@google-cloud/bigquery': '7.9.4',
 	stripe: '18.5.0',
-	...awsClients(
-		[
-			'client-api-gateway',
-			'client-cloudformation',
-			'client-cloudwatch',
-			'credential-providers',
-			'client-sqs',
-			'client-s3',
-			'client-dynamodb',
-			'client-ssm',
-			'util-dynamodb',
-			'client-secrets-manager',
-			'client-sfn',
-			'client-sts',
-			'client-sns',
-			'client-lambda',
-			'client-eventbridge',
-			'credential-provider-node',
-			'lib-storage',
-			'client-cloudwatch-logs',
-			'client-ec2',
-		],
-		{
-			'@aws-sdk/client-api-gateway': '3.1184.0',
-			'@aws-sdk/client-cloudformation': '3.1184.0',
-			'@aws-sdk/util-dynamodb': '3.996.2',
-			'@aws-sdk/client-sts': '3.1186.0',
-			'@aws-sdk/client-eventbridge': '3.1142.0',
-			'@aws-sdk/credential-provider-node': '3.972.70',
-			'@aws-sdk/client-ec2': '3.1091.0',
-		},
-	),
+	'@aws-sdk/util-dynamodb': '3.996.2',
+	'@aws-sdk/credential-provider-node': '3.972.70',
+	...awsClients([
+		'client-api-gateway',
+		'client-cloudformation',
+		'client-cloudwatch',
+		'credential-providers',
+		'client-sqs',
+		'client-s3',
+		'client-dynamodb',
+		'client-ssm',
+		'client-secrets-manager',
+		'client-sfn',
+		'client-sts',
+		'client-sns',
+		'client-lambda',
+		'client-eventbridge',
+		'lib-storage',
+		'client-cloudwatch-logs',
+		'client-ec2',
+	]),
 });
 
 // intended for use in devDependencies
@@ -84,16 +73,8 @@ export const deprecatedDeps = separateDepRecords({
 	'@types/aws-sdk': '^2.7.4',
 });
 
-function awsClients<T extends string>(
-	ids: T[],
-	baseline: Partial<Record<`@aws-sdk/${NoInfer<T>}`, string>> = {},
-) {
-	const clients = withPrefix('@aws-sdk/', ids);
-	const versions = withVersion(awsClientVersion, clients);
-	for (const client of clients) {
-		versions[client] = baseline[client] ?? awsClientVersion;
-	}
-	return versions;
+function awsClients<T extends string>(ids: T[]) {
+	return withVersion(awsClientVersion, withPrefix('@aws-sdk/', ids));
 }
 
 // buildcheck will refuse to accept libraries from this list

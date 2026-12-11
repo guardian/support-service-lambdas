@@ -19,7 +19,7 @@
     "zuora": "workspace:*"
   },
   "devDependencies": {
-    "@aws-sdk/client-sqs": "3.1058.0",
+    "@aws-sdk/client-sqs": "3.1186.0",
     "dayjs": "1.11.21",
     "tsx": "4.22.4"
   }
