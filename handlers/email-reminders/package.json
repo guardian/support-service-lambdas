@@ -21,6 +21,7 @@
     "dayjs": "^1.11.13",
     "zod": "catalog:",
     "aws": "workspace:*",
+    "cancellations": "workspace:*",
     "logger": "workspace:*",
     "product-catalog": "workspace:*",
     "routing": "workspace:*",

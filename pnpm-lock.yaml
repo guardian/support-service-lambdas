@@ -344,6 +344,9 @@ importers:
       aws:
         specifier: workspace:*
         version: link:../../modules/aws
+      cancellations:
+        specifier: workspace:*
+        version: link:../../modules/cancellations
       dayjs:
         specifier: ^1.11.13
         version: 1.11.21

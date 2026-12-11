@@ -11,6 +11,9 @@
       "@modules/logger/*": [
         "../../modules/logger/src/*"
       ],
+      "@modules/cancellations/*": [
+        "../../modules/cancellations/src/*"
+      ],
       "@modules/product-catalog/*": [
         "../../modules/product-catalog/src/*"
       ],
