@@ -11,6 +11,7 @@ import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.secretsmanager.*
 import software.amazon.awssdk.services.secretsmanager.model.GetSecretValueRequest
 import upickle.default.*
+import upickle.implicits.key
 import zio.{RIO, Task, ULayer, ZIO, ZLayer}
 
 import scala.util.{Failure, Success, Try}
@@ -24,11 +25,10 @@ import scala.util.{Failure, Success, Try}
       "InvoicingApiKey":"REMOVED"
   }
 
-  ${Stage}/Zuora/User/ZuoraApiUser
+  ${Stage}/Zuora-OAuth/SupportServiceLambdas
   {
-      "baseUrl":"REMOVED"
-      "username":"REMOVED",
-      "password":"REMOVED",
+      "clientId":"REMOVED",
+      "clientSecret":"REMOVED"
   }
 
   ${Stage}/Salesforce/User/SupportServiceLambdas
@@ -43,27 +43,30 @@ import scala.util.{Failure, Success, Try}
  */
 
 case class InvoicingAPISecrets(InvoicingApiUrl: String, InvoicingApiKey: String)
-case class ZuoraApiUserSecrets(baseUrl: String, username: String, password: String)
+case class ZuoraOAuthCredentials(clientId: String, clientSecret: String)
 case class SalesforceSSLSecrets(
     url: String,
-    client_id: String,
-    client_secret: String,
+    @key("client_id") clientId: String,
+    @key("client_secret") clientSecret: String,
     username: String,
-    password: String,
+    @key("password") loginPassphrase: String,
     token: String,
 )
 
+object SalesforceSSLSecrets {
+  given Reader[SalesforceSSLSecrets] = macroR
+}
+
 trait Secrets {
   def getInvoicingAPISecrets: Task[InvoicingAPISecrets]
-  def getZuoraApiUserSecrets: Try[ZuoraApiUserSecrets]
+  def getZuoraOAuthCredentials: Task[ZuoraOAuthCredentials]
   def getSalesforceSSLSecrets: Task[SalesforceSSLSecrets]
 }
 
 class SecretsLive(secretsClient: SecretsManagerClient, stage: Stage) extends Secrets {
 
   implicit val reader1: Reader[InvoicingAPISecrets] = macroRW
-  implicit val reader2: Reader[ZuoraApiUserSecrets] = macroRW
-  implicit val reader3: Reader[SalesforceSSLSecrets] = macroRW
+  implicit val reader2: Reader[ZuoraOAuthCredentials] = macroRW
 
   def getJSONString(secretId: String): String = {
     secretsClient.getSecretValue(GetSecretValueRequest.builder().secretId(secretId).build()).secretString()
@@ -75,11 +78,6 @@ class SecretsLive(secretsClient: SecretsManagerClient, stage: Stage) extends Sec
       case Failure(s) => ZIO.fail(new Throwable(s"Failure while parsing json string: ${s}"))
     }
   }
-
-  def parseZuoraApiUserSecretsJSONString(str: String): Try[ZuoraApiUserSecrets] =
-    Try(read[ZuoraApiUserSecrets](str)).toEither.left.map { s =>
-      new Throwable(s"Failure while parsing json string: $s", s)
-    }.toTry
 
   def parseSalesforceSSLSecretsJSONString(str: String): Task[SalesforceSSLSecrets] = {
     Try(read[SalesforceSSLSecrets](str)) match {
@@ -94,10 +92,13 @@ class SecretsLive(secretsClient: SecretsManagerClient, stage: Stage) extends Sec
     parseInvoicingAPISecretsJSONString(secretJsonString)
   }
 
-  def getZuoraApiUserSecrets: Try[ZuoraApiUserSecrets] = {
-    val secretId: String = s"$stage/Zuora/User/ZuoraApiUser"
-    val secretJsonString = getJSONString(secretId)
-    parseZuoraApiUserSecretsJSONString(secretJsonString)
+  def getZuoraOAuthCredentials: Task[ZuoraOAuthCredentials] = {
+    val secretId = s"$stage/Zuora-OAuth/SupportServiceLambdas"
+    ZIO.attemptBlocking(getJSONString(secretId)).flatMap { json =>
+      ZIO
+        .attempt(read[ZuoraOAuthCredentials](json))
+        .orElseFail(new IllegalStateException(s"Invalid Zuora OAuth configuration in $secretId"))
+    }
   }
 
   def getSalesforceSSLSecrets: Task[SalesforceSSLSecrets] = {
@@ -115,13 +116,11 @@ object SecretsLive {
       for {
         creds <- ZIO.service[AwsCredentialsProvider]
         stage <- ZIO.service[Stage]
-        s3Client <- ZIO.fromAutoCloseable(ZIO.attempt(impl2(creds)))
-      } yield SecretsLive(s3Client, stage)
+        secretsClient <- ZIO.fromAutoCloseable(ZIO.attempt(client(creds)))
+      } yield SecretsLive(secretsClient, stage)
     }
 
-  def impl(creds: AwsCredentialsProvider, stage: Stage): SecretsLive = SecretsLive(impl2(creds), stage)
-
-  private def impl2(creds: AwsCredentialsProvider): SecretsManagerClient =
+  private def client(creds: AwsCredentialsProvider): SecretsManagerClient =
     SecretsManagerClient
       .builder()
       .region(Region.EU_WEST_1)
