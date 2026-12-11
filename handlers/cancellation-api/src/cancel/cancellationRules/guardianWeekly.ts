@@ -3,10 +3,7 @@ import type { CancellationRule } from './cancellationCatalog';
 
 type GuardianWeeklyProduct =
 	| 'GuardianWeeklyDomestic'
-	| 'GuardianWeeklyRestOfWorld'
-	| 'GuardianWeeklyZoneA'
-	| 'GuardianWeeklyZoneB'
-	| 'GuardianWeeklyZoneC';
+	| 'GuardianWeeklyRestOfWorld';
 
 export const guardianWeekly: CancellationRule<GuardianWeeklyProduct> = ({
 	plan,

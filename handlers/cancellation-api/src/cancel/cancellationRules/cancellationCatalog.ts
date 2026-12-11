@@ -45,9 +45,6 @@ const cancellationCatalog = {
 	GuardianAdLite: adLite,
 	GuardianWeeklyDomestic: guardianWeekly,
 	GuardianWeeklyRestOfWorld: guardianWeekly,
-	GuardianWeeklyZoneA: guardianWeekly,
-	GuardianWeeklyZoneB: guardianWeekly,
-	GuardianWeeklyZoneC: guardianWeekly,
 } as const satisfies CancellationCatalog;
 
 export function getCancellationDecision<P extends ProductKey>(

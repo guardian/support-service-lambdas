@@ -331,9 +331,6 @@ function digitalSubscription({
 const weeklyProductNames = {
 	GuardianWeeklyDomestic: 'Guardian Weekly - Domestic',
 	GuardianWeeklyRestOfWorld: 'Guardian Weekly - ROW',
-	GuardianWeeklyZoneA: 'Guardian Weekly Zone A',
-	GuardianWeeklyZoneB: 'Guardian Weekly Zone B',
-	GuardianWeeklyZoneC: 'Guardian Weekly Zone C',
 } as const;
 
 function guardianWeeklySubscription(
@@ -1609,18 +1606,6 @@ describe('Cancellation API execute', () => {
 		[
 			'GuardianWeeklyRestOfWorld',
 			productCatalog.GuardianWeeklyRestOfWorld.ratePlans.QuarterlyPlus,
-		],
-		[
-			'GuardianWeeklyZoneA',
-			productCatalog.GuardianWeeklyZoneA.ratePlans.Quarterly,
-		],
-		[
-			'GuardianWeeklyZoneB',
-			productCatalog.GuardianWeeklyZoneB.ratePlans.Quarterly,
-		],
-		[
-			'GuardianWeeklyZoneC',
-			productCatalog.GuardianWeeklyZoneC.ratePlans.Quarterly,
 		],
 	] as const)(
 		'uses paid-through timing without a cooling-off refund for %s',

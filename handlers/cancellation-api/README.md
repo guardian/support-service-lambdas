@@ -26,8 +26,8 @@ after the 14-day window closes. If the date is missing, normal cancellation
 timing applies. Preview can decide
 unbilled trial and eligible cooling-off outcomes without fetching invoices.
 
-Preview and execute also support recurring Guardian Weekly, not fixed-term
-gifts. Before fulfilment, an unbilled subscription with no current plan
+Preview and execute also support recurring Guardian Weekly Domestic and ROW,
+not legacy zones or fixed-term gifts. Before fulfilment, an unbilled subscription with no current plan
 cancels immediately. Otherwise cancellation follows the paid-through date
 or the shared payment-failure backdate, without an automatic cash refund.
 Manage Frontend continues to handle credit escalation and rollout eligibility.
