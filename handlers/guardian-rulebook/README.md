@@ -10,8 +10,26 @@ and what to investigate.
 | --- | --- | --- |
 | Zuora payment-failure deadline | Recover payment or complete cancellation within 40 calendar days. | [Rule definition](src/paymentFailure/rules.ts) · [SQL snapshot](querySnapshots/paymentFailure.sql) |
 
-See [documented-only rules](proposedRules.md) for proposed constraints and
-approved exceptions that are not checked.
+## Documented-only rules
+
+These definitions have `check: 'notImplemented'` and do not run in the
+checker. An expectation describes what should hold; a `violations` sketch,
+when present, describes what would break it. A proposed rule is not an
+established assumption.
+
+| Rule | Policy |
+| --- | --- |
+| [Payments cover the full invoice balance](src/paymentsCoverFullInvoiceBalance/rules.ts) | Expected |
+| [Forward-dated cancellation](src/forwardDatedCancellation/rules.ts) | Supported exception |
+| [One current main plan](src/oneCurrentMainPlan/rules.ts) | Expected |
+| [Discounts do not overlap](src/discountsDoNotOverlap/rules.ts) | Expected |
+| [Main-plan charges agree on the paid-through date](src/mainPlanChargesAgreeOnPaidThroughDate/rules.ts) | Expected, with a known S+ gap |
+| [Multiple subscriptions per account](src/multipleSubscriptionsPerAccount/rules.ts) | Supported exception |
+| [No active zoned Guardian Weekly](src/noActiveZonedGuardianWeekly/rules.ts) | Proposed |
+| [No active Guardian Weekly 6-for-6](src/noActiveGuardianWeeklySixForSix/rules.ts) | Proposed |
+| [Due dates on ordinary positive invoices](src/dueDatesOnOrdinaryPositiveInvoices/rules.ts) | Proposed |
+| [Invoice balances can clear without payment](src/invoiceBalancesCanClearWithoutPayment/rules.ts) | Proposed |
+| [Direct Debit settlement timing](src/directDebitSettlementTiming/rules.ts) | Proposed |
 
 ## Daily checker Lambda
 

@@ -41,8 +41,13 @@ rules for vendor defaults, one-off incidents, or tentative ideas.
 If the rule is missing or differs from what's documented, briefly suggest
 adding or clarifying it without interrupting the current task. State what
 code can assume, when the rule applies, and any known exceptions. If asked
-to document it, add it to the
-[documented-only rules](../../../handlers/guardian-rulebook/proposedRules.md),
+to document it, give it its own `src/<ruleName>/rules.ts` file with
+`check: 'notImplemented'` and link it from the
+[documented-only rules index](../../../handlers/guardian-rulebook/README.md#documented-only-rules),
 even if no implementation is planned. Label unverified assumptions as
 proposed and distinguish them from approved but unchecked rules or exceptions.
-Only add an executable check when explicitly asked to implement it.
+State what should hold in the expectation and what would break it in
+`violations`. Describe allowed states as scope or exceptions to the relevant
+rule unless they have a separate violation. `violations` can sketch the
+intended SQL on an unchecked rule, even if the underlying facts do not exist
+yet. Only enable an executable check when explicitly asked to implement it.

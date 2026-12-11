@@ -1,4 +1,4 @@
-import type { SubscriptionRule } from '../shared/subscriptionRule';
+import type { EnabledSubscriptionRule } from '../shared/subscriptionRule';
 
 const deadlineDays = 40;
 
@@ -16,6 +16,8 @@ report_invoices AS (
 export const subscriptionRules = [
 	{
 		id: 'payment-failure-cancellation-deadline',
+		policy: 'expected',
+		check: 'enabled',
 		expectation: `Recover payment or complete cancellation within ${deadlineDays} calendar days of the first unresolved invoice's original due date. Retries do not restart the clock.`,
 		coverage:
 			'The checker finds subscriptions still overdue. It does not assess whether a completed recovery or cancellation was late.',
@@ -29,4 +31,4 @@ SELECT subscription_name
 FROM subscription_payment_failures
 WHERE days_in_payment_failure > ${deadlineDays}`,
 	},
-] as const satisfies readonly SubscriptionRule[];
+] as const satisfies readonly EnabledSubscriptionRule[];
