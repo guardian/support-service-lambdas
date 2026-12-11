@@ -26,8 +26,15 @@ after the 14-day window closes. If the date is missing, normal cancellation
 timing applies. Preview can decide
 unbilled trial and eligible cooling-off outcomes without fetching invoices.
 
+Preview and execute also support recurring Guardian Weekly, not fixed-term
+gifts. Before fulfilment, an unbilled subscription with no current plan
+cancels immediately. Otherwise cancellation follows the paid-through date
+or the shared payment-failure backdate, without an automatic cash refund.
+Manage Frontend continues to handle credit escalation and rollout eligibility.
+
 Execute supports Recurring Contributions, Supporter Plus, recurring Digital
-Plus, Guardian Ad-Lite, and subscriptions with no current plan. It sends
+Plus, Guardian Ad-Lite, recurring Guardian Weekly, and subscriptions with no
+current plan. It sends
 confirmation emails and cancellation events after cancelling in Zuora. Eligible initial
 cooling-off cancellations backdate to the recorded qualifying date. Outside
 cooling-off, a payment-failure backdate can cancel immediately without a
@@ -123,7 +130,8 @@ do not need a key.
 
 A Step Functions state machine, `cancellation-api-refund-{stage}`, that settles
 the money after a subscription has been cancelled. After a confirmed RC,
-S+, D+ or Ad-Lite order, execute starts it for a payment-failure backdate or if the latest
+S+, D+, Ad-Lite or Guardian Weekly order, execute starts it for a payment-failure
+backdate or if the latest
 posted positive invoice is less than 30 days old and the account's current
 gateway indicates Direct Debit. S+, D+ and Ad-Lite also start it when a cooling-off refund
 is due. If unpaid invoices aren't consecutive from the latest, the API
