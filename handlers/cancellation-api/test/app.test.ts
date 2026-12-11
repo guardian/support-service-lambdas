@@ -257,29 +257,38 @@ function invoiceItem(InvoiceId: string, ChargeDate: string, ChargeAmount = 10) {
 	};
 }
 
-function digitalPlusSubscription({
+const digitalProductNames = {
+	DigitalSubscription: 'Digital Pack',
+	GuardianAdLite: 'Guardian Ad-Lite',
+} as const;
+
+function digitalSubscription({
+	productKey = 'DigitalSubscription',
 	acquisitionDate,
 	acceptanceDate = acquisitionDate,
 	lastPlanAddedDate,
 	chargeStart = acceptanceDate,
 	ratePlanKey = 'Monthly',
 }: {
+	productKey?: keyof typeof digitalProductNames;
 	acquisitionDate: string;
 	acceptanceDate?: string;
 	lastPlanAddedDate?: string;
 	chargeStart?: string;
 	ratePlanKey?: keyof typeof productCatalog.DigitalSubscription.ratePlans;
 }) {
+	const productName = digitalProductNames[productKey];
 	const product = getIfDefined(
-		catalog.products.find(({ name }) => name === 'Digital Pack'),
-		'Missing Digital Pack fixture',
+		catalog.products.find(({ name }) => name === productName),
+		`Missing ${productName} fixture`,
 	);
+	const cataloguePlan =
+		productKey === 'GuardianAdLite'
+			? productCatalog.GuardianAdLite.ratePlans.Monthly
+			: productCatalog.DigitalSubscription.ratePlans[ratePlanKey];
 	const ratePlan = getIfDefined(
-		product.productRatePlans.find(
-			({ id }) =>
-				id === productCatalog.DigitalSubscription.ratePlans[ratePlanKey].id,
-		),
-		'Missing Digital Pack rate plan',
+		product.productRatePlans.find(({ id }) => id === cataloguePlan.id),
+		`Missing ${productName} rate plan`,
 	);
 	const template = getIfDefined(
 		supporterPlusJson.ratePlans[0],
@@ -1292,6 +1301,52 @@ describe('Cancellation API execute', () => {
 			invoiceQueries: 2,
 		},
 		{
+			scenario: 'Ad-Lite on day 14 of day-0 billing',
+			fixture: {
+				productKey: 'GuardianAdLite',
+				acquisitionDate: '2024-05-27',
+				lastPlanAddedDate: '2024-05-27',
+			},
+			outcome: { type: 'immediate', willRefund: true },
+			cancellationDate: '2024-05-27',
+			invoiceQueries: 0,
+		},
+		{
+			scenario: 'Ad-Lite on day 15 of day-0 billing',
+			fixture: {
+				productKey: 'GuardianAdLite',
+				acquisitionDate: '2024-05-26',
+				lastPlanAddedDate: '2024-05-26',
+			},
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			cancellationDate: '2024-07-01',
+			invoiceQueries: 2,
+		},
+		{
+			scenario: 'Ad-Lite on day 14 of an unbilled trial',
+			fixture: {
+				productKey: 'GuardianAdLite',
+				acquisitionDate: '2024-05-27',
+				acceptanceDate: '2024-06-11',
+				lastPlanAddedDate: '2024-05-27',
+			},
+			outcome: { type: 'immediate', willRefund: false },
+			cancellationDate: '2024-06-10',
+			invoiceQueries: 0,
+		},
+		{
+			scenario: 'Ad-Lite on the first bill after a trial',
+			fixture: {
+				productKey: 'GuardianAdLite',
+				acquisitionDate: '2024-05-26',
+				acceptanceDate: '2024-06-10',
+				lastPlanAddedDate: '2024-05-26',
+			},
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			cancellationDate: '2024-07-01',
+			invoiceQueries: 2,
+		},
+		{
 			scenario: 'day 15 on day-0 billing',
 			fixture: {
 				acquisitionDate: '2024-05-26',
@@ -1367,9 +1422,11 @@ describe('Cancellation API execute', () => {
 			invoiceQueries: 2,
 		},
 	] as const)(
-		'previews and executes Digital Plus for $scenario',
+		'previews and executes digital cancellation for $scenario',
 		async ({ fixture, outcome, cancellationDate, invoiceQueries }) => {
-			subscription = digitalPlusSubscription(fixture);
+			subscription = digitalSubscription(fixture);
+			const product =
+				'productKey' in fixture ? fixture.productKey : 'DigitalSubscription';
 			paymentGateway = 'PayPal Express';
 
 			const prediction = await preview();
@@ -1396,7 +1453,7 @@ describe('Cancellation API execute', () => {
 						cancellationEffectiveDate: cancellationDate,
 						refundDue: true,
 					}),
-					{ product: 'DigitalSubscription', trigger: 'Backdate-Product' },
+					{ product, trigger: 'Backdate-Product' },
 				);
 			} else {
 				expect(startRefundWorkflow).not.toHaveBeenCalled();
@@ -1407,29 +1464,43 @@ describe('Cancellation API execute', () => {
 				product_type:
 					outcome.type === 'immediate' && !outcome.willRefund
 						? 'Subscription'
-						: 'Digital Plus',
+						: product === 'GuardianAdLite'
+							? 'Guardian Ad-Lite'
+							: 'Digital Plus',
 			});
 			expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
 		},
 	);
 
-	it.each([
-		{
-			scenario: 'an unpaid card invoice',
-			gateway: 'PayPal Express',
-			amountDue: 10,
-			trigger: 'Backdate-PaymentFailure',
-		},
-		{
-			scenario: 'a recent Direct Debit invoice',
-			gateway: 'GoCardless',
-			amountDue: 0,
-			trigger: 'Check-DirectDebit',
-		},
-	] as const)(
-		'uses the shared workflow for Digital Plus with $scenario',
-		async ({ gateway, amountDue, trigger }) => {
-			subscription = digitalPlusSubscription({ acquisitionDate: '2024-01-01' });
+	it.each(
+		(
+			[
+				{
+					scenario: 'an unpaid card invoice',
+					gateway: 'PayPal Express',
+					amountDue: 10,
+					trigger: 'Backdate-PaymentFailure',
+				},
+				{
+					scenario: 'a recent Direct Debit invoice',
+					gateway: 'GoCardless',
+					amountDue: 0,
+					trigger: 'Check-DirectDebit',
+				},
+			] as const
+		).flatMap((scenario) =>
+			(['DigitalSubscription', 'GuardianAdLite'] as const).map((product) => ({
+				...scenario,
+				product,
+			})),
+		),
+	)(
+		'uses the shared workflow for $product with $scenario',
+		async ({ gateway, amountDue, trigger, product }) => {
+			subscription = digitalSubscription({
+				productKey: product,
+				acquisitionDate: '2024-01-01',
+			});
 			balance = amountDue;
 			paymentGateway = gateway;
 			const outcome =
@@ -1451,13 +1522,13 @@ describe('Cancellation API execute', () => {
 					cancellationEffectiveDate: effectiveDate,
 					refundDue: false,
 				}),
-				{ product: 'DigitalSubscription', trigger },
+				{ product, trigger },
 			);
 		},
 	);
 
 	it('does not enable fixed-term Digital Plus gifts', async () => {
-		subscription = digitalPlusSubscription({
+		subscription = digitalSubscription({
 			acquisitionDate: '2024-06-01',
 			ratePlanKey: 'OneYearGift',
 		});

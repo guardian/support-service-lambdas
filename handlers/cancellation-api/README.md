@@ -18,16 +18,17 @@ access ends on the shared paid-through date unless the latest invoice is unpaid.
 Already-cancelled subscriptions and recognised products
 that preview doesn't support return 400.
 
-Preview and execute support recurring Digital Plus on Zuora. The initial
-refund window uses `LastPlanAddedDate__c` and requires a current plan. An
+Preview and execute support recurring Digital Plus and Guardian Ad-Lite on
+Zuora. The initial refund window uses `LastPlanAddedDate__c` and requires a current plan. An
 unbilled trial with no current plan cancels immediately without a refund.
-Legacy trials first bill on day 16, after the 14-day window closes. If the
-date is missing, normal cancellation timing applies. Preview can decide
+Legacy trials first bill on day 16 for Digital Plus and day 15 for Ad-Lite,
+after the 14-day window closes. If the date is missing, normal cancellation
+timing applies. Preview can decide
 unbilled trial and eligible cooling-off outcomes without fetching invoices.
 
 Execute supports Recurring Contributions, Supporter Plus, recurring Digital
-Plus, and subscriptions with no current plan. It sends confirmation emails
-and cancellation events after cancelling in Zuora. Eligible initial
+Plus, Guardian Ad-Lite, and subscriptions with no current plan. It sends
+confirmation emails and cancellation events after cancelling in Zuora. Eligible initial
 cooling-off cancellations backdate to the recorded qualifying date. Outside
 cooling-off, a payment-failure backdate can cancel immediately without a
 refund; a paid cancellation is scheduled for the shared paid-through date.
@@ -122,9 +123,9 @@ do not need a key.
 
 A Step Functions state machine, `cancellation-api-refund-{stage}`, that settles
 the money after a subscription has been cancelled. After a confirmed RC,
-S+ or D+ order, execute starts it for a payment-failure backdate or if the latest
+S+, D+ or Ad-Lite order, execute starts it for a payment-failure backdate or if the latest
 posted positive invoice is less than 30 days old and the account's current
-gateway indicates Direct Debit. S+ and D+ also start it when a cooling-off refund
+gateway indicates Direct Debit. S+, D+ and Ad-Lite also start it when a cooling-off refund
 is due. If unpaid invoices aren't consecutive from the latest, the API
 returns an error before cancelling. The API does not look up payments to
 decide whether to start the workflow; the workflow checks actual settlement.

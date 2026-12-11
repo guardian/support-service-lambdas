@@ -3,6 +3,7 @@ import { ValidationError } from '@modules/errors';
 import type { GuardianRatePlan } from '@modules/guardian-subscription/reprocessRatePlans/guardianRatePlanBuilder';
 import type { ProductKey } from '@modules/product-catalog/productCatalog';
 import type { ZuoraSubscription } from '@modules/zuora/types';
+import { adLite } from './adLite';
 import { contribution } from './contribution';
 import { digitalPlus } from './digitalPlus';
 import { supporterPlus } from './supporterPlus';
@@ -40,6 +41,7 @@ const cancellationCatalog = {
 	Contribution: contribution,
 	SupporterPlus: supporterPlus,
 	DigitalSubscription: digitalPlus,
+	GuardianAdLite: adLite,
 } as const satisfies CancellationCatalog;
 
 export function getCancellationDecision<P extends ProductKey>(
