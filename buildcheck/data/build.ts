@@ -1127,6 +1127,7 @@ const emailReminders: HandlerDefinition = {
 	},
 	moduleDependencies: [
 		moduleAws,
+		moduleCancellations,
 		moduleLogger,
 		moduleProductCatalog,
 		moduleRouting,

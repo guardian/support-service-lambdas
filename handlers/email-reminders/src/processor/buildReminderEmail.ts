@@ -1,5 +1,7 @@
+import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import utcPlugin from 'dayjs/plugin/utc';
+import { coolingOffEndDate } from '@modules/cancellations/coolingOff';
 import type { Notice } from '../stepData';
 import type { Payment, ReminderAccount } from './emailData';
 
@@ -42,9 +44,8 @@ const billingFrequencies: Record<string, string> = {
 	Annual: 'annual',
 };
 
-const coolingOffDays = 14;
-
-const formatDate = (date: string) => dayjs.utc(date).format('D MMMM YYYY');
+const formatDate = (date: string | Dayjs) =>
+	dayjs.utc(date).format('D MMMM YYYY');
 
 const formatAmount = (amount: number, currency: string) =>
 	new Intl.NumberFormat('en-GB', { style: 'currency', currency }).format(
@@ -95,10 +96,7 @@ function noticeAttributes(inputs: ReminderEmailInputs): Record<string, string> {
 		return {
 			cooling_off_start_date: formatDate(inputs.billingDate),
 			cooling_off_end_date: formatDate(
-				dayjs
-					.utc(inputs.billingDate)
-					.add(coolingOffDays, 'day')
-					.format('YYYY-MM-DD'),
+				coolingOffEndDate(dayjs.utc(inputs.billingDate)),
 			),
 		};
 	}
