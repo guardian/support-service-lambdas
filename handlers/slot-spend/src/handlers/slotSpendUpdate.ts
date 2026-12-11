@@ -87,7 +87,7 @@ const updateChannelTestsTable = async (test: Test): Promise<UpdatedTest> => {
 const updateAuditTable = async (test: Test, updatedTest: UpdatedTest) => {
 	dayjs.extend(utc);
 	const now = dayjs();
-	const timestamp = now.format('YYYY-MM-DDTHH:mm:ss.SSSZ');
+	const timestamp = now.toISOString().replace(/Z$/, '000000Z');
 	const ttlInSecondsSinceEpoch = now
 		.utc(true)
 		.add(1, 'year')
