@@ -99,6 +99,7 @@ export class ChangePlanEndpoint {
 				switchInformation.target.contributionCharge,
 				switchInformation.target.discount?.productRatePlanId[this.stage],
 				switchInformation.subscription,
+				switchInformation.target.startsNewContract,
 			);
 
 		return await this.doPreviewAction.preview(
@@ -129,6 +130,7 @@ export class ChangePlanEndpoint {
 				switchInformation.target.contributionCharge,
 				switchInformation.target.discount?.productRatePlanId[this.stage],
 				switchInformation.subscription,
+				switchInformation.target.startsNewContract,
 			);
 
 		return await this.doSwitchAction.switch(

@@ -48,6 +48,7 @@ export const digitalSubscriptionTargetInformation: SwitchTargetInformation<
 				: `Digital Pack Annual`;
 
 		return {
+			startsNewContract: false,
 			ongoingPrice: catalogPrice,
 			productRatePlanId: productRatePlan.id,
 			ratePlanName,
