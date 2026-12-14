@@ -1269,7 +1269,7 @@ describe('Cancellation API execute', () => {
 			const response = await cancel({});
 			expect(response.status).toBe(400);
 			expect(await response.json()).toEqual({
-				message: 'Cancellation reason is required except for Ad Lite',
+				message: 'Cancellation reason is required',
 			});
 			expect(calls.map(({ method }) => method)).toEqual(['GET', 'GET']);
 			expect(sendEmail).not.toHaveBeenCalled();
