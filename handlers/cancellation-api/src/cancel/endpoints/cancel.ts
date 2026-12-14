@@ -1,6 +1,7 @@
 import { createRoute, defineOpenAPIRoute, z } from '@hono/zod-openapi';
 import dayjs, { type Dayjs } from 'dayjs';
 import { buildEmailMessage, DataExtensionNames } from '@modules/email/email';
+import { ValidationError } from '@modules/errors';
 import { logger } from '@modules/logger/logger';
 import {
 	type JsonRequest,
@@ -44,7 +45,7 @@ export async function cancelHandler(
 	{ subscription, account }: SubscriptionAndAccount,
 ): Promise<CancellationResponse> {
 	if (subscription.status === 'Cancelled') {
-		throw new Error('Subscription is already cancelled');
+		throw new ValidationError('Subscription is already cancelled');
 	}
 	const now = services.now();
 	const today = now.startOf('day');
