@@ -23,7 +23,11 @@ jobs:
             exit 1
           fi
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          payload="$(jq -n --arg text "*$GITHUB_WORKFLOW failed* on $GITHUB_REF_NAME. <$run_url|View run and logs>" '{text: $text}')"
+          prefix=''
+          if [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' && "$GITHUB_REF_NAME" == 'jd/test-dependency-updater-chat-alerts' ]]; then
+            prefix='[TEST] '
+          fi
+          payload="$(jq -n --arg text "*${prefix}$GITHUB_WORKFLOW failed* on $GITHUB_REF_NAME. <$run_url|View run and logs>" '{text: $text}')"
           curl --fail --silent --show-error --output /dev/null \
             --max-time 15 --proto '=https' --header 'Content-Type: application/json' \
             --data-binary "$payload" --url "$SR_DEVS_WEBHOOK_URL"

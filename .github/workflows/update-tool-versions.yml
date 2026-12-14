@@ -24,6 +24,12 @@ jobs:
       BASE_BRANCH: ${{ github.ref_name }}
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
     steps:
+      - name: Deliberately fail for the Google Chat alert test
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/jd/test-dependency-updater-chat-alerts' }}
+        run: |
+          echo '::error::Intentional failure to test Google Chat notification delivery.'
+          exit 1
+
       - name: Reject tag-based runs
         if: github.ref_type != 'branch'
         run: |
@@ -93,7 +99,7 @@ jobs:
 
   notify-failure:
     needs: update
-    if: ${{ failure() && github.event_name == 'schedule' }}
+    if: ${{ failure() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/jd/test-dependency-updater-chat-alerts')) }}
     permissions: {}
     uses: ./.github/workflows/notify-sr-devs.yml
     secrets:
