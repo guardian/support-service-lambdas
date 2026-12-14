@@ -57,6 +57,10 @@ export async function cancelHandler(
 		subscription.LastPlanAddedDate__c,
 		today,
 	);
+	const { reason } = request.body;
+	if (reason === undefined && ruleDecision.requireReason !== false) {
+		throw new ValidationError('Cancellation reason is required');
+	}
 	// now refine the cancellation based on payment failure
 	const { effectiveDate, workflowTrigger, customerOutcome } =
 		await resolveCancellation(services.zuoraClient, {
@@ -69,7 +73,7 @@ export async function cancelHandler(
 
 	await updateSubscription(services.zuoraClient, subscriptionNumber, {
 		CancellationReason__c: 'Customer',
-		UserCancellationReason__c: request.body.reason,
+		...(reason === undefined ? {} : { UserCancellationReason__c: reason }),
 	});
 
 	const orderNumber = await cancelSubscription(services.zuoraClient, {
@@ -212,7 +216,12 @@ const route = createRoute({
 			content: {
 				'application/json': {
 					schema: z.strictObject({
-						reason: z.string().trim().min(1),
+						reason: z
+							.string()
+							.trim()
+							.min(1)
+							.optional()
+							.describe('Required except for Ad Lite subscriptions.'),
 					}),
 				},
 			},

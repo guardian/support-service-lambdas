@@ -23,6 +23,7 @@ export type CancellationOutcome =
 
 export type CancellationDecision = {
 	emailProductType: string;
+	requireReason?: false;
 	customerOutcome: ImmediateCancellation | { type: 'scheduled' };
 	zuoraTiming:
 		| { type: 'cancelToday' }

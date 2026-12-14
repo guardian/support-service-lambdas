@@ -7,4 +7,5 @@ export const adLite: CancellationRule<'GuardianAdLite'> = ({
 }) => ({
 	...digitalCoolingOff(lastPlanAddedDate, today),
 	emailProductType: 'Guardian Ad-Lite',
+	requireReason: false,
 });
