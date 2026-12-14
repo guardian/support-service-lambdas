@@ -5,10 +5,10 @@ import {
 	PutItemCommand,
 	UpdateItemCommand,
 } from '@aws-sdk/client-dynamodb';
-import { getSSMParam } from '@modules/aws/ssm';
 import { marshall } from '@aws-sdk/util-dynamodb';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
+import { getSSMParam } from '@modules/aws/ssm';
 import { stageFromEnvironment } from '@modules/stage';
 import type { ChatMessage } from '../lib/googleChatClient';
 import { GoogleChatClient } from '../lib/googleChatClient';
