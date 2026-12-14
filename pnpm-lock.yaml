@@ -971,10 +971,8 @@ importers:
         specifier: 3.1186.0
         version: 3.1186.0
       '@aws-sdk/util-dynamodb':
-        specifier: ^3.940.0
-        version: 3.996.2(@aws-sdk/client-dynamodb@3.1058.0)
-        specifier: 3.1186.0
-        version: 3.1186.0
+        specifier: 3.996.2
+        version: 3.996.2(@aws-sdk/client-dynamodb@3.1186.0)
       '@google-cloud/bigquery':
         specifier: 7.9.4
         version: 7.9.4
@@ -985,7 +983,7 @@ importers:
         specifier: workspace:*
         version: link:../../modules/bigquery
       dayjs:
-        specifier: ^1.11.13
+        specifier: 1.11.21
         version: 1.11.21
     devDependencies:
       '@types/aws-lambda':

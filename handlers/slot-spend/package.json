@@ -20,8 +20,8 @@
   "dependencies": {
     "@aws-sdk/client-dynamodb": "3.1186.0",
     "@google-cloud/bigquery": "7.9.4",
-    "@aws-sdk/util-dynamodb": "^3.940.0",
-    "dayjs": "^1.11.13",
+    "@aws-sdk/util-dynamodb": "3.996.2",
+    "dayjs": "1.11.21",
     "aws": "workspace:*",
     "bigquery": "workspace:*"
   },
