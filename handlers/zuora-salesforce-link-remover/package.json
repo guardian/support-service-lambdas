@@ -19,7 +19,7 @@
   "NOTICE2": "all dependencies are defined in buildcheck/data/build.ts",
   "dependencies": {
     "@aws-sdk/client-secrets-manager": "3.1186.0",
-    "zod": "4.4.3",
+    "zod": "4.6.6",
     "salesforce": "workspace:*",
     "zuora": "workspace:*"
   },
