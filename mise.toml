@@ -1,8 +1,8 @@
 [tools]
-node = "22.23.5"
+node = "22.24.0"
 "github:guardian/devenv" = "20261125-075550"
 java = "corretto-21.0.13.1.2"
-"aqua:aws/aws-cli" = "2.43.2"
+"aqua:aws/aws-cli" = "2.43.7"
 sbt = "latest"
 
 [settings]
