@@ -1,6 +1,7 @@
 import { createRoute, defineOpenAPIRoute, z } from '@hono/zod-openapi';
 import dayjs, { type Dayjs } from 'dayjs';
 import { buildEmailMessage, DataExtensionNames } from '@modules/email/email';
+import { ValidationError } from '@modules/errors';
 import { logger } from '@modules/logger/logger';
 import {
 	type JsonRequest,
@@ -56,6 +57,10 @@ export async function cancelHandler(
 		subscription.LastPlanAddedDate__c,
 		today,
 	);
+	const { reason } = request.body;
+	if (reason === undefined && ruleDecision.requireReason !== false) {
+		throw new ValidationError('Cancellation reason is required');
+	}
 	// now refine the cancellation based on payment failure
 	const { effectiveDate, workflowTrigger, customerOutcome } =
 		await resolveCancellation(services.zuoraClient, {
@@ -66,7 +71,6 @@ export async function cancelHandler(
 			now,
 		});
 
-	const { reason } = request.body;
 	await updateSubscription(services.zuoraClient, subscriptionNumber, {
 		CancellationReason__c: 'Customer',
 		...(reason === undefined ? {} : { UserCancellationReason__c: reason }),
@@ -212,7 +216,12 @@ const route = createRoute({
 			content: {
 				'application/json': {
 					schema: z.strictObject({
-						reason: z.string().trim().min(1).optional(),
+						reason: z
+							.string()
+							.trim()
+							.min(1)
+							.optional()
+							.describe('Required except for Ad Lite subscriptions.'),
 					}),
 				},
 			},

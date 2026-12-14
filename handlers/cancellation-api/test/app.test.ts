@@ -1244,7 +1244,12 @@ describe('Cancellation API execute', () => {
 		expect(publishCancellationEvent).not.toHaveBeenCalled();
 	});
 
-	it('cancels without writing a user cancellation reason when omitted', async () => {
+	it('cancels Ad Lite without writing a user cancellation reason when omitted', async () => {
+		subscription = digitalSubscription({
+			productKey: 'GuardianAdLite',
+			acquisitionDate: '2024-05-26',
+			lastPlanAddedDate: '2024-05-26',
+		});
 		expect((await cancel({})).status).toBe(200);
 		expect(
 			calls.find(
@@ -1254,6 +1259,23 @@ describe('Cancellation API execute', () => {
 		).toEqual({ CancellationReason__c: 'Customer' });
 		expectCancellationDate('2024-07-01');
 	});
+
+	it.each(['Recurring Contribution', 'no current plan'])(
+		'requires a reason for %s before invoice lookups or writes',
+		async (scenario) => {
+			if (scenario === 'no current plan') {
+				subscription.ratePlans = [];
+			}
+			const response = await cancel({});
+			expect(response.status).toBe(400);
+			expect(await response.json()).toEqual({
+				message: 'Cancellation reason is required except for Ad Lite',
+			});
+			expect(calls.map(({ method }) => method)).toEqual(['GET', 'GET']);
+			expect(sendEmail).not.toHaveBeenCalled();
+			expect(publishCancellationEvent).not.toHaveBeenCalled();
+		},
+	);
 
 	it.each([{ reason: null }, { reason: '' }, { reason: '  ' }])(
 		'rejects invalid reason %j without looking up customer data',
