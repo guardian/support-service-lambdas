@@ -186,7 +186,7 @@ export const handler = async (event: Payload) => {
 		({ test, budget }) => test.total_spend > budget,
 	);
 
-	if (endedTests.length > 0) {
+	if (endedTests.length > 0 && stageFromEnvironment() === 'PROD') {
 		const chatWebhookUrl = await getSSMParam(
 			`/slot-spend/${stageFromEnvironment()}/google-chat-webhook-url`,
 		);
