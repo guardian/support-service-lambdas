@@ -1,6 +1,26 @@
+export type ChatButton = {
+	text: string;
+	onClick: { openLink: { url: string } };
+};
+
+export type ChatWidget = {
+	decoratedText: {
+		text: string;
+		bottomLabel: string;
+		button: ChatButton;
+	};
+};
+
+export type ChatCard = {
+	cardId: string;
+	card: {
+		header: { title: string; subtitle: string };
+		sections: Array<{ widgets: ChatWidget[] }>;
+	};
+};
+
 export type ChatMessage = {
-	text?: string;
-	cardsV2?: unknown[];
+	cardsV2: ChatCard[];
 };
 
 export class GoogleChatClient {
