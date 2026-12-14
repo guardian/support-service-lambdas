@@ -97,16 +97,22 @@ const buildChatMessage = (
 		{
 			cardId: 'inline1-tests',
 			card: {
-				header: {
-					title: `${tests.length} Inline1 message tests have exceeded their budgets`,
-					subtitle: 'The following tests have been set to Draft:',
-				},
+				header:
+					tests.length === 1
+						? {
+								title: `An Inline1 message test has exceeded its budget`,
+								subtitle: 'The following test has been set to Draft:',
+							}
+						: {
+								title: `${tests.length} Inline1 message tests have exceeded their budgets`,
+								subtitle: 'The following tests have been set to Draft:',
+							},
 				sections: [
 					{
 						widgets: tests.map(({ test, budget }) => ({
 							decoratedText: {
 								text: `<b>${test.test_name}</b>`,
-								bottomLabel: `Spend of ${test.total_spend} exceeded the budget of ${budget}`,
+								bottomLabel: `Spend of £${test.total_spend} exceeded the budget of £${budget}`,
 								button: {
 									text: 'Open in RRCP',
 									onClick: {
