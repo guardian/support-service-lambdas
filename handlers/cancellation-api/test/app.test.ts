@@ -1257,8 +1257,11 @@ describe('Cancellation API execute', () => {
 	it('checks ownership before rejecting an already-cancelled subscription', async () => {
 		subscription.status = 'Cancelled';
 		const convert = jest.spyOn(subscriptionParser, 'toGuardianSubscription');
-		expect((await cancel(undefined, '12345')).status).toBe(400);
-		expect((await cancel()).status).toBe(500);
+		const response = await cancel(undefined, '12345');
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({
+			message: 'Subscription does not belong to identity ID 12345',
+		});
 		expect(convert).not.toHaveBeenCalled();
 		expect(calls.every(({ method }) => method === 'GET')).toBe(true);
 		expect(sendEmail).not.toHaveBeenCalled();
@@ -2060,13 +2063,21 @@ describe('Cancellation API execute', () => {
 		},
 	);
 
-	it('returns 500 on repeat execute without rewriting or resending', async () => {
+	it('returns 400 on repeat execute without rewriting or resending', async () => {
 		expect((await cancel()).status).toBe(200);
 		subscription.status = 'Cancelled';
 		const previousCallCount = calls.length;
-		expect((await cancel()).status).toBe(500);
-		expect(calls.slice(previousCallCount)).toHaveLength(2);
+		const response = await cancel();
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({
+			message: 'Subscription is already cancelled',
+		});
+		expect(calls.slice(previousCallCount).map(({ method }) => method)).toEqual([
+			'GET',
+			'GET',
+		]);
 		expect(sendEmail).toHaveBeenCalledTimes(1);
 		expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+		expect(errorLog).not.toHaveBeenCalled();
 	});
 });
