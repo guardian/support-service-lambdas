@@ -55,6 +55,7 @@ jobs:
           bash .github/scripts/publishToolVersions.test.sh
 
       - name: Select latest matching tool versions
+        shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

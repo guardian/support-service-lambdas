@@ -22,8 +22,14 @@ jobs:
             echo '::error::Set the SR_DEVS_WEBHOOK_URL Actions secret to enable Google Chat failure alerts.'
             exit 1
           fi
-          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          payload="$(jq -n --arg text "*$GITHUB_WORKFLOW failed* on $GITHUB_REF_NAME. <$run_url|View run and logs>" '{text: $text}')"
-          curl --fail --silent --show-error --output /dev/null \
-            --max-time 15 --proto '=https' --header 'Content-Type: application/json' \
-            --data-binary "$payload" --url "$SR_DEVS_WEBHOOK_URL"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          payload="$(jq -n --arg text "*$GITHUB_WORKFLOW failed* on $GITHUB_REF_NAME (attempt $GITHUB_RUN_ATTEMPT). <$run_url|View run and logs>" '{text: $text}')"
+          status=''
+          if ! status="$(curl --fail --silent --show-error --output /dev/null \
+            --retry 2 --retry-max-time 30 --max-time 10 \
+            --proto '=https' --header 'Content-Type: application/json' \
+            --data-binary "$payload" --url "$SR_DEVS_WEBHOOK_URL" \
+            --write-out '%{http_code}')" || [[ "$status" != 2[0-9][0-9] ]]; then
+            echo "::error::Google Chat notification failed (HTTP ${status:-unknown})."
+            exit 1
+          fi
