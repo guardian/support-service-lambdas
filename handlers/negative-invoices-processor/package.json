@@ -22,7 +22,7 @@
     "aws-sdk": "^2.1692.0",
     "dayjs": "1.11.21",
     "google-auth-library": "9.15.1",
-    "zod": "4.4.3",
+    "zod": "4.6.6",
     "aws": "workspace:*",
     "bigquery": "workspace:*",
     "zuora": "workspace:*"
