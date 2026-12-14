@@ -4,8 +4,8 @@ import {
 	UpdateItemCommand,
 } from '@aws-sdk/client-dynamodb';
 import { getSSMParam } from '@modules/aws/ssm';
-import { logger } from '@modules/logger/logger';
 import { stageFromEnvironment } from '@modules/stage';
+import type { ChatMessage } from '../lib/googleChatClient';
 import { GoogleChatClient } from '../lib/googleChatClient';
 
 interface Test {
@@ -72,27 +72,77 @@ const updateChannelTestsTable = async (test: Test) => {
 	await dynamoClient.send(channelTestsUpdateCommand);
 };
 
+const processTest = async (
+	test: Test,
+): Promise<{
+	test: Test;
+	budget: number;
+}> => {
+	await updateSlotSpendTable(test);
+
+	const budget = await getBudgetFromChannelTestsTable(test);
+	if (!isNaN(budget) && test.total_spend > budget) {
+		await updateChannelTestsTable(test);
+	}
+	return {
+		test,
+		budget,
+	};
+};
+
+const buildChatMessage = (
+	tests: Array<{ test: Test; budget: number }>,
+): ChatMessage => ({
+	cardsV2: [
+		{
+			cardId: 'inline1-tests',
+			card: {
+				header: {
+					title: `${tests.length} Inline1 message tests have exceeded their budgets`,
+					subtitle: 'The following tests have been set to Draft:',
+				},
+				sections: [
+					{
+						widgets: tests.map(({ test, budget }) => ({
+							decoratedText: {
+								text: `<b>${test.test_name}</b>`,
+								bottomLabel: `Spend of ${test.total_spend} exceeded the budget of ${budget}`,
+								button: {
+									text: 'Open in RRCP',
+									onClick: {
+										openLink: {
+											url: `${RRCP_URL}/inline1-tests/${test.test_name}`,
+										},
+									},
+								},
+							},
+						})),
+					},
+				],
+			},
+		},
+	],
+});
+
+const RRCP_URL =
+	stageFromEnvironment() === 'CODE'
+		? 'https://support.code.dev-gutools.co.uk'
+		: 'https://support.gutools.co.uk';
+
 export const handler = async (event: Payload) => {
-	const chatWebhookUrl = await getSSMParam(
-		`/slot-spend/${stageFromEnvironment()}/google-chat-webhook-url`,
+	const results = await Promise.all(
+		event.tests.map((test) => processTest(test)),
 	);
-	const chatClient = GoogleChatClient.create(chatWebhookUrl);
-	await Promise.all(
-		event.tests.map(async (test) => {
-			await updateSlotSpendTable(test);
-			const budget = await getBudgetFromChannelTestsTable(test);
-			if (!isNaN(budget)) {
-				if (test.total_spend > budget) {
-					await updateChannelTestsTable(test);
-					await chatClient
-						.sendMessage({
-							text: `Test ${test.channel} exceeded its budget of ${budget} (total spend: ${test.total_spend})`,
-						})
-						.catch((error: unknown) => {
-							logger.error(`Failed to send message to google chat`, error);
-						});
-				}
-			}
-		}),
+	const endedTests = results.filter(
+		({ test, budget }) => test.total_spend > budget,
 	);
+
+	if (endedTests.length > 0) {
+		const chatWebhookUrl = await getSSMParam(
+			`/slot-spend/${stageFromEnvironment()}/google-chat-webhook-url`,
+		);
+		const chatClient = GoogleChatClient.create(chatWebhookUrl);
+		const message = buildChatMessage(endedTests);
+		await chatClient.sendMessage(message);
+	}
 };
