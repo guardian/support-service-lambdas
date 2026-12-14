@@ -65,7 +65,7 @@ printf '> **Warning: uneven AWS SDK releases.**\n' > "$temp/buildcheckVersions.m
 runPublisher create 2 2 ''
 grep -F 'pr create --base main --head automation/buildcheck-dependencies' "$temp/create.log"
 grep -F 'Warning: uneven AWS SDK releases' "$temp/buildcheckUpdate.md"
-grep -Fx 'Previous Buildcheck update: https://github.com/example/repo/pull/1' "$temp/buildcheckUpdate.md"
+grep -Fx 'Previous buildcheck update: https://github.com/example/repo/pull/1' "$temp/buildcheckUpdate.md"
 botRef=refs/heads/automation/buildcheck-dependencies
 sha="$(git --git-dir="$temp/origin.git" rev-parse "$botRef")"
 

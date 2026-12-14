@@ -1,3 +1,4 @@
+/* Checks generated manifest and lockfile changes before publication. */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';

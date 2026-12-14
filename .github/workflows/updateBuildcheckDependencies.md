@@ -26,7 +26,11 @@ bash .github/scripts/publishBuildcheckDependencies.test.sh
 actionlint .github/workflows/update-buildcheck-dependencies.yml
 ```
 
-The dry run queries npm but doesn't write files. For an end-to-end test, first
+The dry run queries npm but doesn't write files. The workflow sets `COOLDOWN_DAYS`
+to `7`; local dry runs and applies also default to seven days. Set
+`COOLDOWN_DAYS` to a non-negative whole number to override it locally.
+
+For an end-to-end test, first
 register the workflow file on the default branch. If testing before the rollout
 PR merges, that registration needs a separate bootstrap change on the default
 branch. Then dispatch it on a trusted test branch with at least one older

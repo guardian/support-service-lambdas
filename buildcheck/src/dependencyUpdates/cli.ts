@@ -1,10 +1,11 @@
+/* Runs npm discovery and exposes dry-run, apply, and validation modes. */
 import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { readCatalog } from './catalog';
 import { checkChanges } from './check';
-import { metadataSchema, selectUpdates } from './select';
+import { metadataSchema, millisecondsPerDay, selectUpdates } from './select';
 
 const root = resolve(__dirname, '../../..');
 const path = resolve(root, 'buildcheck/data/dependencies.ts');
@@ -18,6 +19,16 @@ async function main(mode: string | undefined) {
 	}
 	if (mode !== '--apply' && mode !== '--dry-run') {
 		throw new Error('Use --dry-run, --apply or --check');
+	}
+	const cooldown = process.env.COOLDOWN_DAYS ?? '7';
+	const cooldownDays = Number(cooldown);
+	if (
+		!/^\d+$/.test(cooldown) ||
+		!Number.isSafeInteger(cooldownDays * millisecondsPerDay)
+	) {
+		throw new Error(
+			'COOLDOWN_DAYS must be a non-negative whole number of days',
+		);
 	}
 	const now = Date.now();
 	const text = readFileSync(path, 'utf8');
@@ -46,6 +57,7 @@ async function main(mode: string | undefined) {
 		text,
 		metadata,
 		now,
+		cooldownDays,
 	);
 	if (mode === '--apply' && changes.length) {
 		writeFileSync(path, updatedText);

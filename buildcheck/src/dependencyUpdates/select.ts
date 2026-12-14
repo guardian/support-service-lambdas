@@ -1,3 +1,4 @@
+/* Selects compatible releases after the cooldown and reports uneven AWS releases. */
 import { z } from 'zod';
 import { exactVersion, readCatalog } from './catalog';
 
@@ -9,7 +10,7 @@ export const metadataSchema = z.object({
 });
 
 export type Metadata = z.output<typeof metadataSchema>;
-const cooldownMs = 7 * 24 * 60 * 60 * 1000;
+export const millisecondsPerDay = 24 * 60 * 60 * 1000;
 
 function compareVersions(a: string, b: string) {
 	const bParts = b.split('.').map(BigInt);
@@ -38,7 +39,9 @@ export function selectUpdates(
 	text: string,
 	metadata: ReadonlyMap<string, Metadata>,
 	now: number,
+	cooldownDays: number,
 ) {
+	const cutoff = now - cooldownDays * millisecondsPerDay;
 	const { direct, aws, shared } = readCatalog(text);
 	const edits: Array<{ start: number; end: number; value: string }> = [];
 	const changes: Change[] = [];
@@ -65,7 +68,7 @@ export function selectUpdates(
 						`Missing or invalid publication date for ${name}@${version}`,
 					);
 				}
-				return timestamp <= now - cooldownMs;
+				return timestamp <= cutoff;
 			}),
 		);
 		return { versions, eligible };

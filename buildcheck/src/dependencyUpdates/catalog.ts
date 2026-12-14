@@ -1,3 +1,4 @@
+/* Reads exact dependency pins and records where to edit them in the source. */
 import ts from 'typescript';
 
 export const exactVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;

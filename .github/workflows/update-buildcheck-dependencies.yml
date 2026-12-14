@@ -1,4 +1,5 @@
-name: Update Buildcheck dependencies
+# Finds eligible dependency updates, validates generated files, and publishes a PR.
+name: Update buildcheck dependencies
 
 on:
   schedule:
@@ -24,7 +25,7 @@ jobs:
       - name: Reject tag-based runs
         if: github.ref_type != 'branch'
         run: |
-          echo '::error::Select a branch, not a tag, when running the Buildcheck dependency updater.'
+          echo '::error::Select a branch, not a tag, when running the buildcheck dependency updater.'
           exit 1
 
       - uses: actions/checkout@v7
@@ -40,6 +41,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Discover eligible releases
+        env:
+          COOLDOWN_DAYS: '7'
         shell: bash
         run: |
           pnpm --filter ./buildcheck exec tsx src/dependencyUpdates/cli.ts --apply \
@@ -85,7 +88,7 @@ jobs:
         shell: bash
         run: |
           {
-            printf '## Buildcheck dependency updates\n\nTarget branch: **%s**\n\n' "$BASE_BRANCH"
+            printf '## buildcheck dependency updates\n\nTarget branch: **%s**\n\n' "$BASE_BRANCH"
             printf '%s\n\n' "${UPDATE_STATUS:-Update was not published. See the run logs.}"
             if [[ -n "$PR_URL" ]]; then
               printf '[View update PR](%s)\n\n' "$PR_URL"

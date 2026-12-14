@@ -1,3 +1,4 @@
+/* Tests catalog parsing and release selection with offline npm fixtures. */
 import { describe, expect, it } from '@jest/globals';
 import { readCatalog } from '../src/dependencyUpdates/catalog';
 import {
@@ -15,6 +16,7 @@ export const devDeps = separateDepRecords({ tool: '0.2.3' });
 export const deprecatedDeps = separateDepRecords({ legacy: '^1.2.3' });`;
 
 const now = Date.parse('2026-12-11T00:00:00Z');
+const cooldownDays = 7;
 const mature = '2026-12-04T00:00:00Z';
 const recent = '2026-12-04T00:00:01Z';
 function registry(versions: Record<string, string>): Metadata {
@@ -52,7 +54,7 @@ function fixture() {
 
 describe('Buildcheck dependency updates', () => {
 	it('writes exact compatible pins and reports later AWS versions blocked by cooldown', () => {
-		const result = selectUpdates(catalog, fixture(), now);
+		const result = selectUpdates(catalog, fixture(), now, cooldownDays);
 		expect(result.updatedText).toBe(
 			catalog
 				.replace('1.2.0', '1.2.10')
@@ -65,9 +67,24 @@ describe('Buildcheck dependency updates', () => {
 			available: ['@aws-sdk/one'],
 			blocked: [{ name: '@aws-sdk/two', reason: 'still in cooldown' }],
 		});
-		expect(selectUpdates(result.updatedText, fixture(), now).changes).toEqual(
-			[],
-		);
+		expect(
+			selectUpdates(result.updatedText, fixture(), now, cooldownDays).changes,
+		).toEqual([]);
+	});
+
+	it('allows a shorter configured cooldown for direct pins and the AWS group', () => {
+		const { changes, warning } = selectUpdates(catalog, fixture(), now, 6);
+		expect(changes).toContainEqual({
+			name: '@example/lib',
+			from: '1.2.0',
+			to: '1.2.11',
+		});
+		expect(changes).toContainEqual({
+			name: '@aws-sdk/two',
+			from: '3.1.0',
+			to: '3.3.0',
+		});
+		expect(warning).toBeUndefined();
 	});
 
 	it('updates AWS packages on independent release lines without holding back the shared pin', () => {
@@ -80,7 +97,7 @@ describe('Buildcheck dependency updates', () => {
 			'@aws-sdk/utility',
 			registry({ '3.0.0': mature, '3.0.1': mature }),
 		);
-		const result = selectUpdates(withUtility, metadata, now);
+		const result = selectUpdates(withUtility, metadata, now, cooldownDays);
 		const updated = readCatalog(result.updatedText);
 		expect(updated.shared.version).toBe('3.2.0');
 		expect(updated.direct.get('@aws-sdk/utility')?.version).toBe('3.0.1');
@@ -92,7 +109,7 @@ describe('Buildcheck dependency updates', () => {
 	it('reports a client that has not published the later release even if the group stays put', () => {
 		const metadata = fixture();
 		metadata.set('@aws-sdk/two', registry({ '3.1.0': mature }));
-		const result = selectUpdates(catalog, metadata, now);
+		const result = selectUpdates(catalog, metadata, now, cooldownDays);
 		expect(result.warning?.blocked).toEqual([
 			{ name: '@aws-sdk/two', reason: 'not published' },
 		]);
@@ -108,11 +125,11 @@ describe('Buildcheck dependency updates', () => {
 		);
 		const metadata = fixture();
 		metadata.delete('@aws-sdk/two');
-		expect(() => selectUpdates(catalog, metadata, now)).toThrow(
+		expect(() => selectUpdates(catalog, metadata, now, cooldownDays)).toThrow(
 			'No npm metadata for @aws-sdk/two',
 		);
 		metadata.set('@aws-sdk/two', { versions: ['3.2.0'], time: {} });
-		expect(() => selectUpdates(catalog, metadata, now)).toThrow(
+		expect(() => selectUpdates(catalog, metadata, now, cooldownDays)).toThrow(
 			'Missing or invalid publication date',
 		);
 	});
