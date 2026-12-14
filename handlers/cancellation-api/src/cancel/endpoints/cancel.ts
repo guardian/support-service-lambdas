@@ -66,9 +66,10 @@ export async function cancelHandler(
 			now,
 		});
 
+	const { reason } = request.body;
 	await updateSubscription(services.zuoraClient, subscriptionNumber, {
 		CancellationReason__c: 'Customer',
-		UserCancellationReason__c: request.body.reason,
+		...(reason === undefined ? {} : { UserCancellationReason__c: reason }),
 	});
 
 	const orderNumber = await cancelSubscription(services.zuoraClient, {
@@ -211,7 +212,7 @@ const route = createRoute({
 			content: {
 				'application/json': {
 					schema: z.strictObject({
-						reason: z.string().trim().min(1),
+						reason: z.string().trim().min(1).optional(),
 					}),
 				},
 			},

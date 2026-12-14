@@ -1244,7 +1244,18 @@ describe('Cancellation API execute', () => {
 		expect(publishCancellationEvent).not.toHaveBeenCalled();
 	});
 
-	it.each([{}, { reason: null }, { reason: '' }, { reason: '  ' }])(
+	it('cancels without writing a user cancellation reason when omitted', async () => {
+		expect((await cancel({})).status).toBe(200);
+		expect(
+			calls.find(
+				({ path, method }) =>
+					path === '/v1/subscriptions/A-S12345678' && method === 'PUT',
+			)?.body,
+		).toEqual({ CancellationReason__c: 'Customer' });
+		expectCancellationDate('2024-07-01');
+	});
+
+	it.each([{ reason: null }, { reason: '' }, { reason: '  ' }])(
 		'rejects invalid reason %j without looking up customer data',
 		async (body) => {
 			expect((await cancel(body)).status).toBe(400);
