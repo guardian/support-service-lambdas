@@ -58,7 +58,23 @@ default `GITHUB_TOKEN` ordinarily does not trigger PR CI.
 Check the Actions summary for updates, an unchanged proposal, or an obsolete PR
 that was closed. A failed discovery or validation step leaves any existing PR
 alone. A report of an uneven AWS release without any proposed bumps appears in
-the summary without opening a PR. No alert is configured for missing scheduled runs.
+the summary without opening a PR.
+
+## Google Chat failure alerts
+
+This workflow and the [mise updater](update-tool-versions.yml) post a link to the
+failed run in the SR Devs Google Chat space when a **scheduled** run fails.
+Successful runs and manual runs don't post. Missed scheduled runs aren't detected.
+
+Create an [incoming webhook in Google Chat](https://developers.google.com/workspace/chat/quickstart/webhooks)
+and store its URL as the `SR_DEVS_WEBHOOK_URL` repository Actions secret. If an
+alert fails to send, check the **Notify SR Devs in Google Chat** job for details.
+
+Validate both callers and the shared workflow with `actionlint`. To exercise
+delivery before relying on scheduled runs, use a test space and temporarily allow
+notification on manual failures in a test branch, then dispatch a run that
+deliberately fails. Verify the alert links to that run and discard the test-only
+changes.
 
 References: [GitHub workflow dispatch](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/manually-running-a-workflow),
 [workflow-triggering rules](https://docs.github.com/en/actions/how-tos/writing-workflows/choosing-when-your-workflow-runs/triggering-a-workflow#triggering-a-workflow-from-a-workflow),

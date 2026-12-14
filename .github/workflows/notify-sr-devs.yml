@@ -1,0 +1,29 @@
+name: Notify SR Devs in Google Chat
+
+on:
+  workflow_call:
+    secrets:
+      SR_DEVS_WEBHOOK_URL:
+        required: true
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Post failure notice
+        shell: bash
+        env:
+          SR_DEVS_WEBHOOK_URL: ${{ secrets.SR_DEVS_WEBHOOK_URL }}
+        run: |
+          if [[ -z "$SR_DEVS_WEBHOOK_URL" ]]; then
+            echo '::error::Set the SR_DEVS_WEBHOOK_URL Actions secret to enable Google Chat failure alerts.'
+            exit 1
+          fi
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          payload="$(jq -n --arg text "*$GITHUB_WORKFLOW failed* on $GITHUB_REF_NAME. <$run_url|View run and logs>" '{text: $text}')"
+          curl --fail --silent --show-error --output /dev/null \
+            --max-time 15 --proto '=https' --header 'Content-Type: application/json' \
+            --data-binary "$payload" --url "$SR_DEVS_WEBHOOK_URL"
