@@ -65,20 +65,44 @@ export const processorInputSchema = queryRowSchema.extend({
 });
 export type ProcessorInput = z.infer<typeof processorInputSchema>;
 
-// What the processor decided for a subscription, returned to the map state and counted by the summarise step
-export const outcomeSchema = z.object({
-	outcome: z.enum([
-		'renewalReminder',
-		'endOfOffer',
-		'coolingOff',
-		'notDue',
-		'ineligible',
-		'unsupported',
-		'chargeNotBilling',
-	]),
+export const noticeSchema = z.enum([
+	'renewalReminder',
+	'endOfOffer',
+	'coolingOff',
+]);
+export type Notice = z.infer<typeof noticeSchema>;
+
+// Whether the email for a notice could be put together: notBuilt when the data rules it out, failed on an error fetching it
+export const emailStatusSchema = z.object({
+	status: z.enum(['built', 'notBuilt', 'failed']),
 	reason: z.string().optional(),
 });
+export type EmailStatus = z.infer<typeof emailStatusSchema>;
+
+export const noticeOutcomeSchema = z.object({
+	outcome: noticeSchema,
+	productName: z.string(),
+	billingPeriod: z.string(),
+	email: emailStatusSchema.optional(),
+});
+export type NoticeOutcome = z.infer<typeof noticeOutcomeSchema>;
+
+export const outcomeSchema = z.union([
+	noticeOutcomeSchema,
+	z.object({
+		outcome: z.enum([
+			'notDue',
+			'ineligible',
+			'unsupported',
+			'chargeNotBilling',
+		]),
+		reason: z.string().optional(),
+	}),
+]);
 export type Outcome = z.infer<typeof outcomeSchema>;
+
+export const isNoticeOutcome = (outcome: Outcome): outcome is NoticeOutcome =>
+	noticeSchema.safeParse(outcome.outcome).success;
 
 export const summariseInputSchema = z.object({
 	date: isoDateSchema,

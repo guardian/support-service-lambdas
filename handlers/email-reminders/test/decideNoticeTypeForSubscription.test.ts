@@ -68,13 +68,19 @@ describe('decideNoticeTypeForSubscription', () => {
 			decideNoticeTypeForSubscription(subscription, message('2026-12-09')),
 		).toEqual({
 			outcome: 'renewalReminder',
+			productName: 'Supporter Plus',
+			billingPeriod: 'Month',
 		});
 		expect(logSpy).toHaveBeenCalledWith(
 			outcomeMessage,
 			expect.objectContaining({
 				productKeys: ['SupporterPlus'],
 				eligible: true,
-				outcome: { outcome: 'renewalReminder' },
+				outcome: {
+					outcome: 'renewalReminder',
+					productName: 'Supporter Plus',
+					billingPeriod: 'Month',
+				},
 			}),
 		);
 	});
@@ -152,6 +158,8 @@ describe('decideNoticeTypeForSubscription', () => {
 			decideNoticeTypeForSubscription(replaced, message('2026-12-09')),
 		).toEqual({
 			outcome: 'renewalReminder',
+			productName: 'Supporter Plus',
+			billingPeriod: 'Month',
 		});
 	});
 

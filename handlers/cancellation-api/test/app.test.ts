@@ -34,9 +34,10 @@ import { refundWorkflowInputSchema } from '../src/refund/refundWorkflowInput';
 jest.mock('@hono/aws-lambda', () => ({ handle: jest.fn() }));
 
 const catalog = zuoraCatalogSchema.parse(catalogJson);
+const productCatalog = generateProductCatalog(catalog);
 const subscriptionParser = new GuardianSubscriptionParser(
 	catalog,
-	generateProductCatalog(catalog),
+	productCatalog,
 );
 const account = zuoraAccountSchema.parse(accountJson);
 const zuoraClient = new ZuoraClient({
@@ -254,6 +255,138 @@ function invoiceItem(InvoiceId: string, ChargeDate: string, ChargeAmount = 10) {
 		ChargeAmount,
 		TaxAmount: 0,
 	};
+}
+
+const digitalProductNames = {
+	DigitalSubscription: 'Digital Pack',
+	GuardianAdLite: 'Guardian Ad-Lite',
+} as const;
+
+function digitalSubscription({
+	productKey = 'DigitalSubscription',
+	acquisitionDate,
+	acceptanceDate = acquisitionDate,
+	lastPlanAddedDate,
+	chargeStart = acceptanceDate,
+	ratePlanKey = 'Monthly',
+}: {
+	productKey?: keyof typeof digitalProductNames;
+	acquisitionDate: string;
+	acceptanceDate?: string;
+	lastPlanAddedDate?: string;
+	chargeStart?: string;
+	ratePlanKey?: keyof typeof productCatalog.DigitalSubscription.ratePlans;
+}) {
+	const productName = digitalProductNames[productKey];
+	const product = getIfDefined(
+		catalog.products.find(({ name }) => name === productName),
+		`Missing ${productName} fixture`,
+	);
+	const cataloguePlan =
+		productKey === 'GuardianAdLite'
+			? productCatalog.GuardianAdLite.ratePlans.Monthly
+			: productCatalog.DigitalSubscription.ratePlans[ratePlanKey];
+	const ratePlan = getIfDefined(
+		product.productRatePlans.find(({ id }) => id === cataloguePlan.id),
+		`Missing ${productName} rate plan`,
+	);
+	const template = getIfDefined(
+		supporterPlusJson.ratePlans[0],
+		'Missing template plan',
+	);
+	const templateCharge = getIfDefined(
+		template.ratePlanCharges[0],
+		'Missing template charge',
+	);
+	return zuoraSubscriptionSchema.parse({
+		...supporterPlusJson,
+		contractEffectiveDate: acquisitionDate,
+		customerAcceptanceDate: acceptanceDate,
+		subscriptionStartDate: acquisitionDate,
+		LastPlanAddedDate__c: lastPlanAddedDate,
+		ratePlans: [
+			{
+				...template,
+				lastChangeType: 'Add',
+				productName: product.name,
+				productId: product.id,
+				productRatePlanId: ratePlan.id,
+				ratePlanName: ratePlan.name,
+				ratePlanCharges: ratePlan.productRatePlanCharges.map((charge) => ({
+					...templateCharge,
+					id: charge.id,
+					productRatePlanChargeId: charge.id,
+					name: charge.name,
+					billingPeriod: charge.billingPeriod,
+					triggerEvent: charge.triggerEvent,
+					effectiveStartDate: chargeStart,
+					effectiveEndDate: '2025-06-01',
+					chargedThroughDate: '2024-07-01',
+				})),
+			},
+		],
+	});
+}
+
+const printProductNames = {
+	GuardianWeeklyDomestic: 'Guardian Weekly - Domestic',
+	GuardianWeeklyRestOfWorld: 'Guardian Weekly - ROW',
+	HomeDelivery: 'Newspaper Delivery',
+	NationalDelivery: 'Newspaper - National Delivery',
+	NewspaperVoucher: 'Newspaper Voucher',
+	SubscriptionCard: 'Newspaper Digital Voucher',
+} as const;
+
+function printSubscriptionFixture(
+	productKey: keyof typeof printProductNames,
+	plan: { id: string },
+	{ serviceStart = '2024-06-01', chargedThrough = '2024-07-01' } = {},
+) {
+	const product = getIfDefined(
+		catalog.products.find(({ name }) => name === printProductNames[productKey]),
+		'Missing print product fixture',
+	);
+	const ratePlan = getIfDefined(
+		product.productRatePlans.find(({ id }) => id === plan.id),
+		'Missing print rate plan fixture',
+	);
+	const template = getIfDefined(
+		legacyHolidayCreditJson.ratePlans.find(
+			({ productName }) => productName === 'Guardian Weekly - Domestic',
+		),
+		'Missing Guardian Weekly subscription fixture',
+	);
+	const charge = getIfDefined(
+		template.ratePlanCharges[0],
+		'Missing Guardian Weekly charge fixture',
+	);
+	return zuoraSubscriptionSchema.parse({
+		...subscriptionJson,
+		customerAcceptanceDate: serviceStart,
+		LastPlanAddedDate__c: '2024-06-09',
+		ratePlans: [
+			{
+				...template,
+				lastChangeType: 'Add',
+				productId: product.id,
+				productName: product.name,
+				productRatePlanId: ratePlan.id,
+				ratePlanName: ratePlan.name,
+				ratePlanCharges: ratePlan.productRatePlanCharges.map(
+					(catalogCharge) => ({
+						...charge,
+						id: catalogCharge.id,
+						productRatePlanChargeId: catalogCharge.id,
+						name: catalogCharge.name,
+						billingPeriod: catalogCharge.billingPeriod,
+						effectiveStartDate: serviceStart,
+						effectiveEndDate: '2025-06-01',
+						chargedThroughDate: chargedThrough,
+					}),
+				),
+			},
+		],
+	});
 }
 
 describe('Cancellation API preview', () => {
@@ -526,54 +659,6 @@ describe('Cancellation API preview', () => {
 			.mockResolvedValueOnce(account);
 
 		expect((await preview(account.basicInfo.identityId)).status).toBe(500);
-	});
-
-	it('rejects a current subscription card as unsupported rather than failing conversion', async () => {
-		const product = getIfDefined(
-			catalog.products.find(({ name }) => name === 'Newspaper Digital Voucher'),
-			'Subscription card product missing from catalogue fixture',
-		);
-		const plan = getIfDefined(
-			product.productRatePlans.find(({ name }) => name === 'Sixday+'),
-			'Sixday+ plan missing from catalogue fixture',
-		);
-		const subscription = zuoraSubscriptionSchema.parse(subscriptionJson);
-		const templatePlan = getIfDefined(
-			subscription.ratePlans[0],
-			'Missing template plan',
-		);
-		const templateCharge = getIfDefined(
-			templatePlan.ratePlanCharges[0],
-			'Missing template charge',
-		);
-		subscription.customerAcceptanceDate = new Date('2024-06-10');
-		subscription.ratePlans = [
-			{
-				...templatePlan,
-				productId: product.id,
-				productName: product.name,
-				productRatePlanId: plan.id,
-				ratePlanName: plan.name,
-				ratePlanCharges: plan.productRatePlanCharges.map((charge) => ({
-					...templateCharge,
-					id: charge.id,
-					productRatePlanChargeId: charge.id,
-					name: charge.name,
-					effectiveStartDate: subscription.customerAcceptanceDate,
-				})),
-			},
-		];
-		jest
-			.spyOn(zuoraClient, 'get')
-			.mockResolvedValueOnce(subscription)
-			.mockResolvedValueOnce(account);
-
-		const response = await preview();
-
-		expect(response.status).toBe(400);
-		expect(await response.json()).toEqual({
-			message: 'Cancellation api not supported for SubscriptionCard',
-		});
 	});
 
 	it.each(['missing', 'unowned'])(
@@ -1172,8 +1257,11 @@ describe('Cancellation API execute', () => {
 	it('checks ownership before rejecting an already-cancelled subscription', async () => {
 		subscription.status = 'Cancelled';
 		const convert = jest.spyOn(subscriptionParser, 'toGuardianSubscription');
-		expect((await cancel(undefined, '12345')).status).toBe(400);
-		expect((await cancel()).status).toBe(500);
+		const response = await cancel(undefined, '12345');
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({
+			message: 'Subscription does not belong to identity ID 12345',
+		});
 		expect(convert).not.toHaveBeenCalled();
 		expect(calls.every(({ method }) => method === 'GET')).toBe(true);
 		expect(sendEmail).not.toHaveBeenCalled();
@@ -1208,6 +1296,470 @@ describe('Cancellation API execute', () => {
 		expect(attributes).not.toHaveProperty('cancellation_effective_date');
 		expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
 	});
+
+	it.each([
+		{
+			scenario: 'day 14 on day-0 billing',
+			fixture: {
+				acquisitionDate: '2024-05-27',
+				lastPlanAddedDate: '2024-05-27',
+				ratePlanKey: 'MonthlyTaxExclusive',
+			},
+			outcome: { type: 'immediate', willRefund: true },
+			cancellationDate: '2024-05-27',
+			invoiceQueries: 0,
+		},
+		{
+			scenario: 'day-0 billing without a stored plan-added date',
+			fixture: { acquisitionDate: '2024-05-27' },
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			cancellationDate: '2024-07-01',
+			invoiceQueries: 2,
+		},
+		{
+			scenario: 'Ad-Lite on day 14 of day-0 billing',
+			fixture: {
+				productKey: 'GuardianAdLite',
+				acquisitionDate: '2024-05-27',
+				lastPlanAddedDate: '2024-05-27',
+			},
+			outcome: { type: 'immediate', willRefund: true },
+			cancellationDate: '2024-05-27',
+			invoiceQueries: 0,
+		},
+		{
+			scenario: 'Ad-Lite on day 15 of day-0 billing',
+			fixture: {
+				productKey: 'GuardianAdLite',
+				acquisitionDate: '2024-05-26',
+				lastPlanAddedDate: '2024-05-26',
+			},
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			cancellationDate: '2024-07-01',
+			invoiceQueries: 2,
+		},
+		{
+			scenario: 'Ad-Lite on day 14 of an unbilled trial',
+			fixture: {
+				productKey: 'GuardianAdLite',
+				acquisitionDate: '2024-05-27',
+				acceptanceDate: '2024-06-11',
+				lastPlanAddedDate: '2024-05-27',
+			},
+			outcome: { type: 'immediate', willRefund: false },
+			cancellationDate: '2024-06-10',
+			invoiceQueries: 0,
+		},
+		{
+			scenario: 'Ad-Lite on the first bill after a trial',
+			fixture: {
+				productKey: 'GuardianAdLite',
+				acquisitionDate: '2024-05-26',
+				acceptanceDate: '2024-06-10',
+				lastPlanAddedDate: '2024-05-26',
+			},
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			cancellationDate: '2024-07-01',
+			invoiceQueries: 2,
+		},
+		{
+			scenario: 'day 15 on day-0 billing',
+			fixture: {
+				acquisitionDate: '2024-05-26',
+				lastPlanAddedDate: '2024-05-26',
+			},
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			cancellationDate: '2024-07-01',
+			invoiceQueries: 2,
+		},
+		{
+			scenario: 'a future plan-added date on a current plan',
+			fixture: {
+				acquisitionDate: '2024-06-01',
+				lastPlanAddedDate: '2024-06-11',
+			},
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			cancellationDate: '2024-07-01',
+			invoiceQueries: 2,
+		},
+		{
+			scenario: 'an unbilled trial without current charges',
+			fixture: {
+				acquisitionDate: '2024-06-01',
+				acceptanceDate: '2024-06-17',
+				lastPlanAddedDate: '2024-06-01',
+			},
+			outcome: { type: 'immediate', willRefund: false },
+			cancellationDate: '2024-06-10',
+			invoiceQueries: 0,
+		},
+		{
+			scenario: 'the first charge after a trial',
+			fixture: {
+				acquisitionDate: '2024-05-25',
+				acceptanceDate: '2024-06-10',
+				lastPlanAddedDate: '2024-05-25',
+			},
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			cancellationDate: '2024-07-01',
+			invoiceQueries: 2,
+		},
+		{
+			scenario: 'an open window recorded by the old tier switch',
+			fixture: {
+				acquisitionDate: '2024-01-01',
+				chargeStart: '2024-06-04',
+				lastPlanAddedDate: '2024-06-04',
+			},
+			outcome: { type: 'immediate', willRefund: true },
+			cancellationDate: '2024-06-04',
+			invoiceQueries: 0,
+		},
+		{
+			scenario: 'a tier switch preserving an earlier open window',
+			fixture: {
+				acquisitionDate: '2024-05-27',
+				chargeStart: '2024-06-04',
+				lastPlanAddedDate: '2024-05-27',
+			},
+			outcome: { type: 'immediate', willRefund: true },
+			cancellationDate: '2024-05-27',
+			invoiceQueries: 0,
+		},
+		{
+			scenario: 'a tier switch that does not renew an expired window',
+			fixture: {
+				acquisitionDate: '2024-01-01',
+				chargeStart: '2024-06-04',
+				lastPlanAddedDate: '2024-01-01',
+			},
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			cancellationDate: '2024-07-01',
+			invoiceQueries: 2,
+		},
+	] as const)(
+		'previews and executes digital cancellation for $scenario',
+		async ({ fixture, outcome, cancellationDate, invoiceQueries }) => {
+			subscription = digitalSubscription(fixture);
+			const product =
+				'productKey' in fixture ? fixture.productKey : 'DigitalSubscription';
+			paymentGateway = 'PayPal Express';
+
+			const prediction = await preview();
+			expect(prediction.status).toBe(200);
+			expect(await prediction.json()).toEqual(outcome);
+			expect(calls).toHaveLength(2 + invoiceQueries);
+			expect(
+				calls.every(
+					({ method, path }) => method === 'GET' || path === '/v1/action/query',
+				),
+			).toBe(true);
+
+			const result = await cancel();
+			expect(result.status).toBe(200);
+			expect(await result.json()).toEqual(outcome);
+			expectCancellationDate(cancellationDate);
+			expect(currentSegmentReads).toBe(2);
+			expect(
+				calls.filter(({ path }) => path === '/v1/action/query'),
+			).toHaveLength(2 * invoiceQueries);
+			if (outcome.type === 'immediate' && outcome.willRefund) {
+				expect(startRefundWorkflow).toHaveBeenCalledWith(
+					expect.objectContaining({
+						cancellationEffectiveDate: cancellationDate,
+						refundDue: true,
+					}),
+					{ product, trigger: 'Backdate-Product' },
+				);
+			} else {
+				expect(startRefundWorkflow).not.toHaveBeenCalled();
+			}
+			expect(
+				sendEmail.mock.calls[0]?.[0].To.ContactAttributes.SubscriberAttributes,
+			).toMatchObject({
+				product_type:
+					outcome.type === 'immediate' && !outcome.willRefund
+						? 'Subscription'
+						: product === 'GuardianAdLite'
+							? 'Guardian Ad-Lite'
+							: 'Digital Plus',
+			});
+			expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+		},
+	);
+
+	it.each(
+		(
+			[
+				{
+					scenario: 'an unpaid card invoice',
+					gateway: 'PayPal Express',
+					amountDue: 10,
+					trigger: 'Backdate-PaymentFailure',
+				},
+				{
+					scenario: 'a recent Direct Debit invoice',
+					gateway: 'GoCardless',
+					amountDue: 0,
+					trigger: 'Check-DirectDebit',
+				},
+			] as const
+		).flatMap((scenario) =>
+			(['DigitalSubscription', 'GuardianAdLite'] as const).map((product) => ({
+				...scenario,
+				product,
+			})),
+		),
+	)(
+		'uses the shared workflow for $product with $scenario',
+		async ({ gateway, amountDue, trigger, product }) => {
+			subscription = digitalSubscription({
+				productKey: product,
+				acquisitionDate: '2024-01-01',
+			});
+			balance = amountDue;
+			paymentGateway = gateway;
+			const outcome =
+				amountDue > 0
+					? { type: 'immediate', willRefund: false }
+					: { type: 'scheduled', accessEndDate: '2024-07-01' };
+			const prediction = await preview();
+			expect(prediction.status).toBe(200);
+			expect(await prediction.json()).toEqual(outcome);
+			expect(calls).toHaveLength(4);
+
+			const result = await cancel();
+			expect(result.status).toBe(200);
+			expect(await result.json()).toEqual(outcome);
+			const effectiveDate = amountDue > 0 ? '2024-06-01' : '2024-07-01';
+			expectCancellationDate(effectiveDate);
+			expect(startRefundWorkflow).toHaveBeenCalledWith(
+				expect.objectContaining({
+					cancellationEffectiveDate: effectiveDate,
+					refundDue: false,
+				}),
+				{ product, trigger },
+			);
+		},
+	);
+
+	it('does not enable fixed-term Digital Plus gifts', async () => {
+		subscription = digitalSubscription({
+			acquisitionDate: '2024-06-01',
+			ratePlanKey: 'OneYearGift',
+		});
+
+		expect((await preview()).status).toBe(400);
+		expect((await cancel()).status).toBe(400);
+		expect(calls.every(({ method }) => method === 'GET')).toBe(true);
+		expect(startRefundWorkflow).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		[
+			'GuardianWeeklyDomestic',
+			productCatalog.GuardianWeeklyDomestic.ratePlans.MonthlyPlus,
+			'Guardian Weekly',
+		],
+		[
+			'GuardianWeeklyRestOfWorld',
+			productCatalog.GuardianWeeklyRestOfWorld.ratePlans.QuarterlyPlus,
+			'Guardian Weekly',
+		],
+		[
+			'HomeDelivery',
+			productCatalog.HomeDelivery.ratePlans.Saturday,
+			'Newspaper - Home Delivery',
+		],
+		[
+			'HomeDelivery',
+			productCatalog.HomeDelivery.ratePlans.Sunday,
+			'Newspaper - Home Delivery',
+		],
+		[
+			'HomeDelivery',
+			productCatalog.HomeDelivery.ratePlans.Weekend,
+			'Newspaper - Home Delivery',
+		],
+		[
+			'NationalDelivery',
+			productCatalog.NationalDelivery.ratePlans.Weekend,
+			'Newspaper - National Delivery',
+		],
+		[
+			'NewspaperVoucher',
+			productCatalog.NewspaperVoucher.ratePlans.Weekend,
+			'Newspaper - Voucher Book',
+		],
+		[
+			'SubscriptionCard',
+			productCatalog.SubscriptionCard.ratePlans.SixdayPlus,
+			'Newspaper - Digital Voucher',
+		],
+	] as const)(
+		'uses paid-through timing without a cooling-off refund for %s',
+		async (product, plan, emailProductType) => {
+			subscription = printSubscriptionFixture(product, plan);
+			paymentGateway = 'PayPal Express';
+			const outcome = { type: 'scheduled', accessEndDate: '2024-07-01' };
+
+			const prediction = await preview();
+			expect(prediction.status).toBe(200);
+			expect(await prediction.json()).toEqual(outcome);
+			expect(calls).toHaveLength(4);
+			expect(
+				calls.every(
+					({ method, path }) => method === 'GET' || path === '/v1/action/query',
+				),
+			).toBe(true);
+			const result = await cancel();
+			expect(result.status).toBe(200);
+			expect(await result.json()).toEqual(outcome);
+			expectCancellationDate('2024-07-01');
+			expect(startRefundWorkflow).not.toHaveBeenCalled();
+			expect(
+				sendEmail.mock.calls[0]?.[0].To.ContactAttributes.SubscriberAttributes,
+			).toMatchObject({
+				product_type: emailProductType,
+			});
+			expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+		},
+	);
+
+	it.each([
+		[
+			'GuardianWeeklyDomestic',
+			productCatalog.GuardianWeeklyDomestic.ratePlans.MonthlyPlus,
+		],
+		['HomeDelivery', productCatalog.HomeDelivery.ratePlans.Saturday],
+	] as const)(
+		'cancels %s before fulfilment without fetching invoices',
+		async (product, plan) => {
+			subscription = printSubscriptionFixture(product, plan, {
+				serviceStart: '2024-06-14',
+			});
+			const outcome = { type: 'immediate', willRefund: false };
+			const prediction = await preview();
+			expect(prediction.status).toBe(200);
+			expect(await prediction.json()).toEqual(outcome);
+			expect(calls).toHaveLength(2);
+			const result = await cancel();
+			expect(result.status).toBe(200);
+			expect(await result.json()).toEqual(outcome);
+			expectCancellationDate('2024-06-10');
+			expect(calls.some(({ path }) => path === '/v1/action/query')).toBe(false);
+			expect(startRefundWorkflow).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each([
+		{
+			product: 'GuardianWeeklyRestOfWorld',
+			plan: productCatalog.GuardianWeeklyRestOfWorld.ratePlans.MonthlyPlus,
+			gateway: 'PayPal Express',
+			amountDue: 10,
+			date: '2024-06-01',
+			trigger: 'Backdate-PaymentFailure',
+		},
+		{
+			product: 'NewspaperVoucher',
+			plan: productCatalog.NewspaperVoucher.ratePlans.Weekend,
+			gateway: 'PayPal Express',
+			amountDue: 10,
+			date: '2024-06-01',
+			trigger: 'Backdate-PaymentFailure',
+		},
+		{
+			product: 'GuardianWeeklyRestOfWorld',
+			plan: productCatalog.GuardianWeeklyRestOfWorld.ratePlans.MonthlyPlus,
+			gateway: 'GoCardless',
+			amountDue: 0,
+			date: '2024-07-01',
+			trigger: 'Check-DirectDebit',
+		},
+		{
+			product: 'SubscriptionCard',
+			plan: productCatalog.SubscriptionCard.ratePlans.Weekend,
+			gateway: 'GoCardless',
+			amountDue: 0,
+			date: '2024-07-01',
+			trigger: 'Check-DirectDebit',
+		},
+	] as const)(
+		'uses $trigger without requesting a cash refund for $product',
+		async ({ product, plan, gateway, amountDue, date, trigger }) => {
+			subscription = printSubscriptionFixture(product, plan);
+			paymentGateway = gateway;
+			balance = amountDue;
+			const outcome =
+				amountDue > 0
+					? { type: 'immediate', willRefund: false }
+					: { type: 'scheduled', accessEndDate: date };
+			const prediction = await preview();
+			expect(prediction.status).toBe(200);
+			expect(await prediction.json()).toEqual(outcome);
+			expect(calls).toHaveLength(4);
+			const result = await cancel();
+			expect(result.status).toBe(200);
+			expect(await result.json()).toEqual(outcome);
+			expectCancellationDate(date);
+			expect(startRefundWorkflow).toHaveBeenCalledWith(
+				expect.objectContaining({
+					cancellationEffectiveDate: date,
+					refundDue: false,
+				}),
+				{ product, trigger },
+			);
+		},
+	);
+
+	it('rejects fixed-term Guardian Weekly gifts without writes', async () => {
+		subscription = printSubscriptionFixture(
+			'GuardianWeeklyDomestic',
+			productCatalog.GuardianWeeklyDomestic.ratePlans.OneYearGift,
+		);
+		expect((await preview()).status).toBe(400);
+		expect((await cancel()).status).toBe(400);
+		expect(calls.every(({ method }) => method === 'GET')).toBe(true);
+	});
+
+	it.each([
+		['2024-06-10T11:00:00', 200],
+		['2024-06-10T13:00:00', 500],
+	] as const)(
+		'applies the bill-run cutoff for Guardian Weekly at %s',
+		async (time, status) => {
+			now.mockReturnValue(dayjs(time));
+			subscription = printSubscriptionFixture(
+				'GuardianWeeklyDomestic',
+				productCatalog.GuardianWeeklyDomestic.ratePlans.MonthlyPlus,
+				{ chargedThrough: '2024-06-10' },
+			);
+			paymentGateway = 'PayPal Express';
+			const prediction = await preview();
+			expect(prediction.status).toBe(status);
+			const result = await cancel();
+			expect(result.status).toBe(status);
+			if (status === 200) {
+				expect(await prediction.json()).toEqual({
+					type: 'scheduled',
+					accessEndDate: '2024-06-10',
+				});
+				expect(await result.json()).toEqual({
+					type: 'scheduled',
+					accessEndDate: '2024-06-10',
+				});
+				expectCancellationDate('2024-06-10');
+			} else {
+				expect(
+					calls.every(
+						({ method, path }) =>
+							method === 'GET' || path === '/v1/action/query',
+					),
+				).toBe(true);
+			}
+		},
+	);
 
 	it.each([
 		{
@@ -1511,13 +2063,21 @@ describe('Cancellation API execute', () => {
 		},
 	);
 
-	it('returns 500 on repeat execute without rewriting or resending', async () => {
+	it('returns 400 on repeat execute without rewriting or resending', async () => {
 		expect((await cancel()).status).toBe(200);
 		subscription.status = 'Cancelled';
 		const previousCallCount = calls.length;
-		expect((await cancel()).status).toBe(500);
-		expect(calls.slice(previousCallCount)).toHaveLength(2);
+		const response = await cancel();
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({
+			message: 'Subscription is already cancelled',
+		});
+		expect(calls.slice(previousCallCount).map(({ method }) => method)).toEqual([
+			'GET',
+			'GET',
+		]);
 		expect(sendEmail).toHaveBeenCalledTimes(1);
 		expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+		expect(errorLog).not.toHaveBeenCalled();
 	});
 });

@@ -18,6 +18,13 @@ const succeeded = (...results: Array<[number, object]>) =>
 		})),
 	);
 
+const notice = (outcome: string, email: object) => ({
+	outcome,
+	productName: 'Supporter Plus',
+	billingPeriod: 'Month',
+	email,
+});
+
 describe('summariseResults', () => {
 	const files: Record<string, string> = {
 		'2026-12-11/exec1/results/run1/manifest.json': JSON.stringify({
@@ -31,13 +38,19 @@ describe('summariseResults', () => {
 			},
 		}),
 		succeeded0: succeeded(
-			[14, { outcome: 'renewalReminder' }],
-			[7, { outcome: 'renewalReminder' }],
+			[14, notice('renewalReminder', { status: 'built' })],
+			[7, notice('renewalReminder', { status: 'failed', reason: '500' })],
 			[7, { outcome: 'notDue' }],
 			[7, { outcome: 'unsupported', reason: 'two rate plans' }],
 		),
 		succeeded1: succeeded(
-			[7, { outcome: 'endOfOffer' }],
+			[
+				7,
+				notice('endOfOffer', {
+					status: 'notBuilt',
+					reason: 'no email address',
+				}),
+			],
 			[7, { outcome: 'ineligible' }],
 			[0, { outcome: 'chargeNotBilling' }],
 			[7, { outcome: 'unsupported', reason: 'two rate plans' }],
@@ -50,6 +63,7 @@ describe('summariseResults', () => {
 	const empty = {
 		subscriptions: 0,
 		emails: { renewalReminder: 0, endOfOffer: 0, coolingOff: 0 },
+		emailData: { built: 0, notBuilt: {}, failed: 0 },
 		notDue: 0,
 		ineligible: 0,
 		unsupported: {},
@@ -83,6 +97,7 @@ describe('summariseResults', () => {
 					billingDate: '2026-12-25',
 					subscriptions: 1,
 					emails: { renewalReminder: 1, endOfOffer: 0, coolingOff: 0 },
+					emailData: { built: 1, notBuilt: {}, failed: 0 },
 				},
 				{
 					...empty,
@@ -90,6 +105,11 @@ describe('summariseResults', () => {
 					billingDate: '2026-12-18',
 					subscriptions: 6,
 					emails: { renewalReminder: 1, endOfOffer: 1, coolingOff: 0 },
+					emailData: {
+						built: 0,
+						notBuilt: { 'no email address': 1 },
+						failed: 1,
+					},
 					notDue: 1,
 					ineligible: 1,
 					unsupported: { 'two rate plans': 2 },

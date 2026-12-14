@@ -9,21 +9,38 @@ import {
 	decideNoticeTypeForSubscription,
 	reminderSubscriptionSchema,
 } from './processor/decideNoticeTypeForSubscription';
+import {
+	getInvoicedPayment,
+	getReminderAccount,
+	getUpcomingPayments,
+} from './processor/emailData';
+import type { EmailServices } from './processor/prepareEmail';
+import { prepareEmail } from './processor/prepareEmail';
 import type { Outcome } from './stepData';
-import { processorInputSchema } from './stepData';
+import { isNoticeOutcome, processorInputSchema } from './stepData';
 
 // Invoked by the state machine's map state, once per subscription and billing date
 export const handler = LambdaHandlerWithServices(
 	z.void(),
-	async (event: unknown, services: ProcessorServices): Promise<Outcome> => {
+	async (
+		event: unknown,
+		services: ProcessorServices & EmailServices,
+	): Promise<Outcome> => {
 		const input = processorInputSchema.parse(event);
 		logger.mutableAddContext(input.subscriptionNumber);
 		const subscription = await services.getSubscription(
 			input.subscriptionNumber,
 		);
-		return decideNoticeTypeForSubscription(subscription, input);
+		const outcome = decideNoticeTypeForSubscription(subscription, input);
+		if (!isNoticeOutcome(outcome)) {
+			return outcome;
+		}
+		return {
+			...outcome,
+			email: await prepareEmail(services, subscription, input, outcome),
+		};
 	},
-	async ({ stage }): Promise<ProcessorServices> => {
+	async ({ stage }): Promise<ProcessorServices & EmailServices> => {
 		const zuoraClient = await ZuoraClient.create(stage);
 		return {
 			getSubscription: (subscriptionNumber) =>
@@ -32,6 +49,17 @@ export const handler = LambdaHandlerWithServices(
 					subscriptionNumber,
 					reminderSubscriptionSchema,
 				),
+			getAccount: (accountNumber) =>
+				getReminderAccount(zuoraClient, accountNumber),
+			getUpcomingPayments: (accountNumber, subscriptionNumber, billingDate) =>
+				getUpcomingPayments(
+					zuoraClient,
+					accountNumber,
+					subscriptionNumber,
+					billingDate,
+				),
+			getInvoicedPayment: (subscriptionNumber, date) =>
+				getInvoicedPayment(zuoraClient, subscriptionNumber, date),
 		};
 	},
 	getCallerInfo(),

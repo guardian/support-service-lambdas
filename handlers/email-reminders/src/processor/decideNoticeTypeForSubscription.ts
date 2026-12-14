@@ -156,8 +156,12 @@ function toOutcome(classification: Classification): Outcome {
 	if (classification.status === 'unsupported') {
 		return { outcome: 'unsupported', reason: classification.reason };
 	}
+	if (classification.notice === 'none') {
+		return { outcome: 'notDue' };
+	}
 	return {
-		outcome:
-			classification.notice === 'none' ? 'notDue' : classification.notice,
+		outcome: classification.notice,
+		productName: classification.productName,
+		billingPeriod: classification.billingPeriod,
 	};
 }
