@@ -27,14 +27,18 @@ timing applies. Preview can decide
 unbilled trial and eligible cooling-off outcomes without fetching invoices.
 
 Preview and execute also support recurring Guardian Weekly Domestic and ROW,
-not legacy zones or fixed-term gifts. Before fulfilment, an unbilled subscription with no current plan
+Home Delivery, National Delivery, Paper Voucher, and Subscription Card.
+Legacy Weekly zones and fixed-term gifts are not supported. Before
+fulfilment, an unbilled subscription with no current plan
 cancels immediately. Otherwise cancellation follows the paid-through date
 or the shared payment-failure backdate, without an automatic cash refund.
-Manage Frontend continues to handle credit escalation and rollout eligibility.
+Manage Frontend continues to handle Guardian Weekly credit escalation.
+**The API does not check for outstanding paper credits and can cancel even
+when they exist.** Keep those cases with Customer Service at frontend cutover.
 
 Execute supports Recurring Contributions, Supporter Plus, recurring Digital
-Plus, Guardian Ad-Lite, recurring Guardian Weekly, and subscriptions with no
-current plan. It sends
+Plus, Guardian Ad-Lite, supported recurring print products, and subscriptions
+with no current plan. It sends
 confirmation emails and cancellation events after cancelling in Zuora. Eligible initial
 cooling-off cancellations backdate to the recorded qualifying date. Outside
 cooling-off, a payment-failure backdate can cancel immediately without a
@@ -130,7 +134,7 @@ do not need a key.
 
 A Step Functions state machine, `cancellation-api-refund-{stage}`, that settles
 the money after a subscription has been cancelled. After a confirmed RC,
-S+, D+, Ad-Lite or Guardian Weekly order, execute starts it for a payment-failure
+S+, D+, Ad-Lite or supported print order, execute starts it for a payment-failure
 backdate or if the latest
 posted positive invoice is less than 30 days old and the account's current
 gateway indicates Direct Debit. S+, D+ and Ad-Lite also start it when a cooling-off refund
