@@ -160,7 +160,7 @@ const buildChatMessage = (
 									text: 'Open in RRCP',
 									onClick: {
 										openLink: {
-											url: `${RRCP_URL}/inline1-tests/${test.test_name}`,
+											url: `${RRCP_URL}/inline1-tests/${encodeURIComponent(test.test_name)}`,
 										},
 									},
 								},
