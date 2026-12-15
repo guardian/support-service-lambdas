@@ -426,7 +426,7 @@ describe('Cancellation API preview', () => {
 				willRefund: false,
 			});
 			expect(logger.getMessage('test', 'preview')).toContain(
-				'A-S12345678 Contributor ',
+				'A-S12345678 Contributor ratePlan=Annual ',
 			);
 			expect(get).toHaveBeenNthCalledWith(
 				1,
@@ -918,7 +918,7 @@ describe('Cancellation API execute', () => {
 		subscription = withPauseDiscount(subscription);
 		expect((await cancel()).status).toBe(200);
 		expect(logger.getMessage('test', 'execute')).toContain(
-			'A-S12345678 Contributor ',
+			'A-S12345678 Contributor ratePlan=Annual ',
 		);
 		expect(currentSegmentReads).toBe(1);
 		expectCancellationDate('2024-07-01');
