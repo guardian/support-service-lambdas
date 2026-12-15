@@ -18,7 +18,7 @@ const billsOn = (billingDate: string, daysBefore: number) =>
 		? `(ChargedThroughDate = '${billingDate}' OR ProcessedThroughDate = '${billingDate}')`
 		: `ChargedThroughDate = '${billingDate}'`;
 
-// TODO:delete comment - Adding the Contributor filter here made the OR query exceed 20 minutes; filter after fetching.
+// Adding a predicate to exclude Contributors here made the query exceed 20 minutes so we filter them out after fetching.
 export const reminderQuery = (
 	billingDate: string,
 	{ daysBefore, annualOnly }: { daysBefore: number; annualOnly: boolean },
