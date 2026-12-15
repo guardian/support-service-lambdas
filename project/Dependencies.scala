@@ -45,7 +45,7 @@ object Dependencies {
 
   // GCP
   val googleBigQuery = "com.google.cloud" % "google-cloud-bigquery" % "2.71.0"
-  val grpcNettyOverride = "io.grpc" % "grpc-netty-shaded" % "1.82.0"
+  val grpcNettyOverride = "io.grpc" % "grpc-netty-shaded" % "1.82.4"
 
   // Cats
   val catsCore = "org.typelevel" %% "cats-core" % catsVersion
@@ -94,7 +94,7 @@ object Dependencies {
   val stripe = "com.stripe" % "stripe-java" % "29.1.0"
   val parallelCollections = "org.scala-lang.modules" %% "scala-parallel-collections" % "1.2.0"
   val commonsIO = "commons-io" % "commons-io" % "2.22.0"
-  val jodaTime = "joda-time" % "joda-time" % "2.14.2"
+  val jodaTime = "joda-time" % "joda-time" % "2.14.4"
   val typesafeConfig = "com.typesafe" % "config" % "1.4.9"
 
   // Testing
