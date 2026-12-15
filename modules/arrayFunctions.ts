@@ -230,6 +230,15 @@ export function flatten<T>(nested: T[][]): T[] {
 	return nested.flatMap((a) => a);
 }
 
+export const zip = <T, U>(
+	left: readonly T[],
+	right: readonly U[],
+): Array<[T, U]> =>
+	Array.from({ length: Math.min(left.length, right.length) }, (_, index) => [
+		left[index]!,
+		right[index]!,
+	]);
+
 export const zipAll = <T, U>(ts: T[], us: U[], defaultT: T, defaultU: U) => {
 	const length = Math.max(ts.length, us.length);
 	const zipped: Array<[T, U]> = [];

@@ -39,6 +39,7 @@ it.each([true, false])(
 				InvoiceId: 'previous',
 				ChargeDate: '2026-11-01T00:00:00',
 				ServiceStartDate: '2026-11-01',
+				ServiceEndDate: '2026-11-30',
 				ChargeAmount: 10,
 				TaxAmount: 0,
 			},
@@ -47,6 +48,7 @@ it.each([true, false])(
 				InvoiceId: 'latest',
 				ChargeDate: '2026-12-01T00:00:00',
 				ServiceStartDate: '2026-12-01',
+				ServiceEndDate: '2026-12-31',
 				ChargeAmount: 10,
 				TaxAmount: 0,
 			},
@@ -55,6 +57,7 @@ it.each([true, false])(
 				InvoiceId: 'oldest',
 				ChargeDate: '2026-10-01T00:00:00',
 				ServiceStartDate: '2026-10-01',
+				ServiceEndDate: '2026-10-31',
 				ChargeAmount: 10,
 				TaxAmount: 0,
 			},
@@ -63,6 +66,7 @@ it.each([true, false])(
 				InvoiceId: 'free',
 				ChargeDate: '2026-09-01T00:00:00',
 				ServiceStartDate: '2026-09-01',
+				ServiceEndDate: '2026-09-30',
 				ChargeAmount: 0,
 				TaxAmount: 0,
 			},
@@ -71,6 +75,7 @@ it.each([true, false])(
 				InvoiceId: 'credit',
 				ChargeDate: '2026-09-02T00:00:00',
 				ServiceStartDate: '2026-09-02',
+				ServiceEndDate: '2026-09-30',
 				ChargeAmount: -5,
 				TaxAmount: 0,
 			},
@@ -163,6 +168,7 @@ it('ignores zero-value and credit invoices when deciding payment failure and sel
 				InvoiceId: 'unpaid',
 				ChargeDate: '2026-12-01T00:00:00',
 				ServiceStartDate: '2026-12-01',
+				ServiceEndDate: '2026-12-31',
 				ChargeAmount: 10,
 				TaxAmount: 0,
 			}),
@@ -255,8 +261,8 @@ describe('Supporter Plus cancellation rule', () => {
 		},
 	);
 
-	it('rejects an S+ discount rate plan before applying cooling-off', () => {
-		expect(() =>
+	it('rejects an S+ discount rate plan before applying cooling-off', async () => {
+		await expect(
 			supporterPlus({
 				...context,
 				plan: {
@@ -269,7 +275,7 @@ describe('Supporter Plus cancellation rule', () => {
 				},
 				today,
 			}),
-		).toThrow('Cannot cancel a Supporter Plus discount rate plan');
+		).rejects.toThrow('Cannot cancel a Supporter Plus discount rate plan');
 	});
 });
 

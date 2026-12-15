@@ -36,6 +36,7 @@ const invoiceItem = (
 		InvoiceId,
 		ChargeDate,
 		ServiceStartDate: '2026-11-01',
+		ServiceEndDate: '2026-11-30',
 		ChargeAmount,
 		TaxAmount: 0,
 	});

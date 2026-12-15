@@ -60,7 +60,7 @@ function dmccaNotSupported<P extends ProductKey>(
 
 const cancellationCatalog = {
 	Contribution: dmccaNotSupported(contribution),
-	SupporterPlus: dmccaNotSupported(supporterPlus),
+	SupporterPlus: supporterPlus,
 	DigitalSubscription: dmccaNotSupported(digitalPlus),
 	GuardianAdLite: dmccaNotSupported(adLite),
 	GuardianWeeklyDomestic: dmccaNotSupported(printSubscription),
