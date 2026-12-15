@@ -18,7 +18,7 @@ const billsOn = (billingDate: string, daysBefore: number) =>
 		? `(ChargedThroughDate = '${billingDate}' OR ProcessedThroughDate = '${billingDate}')`
 		: `ChargedThroughDate = '${billingDate}'`;
 
-// Every charge billing on the date; a subscription has a row per charge, so the results are deduplicated afterwards
+// TODO:delete comment - Adding the Contributor filter here made the OR query exceed 20 minutes; filter after fetching.
 export const reminderQuery = (
 	billingDate: string,
 	{ daysBefore, annualOnly }: { daysBefore: number; annualOnly: boolean },

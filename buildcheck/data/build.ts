@@ -1124,6 +1124,7 @@ const emailReminders: HandlerDefinition = {
 		'src/indexSummarise.ts',
 	],
 	dependencies: {
+		...dep['csv-parse'],
 		...dep.dayjs,
 		...dep.zod,
 	},

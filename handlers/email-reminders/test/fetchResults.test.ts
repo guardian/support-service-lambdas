@@ -34,6 +34,25 @@ describe('parseSubscriptions', () => {
 		).toThrow('unexpected query result columns');
 	});
 
+	it('handles quoted newlines and escaped quotes in product names', () => {
+		expect(
+			parseSubscriptions(
+				'Subscription.Name,Account.AccountNumber,Product.Name\n' +
+					'A-S00000001,A00000001,"Product, with ""quotes""\nand a newline"',
+			),
+		).toEqual([
+			{ subscriptionNumber: 'A-S00000001', accountNumber: 'A00000001' },
+		]);
+	});
+
+	it('rejects malformed CSV', () => {
+		expect(() =>
+			parseSubscriptions(
+				'Subscription.Name,Account.AccountNumber,Product.Name\nA-S1,A1,"unfinished',
+			),
+		).toThrow();
+	});
+
 	it('fails when a row is missing its product name', () => {
 		expect(() =>
 			parseSubscriptions(
