@@ -54,7 +54,9 @@ export async function getPaymentBasedCancellationTiming(
 		effectiveDate: getPaidPeriodEnd(charges, now),
 		inPaymentFailure: false,
 	};
-	const [latestInvoice] = recentInvoices.postedInvoices;
+	const latestInvoice = recentInvoices.postedInvoices.find(
+		({ subscriptionAmountPence }) => subscriptionAmountPence > 0,
+	);
 	if (
 		latestInvoice === undefined ||
 		!isDirectDebitPaymentMethod(paymentMethodFromGateway(gateway))
@@ -93,8 +95,9 @@ export function findUnpaidInvoiceId(
 	now: Dayjs,
 ) {
 	const unpaid = consecutiveFailures(
-		postedInvoices.filter(({ invoiceDate }) =>
-			isInSettlementWindow(invoiceDate, now),
+		postedInvoices.filter(
+			({ invoiceDate, subscriptionAmountPence }) =>
+				subscriptionAmountPence > 0 && isInSettlementWindow(invoiceDate, now),
 		),
 		({ balance }) => balance > 0,
 	);

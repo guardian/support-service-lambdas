@@ -65,6 +65,15 @@ whether to start the workflow.
 | Generated OpenAPI        | `/openapi.json`                                            |
 | Interactive API explorer | `/explorer`                                                |
 
+Preview and execute accept an optional `applyDmccaRules` boolean in the JSON
+body. During rollout, send `true` to opt in only for products enabled in the
+cancellation catalogue. Send the same value to both endpoints. No products
+are enabled yet, so an explicit opt-in for a current product returns 400.
+If there's no current plan, cancellation is immediate without a refund,
+regardless of the flag.
+Omission or `false` preserves existing eligibility, and existing acquisition
+and switch rules are not gated.
+
 The explorer and OpenAPI contract are public. API Gateway validates API keys for
 operations; the app validates the request shape. When `x-identity-id` is supplied,
 preview verifies ownership; omission is reserved for trusted CSR/admin callers.

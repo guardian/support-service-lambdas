@@ -83,7 +83,9 @@ it('selects the net switch invoice rather than the gross cancellation credit in 
 			today,
 		);
 		const upgrade = getIfDefined(
-			summary.postedInvoices[0],
+			summary.postedInvoices.find(
+				({ subscriptionAmountPence }) => subscriptionAmountPence > 0,
+			),
 			'No upgrade invoice',
 		);
 		expect(upgrade.id).not.toBe(fixture.invoice.id);

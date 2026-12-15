@@ -125,9 +125,10 @@ export async function checkPaymentSettlement(
 	);
 	const { postedInvoices, subscriptionInvoiceItems: items } = summary;
 	const inScope = postedInvoices.filter(
-		({ invoiceDate }) =>
-			isInSettlementWindow(invoiceDate, requestedOn) ||
-			invoiceDate.isAfter(requestedOn, 'day'),
+		({ invoiceDate, subscriptionAmountPence }) =>
+			subscriptionAmountPence > 0 &&
+			(isInSettlementWindow(invoiceDate, requestedOn) ||
+				invoiceDate.isAfter(requestedOn, 'day')),
 	);
 	await assertInvoicesOnlyForSubscription(
 		client,

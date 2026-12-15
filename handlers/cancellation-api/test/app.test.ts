@@ -180,14 +180,14 @@ function withPauseDiscount(subscription: ZuoraSubscription): ZuoraSubscription {
 	};
 }
 
-function preview(identityId?: string) {
+function preview(identityId?: string, applyDmccaRules?: boolean) {
 	return app.request('/subscriptions/A-S12345678/preview-cancellation', {
 		method: 'POST',
 		headers: {
 			...headers,
 			...(identityId === undefined ? {} : { 'x-identity-id': identityId }),
 		},
-		body: '{}',
+		body: JSON.stringify({ applyDmccaRules }),
 	});
 }
 
@@ -254,6 +254,11 @@ function invoiceItem(InvoiceId: string, ChargeDate: string, ChargeAmount = 10) {
 		ChargeDate,
 		ChargeAmount,
 		TaxAmount: 0,
+		ServiceStartDate: ChargeDate.slice(0, 10),
+		ServiceEndDate: dayjs(ChargeDate.slice(0, 10))
+			.add(1, 'month')
+			.subtract(1, 'day')
+			.format('YYYY-MM-DD'),
 	};
 }
 
@@ -635,7 +640,7 @@ describe('Cancellation API preview', () => {
 			expect(post.mock.calls[1]?.[1]).toContain(
 				"Id = 'older' and Status = 'Posted'",
 			);
-			expect(post.mock.calls[1]?.[1]).not.toContain("Id = 'free'");
+			expect(post.mock.calls[1]?.[1]).toContain("Id = 'free'");
 			expect(fetch).not.toHaveBeenCalled();
 			expect(sendEmail).not.toHaveBeenCalled();
 			expect(publishCancellationEvent).not.toHaveBeenCalled();
@@ -1230,9 +1235,10 @@ describe('Cancellation API execute', () => {
 		expect((await cancel()).status).toBe(200);
 		expect(currentSegmentReads).toBe(1);
 		expectCancellationDate('2024-07-01');
+		expect(startRefundWorkflow).not.toHaveBeenCalled();
 		expect(
 			calls.filter(({ path }) => path === '/v1/action/query'),
-		).toHaveLength(1);
+		).toHaveLength(2);
 	});
 
 	it('propagates a failed current-segment read without mutations or notifications', async () => {
@@ -1537,6 +1543,52 @@ describe('Cancellation API execute', () => {
 							: 'Digital Plus',
 			});
 			expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+		},
+	);
+
+	it('cancels immediately without a refund when DMCCA is requested with no current plan', async () => {
+		subscription.ratePlans = [];
+		const expected = { type: 'immediate', willRefund: false };
+
+		const prediction = await preview(undefined, true);
+		expect(prediction.status).toBe(200);
+		expect(await prediction.json()).toEqual(expected);
+
+		const result = await cancel({ reason: 'mma_other', applyDmccaRules: true });
+		expect(result.status).toBe(200);
+		expect(await result.json()).toEqual(expected);
+		expectCancellationDate('2024-06-10');
+		expect(calls.some(({ path }) => path === '/v1/action/query')).toBe(false);
+		expect(startRefundWorkflow).not.toHaveBeenCalled();
+	});
+
+	it.each(['DigitalSubscription', 'GuardianAdLite'] as const)(
+		'rejects DMCCA opt-in for %s without invoice reads or writes',
+		async (product) => {
+			subscription = digitalSubscription({
+				productKey: product,
+				acquisitionDate: '2024-05-27',
+				lastPlanAddedDate: '2024-05-27',
+			});
+			const expected = {
+				message: `DMCCA rules are not supported for ${product}`,
+			};
+			const prediction = await preview(undefined, true);
+			expect(prediction.status).toBe(400);
+			expect(await prediction.json()).toEqual(expected);
+			const result = await cancel({
+				reason: 'mma_other',
+				applyDmccaRules: true,
+			});
+			expect(result.status).toBe(400);
+			expect(await result.json()).toEqual(expected);
+			expect(calls.map(({ method }) => method)).toEqual([
+				'GET',
+				'GET',
+				'GET',
+				'GET',
+			]);
+			expect(startRefundWorkflow).not.toHaveBeenCalled();
 		},
 	);
 

@@ -21,6 +21,8 @@ export async function getUnpaidInvoiceIds(
 	return records.filter(({ Balance }) => Balance > 0).map(({ Id }) => Id);
 }
 
+export const maxPostedInvoiceIdsPerQuery = 100;
+
 export async function getPostedInvoiceBalances(
 	zuoraClient: ZuoraClient,
 	invoiceIds: string[],
@@ -28,7 +30,7 @@ export async function getPostedInvoiceBalances(
 	if (invoiceIds.length === 0) {
 		return [];
 	}
-	if (invoiceIds.length > 100) {
+	if (invoiceIds.length > maxPostedInvoiceIdsPerQuery) {
 		throw new Error('Too many invoice IDs for a single posted-invoice query');
 	}
 	const filters = invoiceIds.map(

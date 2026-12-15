@@ -18,6 +18,7 @@ const record = (ChargeAmount: number, TaxAmount: number) => ({
 	Id: 'item-1',
 	InvoiceId: 'invoice-1',
 	ChargeDate: '2026-11-01T00:00:00.000Z',
+	ServiceStartDate: '2026-11-01',
 	ChargeAmount,
 	TaxAmount,
 });
@@ -53,5 +54,15 @@ describe('getSubscriptionInvoiceItems', () => {
 		).rejects.toThrow(
 			new PermanentError('0.001 is not a whole number of pence'),
 		);
+	});
+
+	it('rejects an invoice item without ServiceStartDate', async () => {
+		jest
+			.mocked(doQueryWithPageLimit)
+			.mockResolvedValue([{ ...record(10, 0), ServiceStartDate: undefined }]);
+
+		await expect(
+			getSubscriptionInvoiceItems(zuoraClient, subscriptionNumber, today),
+		).rejects.toThrow('ServiceStartDate');
 	});
 });

@@ -21,8 +21,50 @@ import { getPaidPeriodEnd } from '../src/cancel/paymentBasedCancellationTiming';
 const now = dayjs('2026-12-02T14:00:00');
 const today = now.startOf('day');
 
+it('looks up all posted invoice headers when zero-value invoices cross the per-query limit', async () => {
+	const client = new ZuoraClient({
+		getAuthorisation: () =>
+			Promise.reject(new Error('Unexpected Zuora request')),
+	});
+	const items = Array.from({ length: 101 }, (_, index) => ({
+		Id: `item-${index}`,
+		InvoiceId: `invoice-${index}`,
+		ChargeDate: '2026-12-01T00:00:00',
+		ServiceStartDate: '2026-12-01',
+		ChargeAmount: index === 100 ? 0 : 10,
+		TaxAmount: 0,
+	}));
+	const post = jest.spyOn(client, 'post').mockResolvedValueOnce({
+		done: true,
+		records: items,
+	});
+	for (const batch of [items.slice(0, 100), items.slice(100)]) {
+		post.mockResolvedValueOnce({
+			done: true,
+			records: batch.map(({ InvoiceId, ChargeAmount }) => ({
+				Id: InvoiceId,
+				Amount: ChargeAmount,
+				Balance: 0,
+				InvoiceDate: dayjs('2026-12-01'),
+			})),
+		});
+	}
+	const summary = await getRecentInvoiceSummary(
+		client,
+		subscriptionNumberSchema.parse('A-S123'),
+		today,
+	);
+	expect(summary.postedInvoices).toHaveLength(101);
+	expect(summary.postedInvoices.at(-1)).toMatchObject({
+		id: 'invoice-100',
+		subscriptionAmountPence: 0,
+	});
+	expect(post.mock.calls[1]?.[1]).not.toContain("Id = 'invoice-100'");
+	expect(post.mock.calls[2]?.[1]).toContain("Id = 'invoice-100'");
+});
+
 it.each([true, false])(
-	'returns posted positive invoices newest first (posted: %s)',
+	'returns posted invoices newest first with subscription amounts (posted: %s)',
 	async (hasPostedInvoices) => {
 		const client = new ZuoraClient({
 			getAuthorisation: () =>
@@ -111,11 +153,16 @@ it.each([true, false])(
 				ChargeAmount: item.ChargeAmount * 100,
 			})),
 			postedInvoices: hasPostedInvoices
-				? [{ id: 'latest' }, { id: 'previous' }, { id: 'oldest' }]
+				? [
+						{ id: 'latest', subscriptionAmountPence: 1000 },
+						{ id: 'previous', subscriptionAmountPence: 1000 },
+						{ id: 'oldest', subscriptionAmountPence: 1000 },
+						{ id: 'free', amount: 10, balance: 10, subscriptionAmountPence: 0 },
+					]
 				: [],
 		});
 		expect(post).toHaveBeenCalledTimes(2);
-		expect(post.mock.calls[1]?.[1]).not.toContain("Id = 'free'");
+		expect(post.mock.calls[1]?.[1]).toContain("Id = 'free'");
 	},
 );
 
@@ -129,6 +176,7 @@ describe('Supporter Plus cancellation rule', () => {
 	const context = {
 		subscription,
 		account: zuoraAccountSchema.parse(accountJson),
+		applyDmccaRules: false,
 		recentInvoices: new Lazy<never>(
 			() => Promise.reject(new Error('Unexpected invoice lookup')),
 			undefined,

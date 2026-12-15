@@ -8,8 +8,13 @@ import switchedSubJson from './fixtures/switchedSubInvoiceItems.json';
 import taxedSubJson from './fixtures/taxedSubInvoiceItems.json';
 import taxedSwitchedSubJson from './fixtures/taxedSwitchedSubInvoiceItems.json';
 
-const parseItems = ({ records }: { records: unknown[] }) =>
-	z.array(subscriptionInvoiceItemSchema).parse(records);
+const parseItems = ({ records }: { records: Array<{ ChargeDate: string }> }) =>
+	z.array(subscriptionInvoiceItemSchema).parse(
+		records.map((item) => ({
+			ServiceStartDate: item.ChargeDate.slice(0, 10),
+			...item,
+		})),
+	);
 const amountChangedSub = parseItems(amountChangedSubJson);
 const discountedSub = parseItems(discountedSubJson);
 const standardSub = parseItems(standardSubJson);
