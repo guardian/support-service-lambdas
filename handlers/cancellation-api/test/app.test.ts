@@ -1260,22 +1260,41 @@ describe('Cancellation API execute', () => {
 		expectCancellationDate('2024-07-01');
 	});
 
-	it.each(['Recurring Contribution', 'no current plan'])(
-		'requires a reason for %s before invoice lookups or writes',
-		async (scenario) => {
-			if (scenario === 'no current plan') {
-				subscription.ratePlans = [];
-			}
-			const response = await cancel({});
-			expect(response.status).toBe(400);
-			expect(await response.json()).toEqual({
-				message: 'Cancellation reason is required',
+	it.each(['GuardianAdLite', 'DigitalSubscription'] as const)(
+		'cancels a %s trial with no current plan without requiring a reason',
+		async (productKey) => {
+			subscription = digitalSubscription({
+				productKey,
+				acquisitionDate: '2024-05-27',
+				acceptanceDate: '2024-06-11',
+				lastPlanAddedDate: '2024-05-27',
 			});
-			expect(calls.map(({ method }) => method)).toEqual(['GET', 'GET']);
-			expect(sendEmail).not.toHaveBeenCalled();
-			expect(publishCancellationEvent).not.toHaveBeenCalled();
+			const response = await cancel({});
+			expect(response.status).toBe(200);
+			expect(await response.json()).toEqual({
+				type: 'immediate',
+				willRefund: false,
+			});
+			expect(
+				calls.find(
+					({ path, method }) =>
+						path === '/v1/subscriptions/A-S12345678' && method === 'PUT',
+				)?.body,
+			).toEqual({ CancellationReason__c: 'Customer' });
+			expectCancellationDate('2024-06-10');
 		},
 	);
+
+	it('requires a reason for a current Recurring Contribution before invoice lookups or writes', async () => {
+		const response = await cancel({});
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({
+			message: 'Cancellation reason is required',
+		});
+		expect(calls.map(({ method }) => method)).toEqual(['GET', 'GET']);
+		expect(sendEmail).not.toHaveBeenCalled();
+		expect(publishCancellationEvent).not.toHaveBeenCalled();
+	});
 
 	it.each([{ reason: null }, { reason: '' }, { reason: '  ' }])(
 		'rejects invalid reason %j without looking up customer data',

@@ -62,6 +62,7 @@ export function getCancellationDecision<P extends ProductKey>(
 			customerOutcome: { type: 'immediate', willRefund: false },
 			zuoraTiming: { type: 'cancelToday' },
 			emailProductType: 'Subscription',
+			requireReason: false,
 		};
 	}
 	const { productKey } = plan;
