@@ -7,6 +7,7 @@ import { getOrder } from '@modules/zuora/orders/getOrder';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getRecentInvoiceSummary } from '../../cancel/getRecentInvoiceSummary';
 import { isInSettlementWindow } from '../consecutiveFailures';
+import { hasPositiveInvoiceAmount } from '../money';
 import {
 	getPaymentSettlementStatus,
 	type PaymentSettlementStatus,
@@ -124,12 +125,13 @@ export async function checkPaymentSettlement(
 		requestedOn,
 	);
 	const { postedInvoices, subscriptionInvoiceItems: items } = summary;
-	const inScope = postedInvoices.filter(
-		({ invoiceDate, subscriptionAmountPence }) =>
-			subscriptionAmountPence > 0 &&
-			(isInSettlementWindow(invoiceDate, requestedOn) ||
-				invoiceDate.isAfter(requestedOn, 'day')),
-	);
+	const inScope = postedInvoices
+		.filter(hasPositiveInvoiceAmount)
+		.filter(
+			({ invoiceDate }) =>
+				isInSettlementWindow(invoiceDate, requestedOn) ||
+				invoiceDate.isAfter(requestedOn, 'day'),
+		);
 	await assertInvoicesOnlyForSubscription(
 		client,
 		[

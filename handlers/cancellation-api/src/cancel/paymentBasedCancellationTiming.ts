@@ -12,6 +12,7 @@ import {
 	consecutiveFailures,
 	isInSettlementWindow,
 } from '../refund/consecutiveFailures';
+import { hasPositiveInvoiceAmount } from '../refund/money';
 import { getInvoiceServiceStartDate } from '../refund/zuora/invoiceServiceStartDate';
 import type { RecentInvoiceSummary } from './getRecentInvoiceSummary';
 import type { WorkflowTrigger } from './startRefundWorkflow';
@@ -55,7 +56,7 @@ export async function getPaymentBasedCancellationTiming(
 		inPaymentFailure: false,
 	};
 	const latestInvoice = recentInvoices.postedInvoices.find(
-		({ subscriptionAmountPence }) => subscriptionAmountPence > 0,
+		hasPositiveInvoiceAmount,
 	);
 	if (
 		latestInvoice === undefined ||
@@ -95,10 +96,9 @@ export function findUnpaidInvoiceId(
 	now: Dayjs,
 ) {
 	const unpaid = consecutiveFailures(
-		postedInvoices.filter(
-			({ invoiceDate, subscriptionAmountPence }) =>
-				subscriptionAmountPence > 0 && isInSettlementWindow(invoiceDate, now),
-		),
+		postedInvoices
+			.filter(hasPositiveInvoiceAmount)
+			.filter(({ invoiceDate }) => isInSettlementWindow(invoiceDate, now)),
 		({ balance }) => balance > 0,
 	);
 	if (unpaid === undefined) {

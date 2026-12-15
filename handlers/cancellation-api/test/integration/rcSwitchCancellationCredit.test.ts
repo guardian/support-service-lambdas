@@ -14,6 +14,7 @@ import { singleTriggerDate } from '@modules/zuora/orders/orderActions';
 import { executeOrderRequest } from '@modules/zuora/orders/orderRequests';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getRecentInvoiceSummary } from '../../src/cancel/getRecentInvoiceSummary';
+import { hasPositiveInvoiceAmount } from '../../src/refund/money';
 import { selectRefundInvoiceIds } from '../../src/refund/reconciliationPlan';
 import { generateAndPostNegativeInvoice } from '../../src/refund/zuora/negativeInvoice';
 import { createTestContext } from './helpers/testContext';
@@ -83,9 +84,7 @@ it('selects the net switch invoice rather than the gross cancellation credit in 
 			today,
 		);
 		const upgrade = getIfDefined(
-			summary.postedInvoices.find(
-				({ subscriptionAmountPence }) => subscriptionAmountPence > 0,
-			),
+			summary.postedInvoices.find(hasPositiveInvoiceAmount),
 			'No upgrade invoice',
 		);
 		expect(upgrade.id).not.toBe(fixture.invoice.id);

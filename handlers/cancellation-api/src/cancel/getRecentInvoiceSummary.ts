@@ -2,7 +2,7 @@ import type { Dayjs } from 'dayjs';
 import { chunkArray } from '@modules/arrayFunctions';
 import type { SubscriptionNumber } from '@modules/zuora/identifiers';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
-import { groupByInvoice, invoiceTotalPence } from '../refund/refundAmount';
+import { groupByInvoice } from '../refund/refundAmount';
 import { getSubscriptionInvoiceItems } from '../refund/zuora/subscriptionInvoiceItems';
 import {
 	getPostedInvoiceBalances,
@@ -19,13 +19,7 @@ export async function getRecentInvoiceSummary(
 		subscriptionNumber,
 		now,
 	);
-	const invoices = groupByInvoice(subscriptionInvoiceItems)
-		.map((invoice) => ({
-			invoiceId: invoice.invoiceId,
-			chargeDate: invoice.chargeDate,
-			subscriptionAmountPence: invoiceTotalPence(invoice),
-		}))
-		.filter(({ subscriptionAmountPence }) => subscriptionAmountPence >= 0);
+	const invoices = groupByInvoice(subscriptionInvoiceItems);
 	const posted = (
 		await Promise.all(
 			chunkArray(
@@ -47,11 +41,9 @@ export async function getRecentInvoiceSummary(
 	);
 	const postedInvoices = invoices
 		.toSorted((a, b) => b.chargeDate - a.chargeDate)
-		.flatMap(({ invoiceId, subscriptionAmountPence }) => {
+		.flatMap(({ invoiceId }) => {
 			const invoice = postedById.get(invoiceId);
-			return invoice === undefined
-				? []
-				: [{ ...invoice, subscriptionAmountPence }];
+			return invoice === undefined ? [] : [invoice];
 		});
 	return {
 		subscriptionInvoiceItems,

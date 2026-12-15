@@ -56,6 +56,9 @@ export async function cancelHandler(
 	const now = services.now();
 	const today = now.startOf('day');
 	const plan = getCurrentCancellationPlan(services, subscription, today);
+	if (plan !== undefined) {
+		logger.mutableAddContext(plan.productName);
+	}
 	const subscriptionNumber = request.params.subscriptionNumber;
 	const applyDmccaRules = request.body.applyDmccaRules === true;
 	const recentInvoices = new Lazy(

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { consecutiveFailures } from './consecutiveFailures';
-import { toPence } from './money';
+import { hasPositiveInvoiceAmount, toPence } from './money';
 import { PermanentError } from './permanentError';
 import type { SubscriptionInvoiceItem } from './subscriptionInvoiceItem';
 
@@ -12,13 +12,11 @@ export function selectRefundInvoiceIds(
 		postedInvoices,
 		subscriptionInvoiceItems,
 	}: {
-		postedInvoices: Array<{ id: string; subscriptionAmountPence: number }>;
+		postedInvoices: Array<{ id: string; amount: number }>;
 		subscriptionInvoiceItems: SubscriptionInvoiceItem[];
 	},
 ): string[] {
-	const positiveInvoices = postedInvoices.filter(
-		({ subscriptionAmountPence }) => subscriptionAmountPence > 0,
-	);
+	const positiveInvoices = postedInvoices.filter(hasPositiveInvoiceAmount);
 	const invoiceIds = positiveInvoices
 		.filter(
 			({ id }) => serviceStart(subscriptionInvoiceItems, id) >= effectiveDate,

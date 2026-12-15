@@ -305,7 +305,7 @@ it('checks ownership before disabling AutoPay anywhere in the window', async () 
 
 const refundInput = { ...input, refundDue: true, negativeInvoiceId: 'credit' };
 
-it('ignores a shared invoice with a zero subscription amount during settlement and refund selection', async () => {
+it('blocks settlement on a positive shared invoice even if this subscription nets to zero', async () => {
 	invoices(
 		[
 			item('latest', latestPeriod, 12),
@@ -316,12 +316,11 @@ it('ignores a shared invoice with a zero subscription amount during settlement a
 		'free',
 	);
 
-	const result = await checkPaymentSettlement(client, refundInput);
-
-	expect(result.refundInvoiceIds).toEqual(['latest']);
-	expect(disableInvoiceAutoPay).toHaveBeenCalledTimes(1);
-	expect(disableInvoiceAutoPay).toHaveBeenCalledWith(client, 'latest');
-	expect(getLatestInvoicePayment).toHaveBeenCalledTimes(1);
+	await expect(checkPaymentSettlement(client, refundInput)).rejects.toThrow(
+		'from other subscriptions',
+	);
+	expect(disableInvoiceAutoPay).not.toHaveBeenCalled();
+	expect(getLatestInvoicePayment).not.toHaveBeenCalled();
 });
 
 async function planObservedRefund(cancellationEffectiveDate = latestPeriod) {

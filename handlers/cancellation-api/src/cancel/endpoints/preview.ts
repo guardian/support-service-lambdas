@@ -1,6 +1,7 @@
 import { createRoute, defineOpenAPIRoute, z } from '@hono/zod-openapi';
 import { ValidationError } from '@modules/errors';
 import { Lazy } from '@modules/lazy';
+import { logger } from '@modules/logger/logger';
 import {
 	type JsonRequest,
 	withJsonHandler,
@@ -37,6 +38,9 @@ export async function previewHandler(
 	const now = services.now();
 	const today = now.startOf('day');
 	const plan = getCurrentCancellationPlan(services, subscription, today);
+	if (plan !== undefined) {
+		logger.mutableAddContext(plan.productName);
+	}
 	const subscriptionNumber = request.params.subscriptionNumber;
 	const applyDmccaRules = request.body.applyDmccaRules === true;
 	const recentInvoices = new Lazy(
