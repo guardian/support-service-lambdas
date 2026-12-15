@@ -18,12 +18,12 @@ const billsOn = (billingDate: string, daysBefore: number) =>
 		? `(ChargedThroughDate = '${billingDate}' OR ProcessedThroughDate = '${billingDate}')`
 		: `ChargedThroughDate = '${billingDate}'`;
 
-// Every charge billing on the date; a subscription has a row per charge, so the results are deduplicated afterwards
+// Adding a predicate to exclude Contributors here made the query exceed 20 minutes so we filter them out after fetching.
 export const reminderQuery = (
 	billingDate: string,
 	{ daysBefore, annualOnly }: { daysBefore: number; annualOnly: boolean },
 ) =>
-	`SELECT Subscription.Name, Account.AccountNumber FROM RatePlanCharge WHERE ${billsOn(billingDate, daysBefore)} AND Product.Name != 'Contributor'${annualOnly ? " AND BillingPeriod = 'Annual'" : ''} AND Subscription.Status = 'Active' AND Subscription.AutoRenew = true AND BillToContact.Country = 'United Kingdom'`;
+	`SELECT Subscription.Name, Account.AccountNumber, Product.Name FROM RatePlanCharge WHERE ${billsOn(billingDate, daysBefore)}${annualOnly ? " AND BillingPeriod = 'Annual'" : ''} AND Subscription.Status = 'Active' AND Subscription.AutoRenew = true AND (Account.Currency = 'GBP' OR SoldToContact.Country = 'United Kingdom' OR BillToContact.Country = 'United Kingdom')`;
 
 export async function queryZuora(
 	input: QueryInput,

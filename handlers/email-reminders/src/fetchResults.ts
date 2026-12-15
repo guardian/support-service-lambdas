@@ -1,3 +1,5 @@
+import { parse } from 'csv-parse/sync';
+import { z } from 'zod';
 import { logger } from '@modules/logger/logger';
 import type { BatchQueryJob } from '@modules/zuora/batchQuery';
 import { queryName } from './queryZuora';
@@ -58,22 +60,39 @@ export async function fetchResults(
 	return { date, folder, key, count: items.length };
 }
 
-const unquote = (value: string) => value.trim().replace(/^"(.*)"$/, '$1');
+const csvRowsSchema = z.array(z.array(z.string()));
 
 // The query returns a row per charge, so a subscription can appear several times
 export function parseSubscriptions(csv: string): QueryRow[] {
-	const [header, ...rows] = csv
-		.split(/\r?\n/)
-		.filter((line) => line.trim() !== '');
-	const columns = (header ?? '').split(',').map(unquote);
+	const [header, ...rows] = csvRowsSchema.parse(
+		parse(csv, {
+			relax_column_count: true,
+			skip_empty_lines: true,
+			trim: true,
+		}),
+	);
+	const columns = header ?? [];
 	const subscriptionColumn = columns.indexOf('Subscription.Name');
 	const accountColumn = columns.indexOf('Account.AccountNumber');
-	if (subscriptionColumn === -1 || accountColumn === -1) {
-		throw new Error(`unexpected query result columns: ${header}`);
+	const productColumn = columns.indexOf('Product.Name');
+	if (
+		subscriptionColumn === -1 ||
+		accountColumn === -1 ||
+		productColumn === -1
+	) {
+		throw new Error(`unexpected query result columns: ${columns.join(',')}`);
 	}
 	const bySubscription = new Map<string, QueryRow>();
-	for (const row of rows) {
-		const values = row.split(',').map(unquote);
+	for (const values of rows) {
+		const productName = values[productColumn];
+		if (values.length !== columns.length || !productName) {
+			throw new Error(
+				'unexpected query result row: missing or invalid product',
+			);
+		}
+		if (productName === 'Contributor') {
+			continue;
+		}
 		const item = queryRowSchema.parse({
 			subscriptionNumber: values[subscriptionColumn],
 			accountNumber: values[accountColumn],

@@ -18,6 +18,7 @@
   "NOTICE1": "MANAGED FILE: to push changes see buildcheck/README.md - template: buildcheck/data/templates/handler/package.json.ts",
   "NOTICE2": "all dependencies are defined in buildcheck/data/build.ts",
   "dependencies": {
+    "csv-parse": "5.6.0",
     "dayjs": "1.11.21",
     "zod": "4.4.3",
     "aws": "workspace:*",

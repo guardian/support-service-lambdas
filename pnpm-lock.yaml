@@ -335,6 +335,9 @@ importers:
       cancellations:
         specifier: workspace:*
         version: link:../../modules/cancellations
+      csv-parse:
+        specifier: 5.6.0
+        version: 5.6.0
       dayjs:
         specifier: 1.11.21
         version: 1.11.21
