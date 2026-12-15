@@ -113,6 +113,15 @@ export class SlotSpend extends GuStack {
 		channelTestsTable.grantReadWriteData(updateLambda);
 		slotSpendTable.grantWriteData(updateLambda);
 		auditTable.grantWriteData(updateLambda);
+		updateLambda.addToRolePolicy(
+			new PolicyStatement({
+				effect: Effect.ALLOW,
+				actions: ['ssm:GetParameter'],
+				resources: [
+					`arn:aws:ssm:${this.region}:${this.account}:parameter/${appName}/${this.stage}/google-chat-webhook-url`,
+				],
+			}),
+		);
 
 		const getTestsTask = new LambdaInvoke(this, 'GetTests', {
 			lambdaFunction: getTestsLambda,
