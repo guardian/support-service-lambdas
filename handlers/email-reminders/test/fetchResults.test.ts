@@ -9,10 +9,13 @@ import {
 describe('parseSubscriptions', () => {
 	it('returns one item per subscription', () => {
 		const csv = [
-			'Subscription.Name,Account.AccountNumber',
-			'A-S00000001,A00000001',
-			'A-S00000002,A00000002',
-			'A-S00000001,A00000001',
+			'Subscription.Name,Account.AccountNumber,Product.Name',
+			'A-S00000001,A00000001,Contributor',
+			'A-S00000001,A00000001,Supporter Plus',
+			'A-S00000001,A00000001,Supporter Plus',
+			'A-S00000002,A00000002,"Product, with comma"',
+			'A-S00000001,A00000001,"Contributor"',
+			'A-S00000003,A00000003,Contributor',
 			'',
 		].join('\r\n');
 
@@ -26,6 +29,17 @@ describe('parseSubscriptions', () => {
 		expect(() => parseSubscriptions('Name,AccountNumber\nA-S1,A1')).toThrow(
 			'unexpected query result columns',
 		);
+		expect(() =>
+			parseSubscriptions('Subscription.Name,Account.AccountNumber\nA-S1,A1'),
+		).toThrow('unexpected query result columns');
+	});
+
+	it('fails when a row is missing its product name', () => {
+		expect(() =>
+			parseSubscriptions(
+				'Subscription.Name,Account.AccountNumber,Product.Name\nA-S1,A1,',
+			),
+		).toThrow('unexpected query result row');
 	});
 });
 
@@ -41,11 +55,11 @@ describe('fetchResults', () => {
 			Promise.resolve({ id: 'job1', batches: [], ...job } as BatchQueryJob),
 		getFile: (fileId: string) =>
 			Promise.resolve(
-				'Subscription.Name,Account.AccountNumber\n' +
+				'Subscription.Name,Account.AccountNumber,Product.Name\n' +
 					(fileId === 'file7'
-						? 'A-S00000001,A00000001\nA-S00000001,A00000001'
+						? 'A-S00000001,A00000001,Supporter Plus\nA-S00000001,A00000001,Contributor'
 						: fileId === 'file0'
-							? 'A-S00000002,A00000002'
+							? 'A-S00000002,A00000002,Supporter Plus\nA-S00000003,A00000003,Contributor'
 							: ''),
 			),
 		putFile: jest.fn(() => Promise.resolve()),

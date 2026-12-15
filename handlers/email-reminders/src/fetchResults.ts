@@ -58,22 +58,42 @@ export async function fetchResults(
 	return { date, folder, key, count: items.length };
 }
 
-const unquote = (value: string) => value.trim().replace(/^"(.*)"$/, '$1');
+const parseCsvLine = (line: string) =>
+	line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((value) =>
+		value
+			.trim()
+			.replace(/^"(.*)"$/, '$1')
+			.replace(/""/g, '"'),
+	);
 
 // The query returns a row per charge, so a subscription can appear several times
 export function parseSubscriptions(csv: string): QueryRow[] {
 	const [header, ...rows] = csv
 		.split(/\r?\n/)
 		.filter((line) => line.trim() !== '');
-	const columns = (header ?? '').split(',').map(unquote);
+	const columns = parseCsvLine(header ?? '');
 	const subscriptionColumn = columns.indexOf('Subscription.Name');
 	const accountColumn = columns.indexOf('Account.AccountNumber');
-	if (subscriptionColumn === -1 || accountColumn === -1) {
+	const productColumn = columns.indexOf('Product.Name');
+	if (
+		subscriptionColumn === -1 ||
+		accountColumn === -1 ||
+		productColumn === -1
+	) {
 		throw new Error(`unexpected query result columns: ${header}`);
 	}
 	const bySubscription = new Map<string, QueryRow>();
 	for (const row of rows) {
-		const values = row.split(',').map(unquote);
+		const values = parseCsvLine(row);
+		const productName = values[productColumn];
+		if (values.length !== columns.length || !productName) {
+			throw new Error(
+				'unexpected query result row: missing or invalid product',
+			);
+		}
+		if (productName === 'Contributor') {
+			continue;
+		}
 		const item = queryRowSchema.parse({
 			subscriptionNumber: values[subscriptionColumn],
 			accountNumber: values[accountColumn],

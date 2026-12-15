@@ -23,7 +23,7 @@ export const reminderQuery = (
 	billingDate: string,
 	{ daysBefore, annualOnly }: { daysBefore: number; annualOnly: boolean },
 ) =>
-	`SELECT Subscription.Name, Account.AccountNumber FROM RatePlanCharge WHERE ${billsOn(billingDate, daysBefore)} AND Product.Name != 'Contributor'${annualOnly ? " AND BillingPeriod = 'Annual'" : ''} AND Subscription.Status = 'Active' AND Subscription.AutoRenew = true AND BillToContact.Country = 'United Kingdom'`;
+	`SELECT Subscription.Name, Account.AccountNumber, Product.Name FROM RatePlanCharge WHERE ${billsOn(billingDate, daysBefore)}${annualOnly ? " AND BillingPeriod = 'Annual'" : ''} AND Subscription.Status = 'Active' AND Subscription.AutoRenew = true AND (Account.Currency = 'GBP' OR SoldToContact.Country = 'United Kingdom' OR BillToContact.Country = 'United Kingdom')`;
 
 export async function queryZuora(
 	input: QueryInput,

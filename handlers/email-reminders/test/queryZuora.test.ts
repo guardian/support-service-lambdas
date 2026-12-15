@@ -31,17 +31,21 @@ describe('queryZuora', () => {
 			'days-before-0',
 		]);
 		expect(queries?.[0]?.query).toContain(
-			"ChargedThroughDate = '2026-07-15' AND Product.Name != 'Contributor' AND BillingPeriod = 'Annual' AND",
+			"ChargedThroughDate = '2026-07-15' AND BillingPeriod = 'Annual' AND",
 		);
 		expect(queries?.[1]?.query).toContain(
-			"ChargedThroughDate = '2026-07-08' AND Product.Name != 'Contributor' AND Subscription",
+			"ChargedThroughDate = '2026-07-08' AND Subscription",
 		);
 		expect(queries?.[2]?.query).toContain(
-			"(ChargedThroughDate = '2026-07-01' OR ProcessedThroughDate = '2026-07-01') AND Product.Name != 'Contributor' AND Subscription",
+			"(ChargedThroughDate = '2026-07-01' OR ProcessedThroughDate = '2026-07-01') AND Subscription",
 		);
 		for (const { query } of queries ?? []) {
 			expect(query).toContain(
-				"AND Subscription.Status = 'Active' AND Subscription.AutoRenew = true AND BillToContact.Country = 'United Kingdom'",
+				'SELECT Subscription.Name, Account.AccountNumber, Product.Name FROM RatePlanCharge',
+			);
+			expect(query).not.toContain("Product.Name != 'Contributor'");
+			expect(query).toContain(
+				"AND Subscription.Status = 'Active' AND Subscription.AutoRenew = true AND (Account.Currency = 'GBP' OR SoldToContact.Country = 'United Kingdom' OR BillToContact.Country = 'United Kingdom')",
 			);
 		}
 	});
