@@ -60,9 +60,11 @@ export async function fetchResults(
 	return { date, folder, key, count: items.length };
 }
 
+const csvRowsSchema = z.array(z.array(z.string()));
+
 // The query returns a row per charge, so a subscription can appear several times
 export function parseSubscriptions(csv: string): QueryRow[] {
-	const [header, ...rows] = z.array(z.array(z.string())).parse(
+	const [header, ...rows] = csvRowsSchema.parse(
 		parse(csv, {
 			relax_column_count: true,
 			skip_empty_lines: true,
