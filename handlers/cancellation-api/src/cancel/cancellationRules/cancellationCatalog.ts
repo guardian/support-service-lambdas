@@ -1,18 +1,23 @@
 import type { Dayjs } from 'dayjs';
 import { ValidationError } from '@modules/errors';
 import type { GuardianRatePlan } from '@modules/guardian-subscription/reprocessRatePlans/guardianRatePlanBuilder';
+import type { Lazy } from '@modules/lazy';
 import type { ProductKey } from '@modules/product-catalog/productCatalog';
-import type { ZuoraSubscription } from '@modules/zuora/types';
-import { adLite } from './adLite';
-import { contribution } from './contribution';
-import { digitalPlus } from './digitalPlus';
-import { printSubscription } from './printSubscription';
-import { supporterPlus } from './supporterPlus';
+import type { SubscriptionAndAccount } from '@modules/routing/withMMAIdentityCheck';
+import type { RecentInvoiceSummary } from '../getRecentInvoiceSummary';
+import { adLite } from './products/adLite';
+import { contribution } from './products/contribution';
+import { digitalPlus } from './products/digitalPlus';
+import { printSubscription } from './products/printSubscription';
+import { supporterPlus } from './products/supporterPlus';
 
-type RuleInput<P extends ProductKey> = {
+type CancellationContext = SubscriptionAndAccount & {
+	recentInvoices: Lazy<RecentInvoiceSummary>;
+};
+
+type RuleInput<P extends ProductKey> = CancellationContext & {
 	plan: GuardianRatePlan<P>;
 	today: Dayjs;
-	lastPlanAddedDate: ZuoraSubscription['LastPlanAddedDate__c'];
 };
 
 type ImmediateCancellation = { type: 'immediate'; willRefund: boolean };
@@ -33,7 +38,7 @@ export type CancellationDecision = {
 
 export type CancellationRule<P extends ProductKey> = (
 	input: RuleInput<P>,
-) => CancellationDecision;
+) => CancellationDecision | Promise<CancellationDecision>;
 
 type CancellationCatalog = {
 	[P in ProductKey]?: CancellationRule<P>;
@@ -54,9 +59,9 @@ const cancellationCatalog = {
 
 export function getCancellationDecision<P extends ProductKey>(
 	plan: GuardianRatePlan<P> | undefined,
-	lastPlanAddedDate: ZuoraSubscription['LastPlanAddedDate__c'],
 	today: Dayjs,
-): CancellationDecision {
+	context: CancellationContext,
+): CancellationDecision | Promise<CancellationDecision> {
 	if (plan === undefined) {
 		return {
 			customerOutcome: { type: 'immediate', willRefund: false },
@@ -73,5 +78,5 @@ export function getCancellationDecision<P extends ProductKey>(
 			`Cancellation api not supported for ${productKey}`,
 		);
 	}
-	return rule({ plan, today, lastPlanAddedDate });
+	return rule({ ...context, plan, today });
 }

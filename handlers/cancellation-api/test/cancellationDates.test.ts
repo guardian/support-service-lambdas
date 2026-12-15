@@ -1,25 +1,28 @@
 import dayjs from 'dayjs';
 import { GuardianSubscriptionParser } from '@modules/guardian-subscription/guardianSubscriptionParser';
+import { Lazy } from '@modules/lazy';
 import { generateProductCatalog } from '@modules/product-catalog/generateProductCatalog';
 import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
-import { zuoraSubscriptionSchema } from '@modules/zuora/types';
+import {
+	zuoraAccountSchema,
+	zuoraSubscriptionSchema,
+} from '@modules/zuora/types';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { zuoraCatalogSchema } from '@modules/zuora-catalog/zuoraCatalogSchema';
 import zuoraCatalogJson from '../../../modules/zuora-catalog/test/fixtures/catalog-prod.json';
+import accountJson from '../../product-switch-api/test/fixtures/account.json';
 import supporterPlusJson from '../../product-switch-api/test/fixtures/already-switched-subscription.json';
 import subscriptionJson from '../../product-switch-api/test/fixtures/subscription.json';
-import {
-	getPaidPeriodEnd,
-	getRecentInvoiceSummary,
-} from '../src/cancel/cancellationDates';
-import { supporterPlus } from '../src/cancel/cancellationRules/supporterPlus';
+import { supporterPlus } from '../src/cancel/cancellationRules/products/supporterPlus';
 import { getCurrentCancellationPlan } from '../src/cancel/getCurrentCancellationPlan';
+import { getRecentInvoiceSummary } from '../src/cancel/getRecentInvoiceSummary';
+import { getPaidPeriodEnd } from '../src/cancel/paymentBasedCancellationTiming';
 
 const now = dayjs('2026-12-02T14:00:00');
 const today = now.startOf('day');
 
 it.each([true, false])(
-	'returns posted positive invoices newest first and retains the subscription items (posted: %s)',
+	'returns posted positive invoices newest first (posted: %s)',
 	async (hasPostedInvoices) => {
 		const client = new ZuoraClient({
 			getAuthorisation: () =>
@@ -30,6 +33,7 @@ it.each([true, false])(
 				Id: 'item-1',
 				InvoiceId: 'previous',
 				ChargeDate: '2026-11-01T00:00:00',
+				ServiceStartDate: '2026-11-01',
 				ChargeAmount: 10,
 				TaxAmount: 0,
 			},
@@ -37,6 +41,7 @@ it.each([true, false])(
 				Id: 'item-2',
 				InvoiceId: 'latest',
 				ChargeDate: '2026-12-01T00:00:00',
+				ServiceStartDate: '2026-12-01',
 				ChargeAmount: 10,
 				TaxAmount: 0,
 			},
@@ -44,7 +49,16 @@ it.each([true, false])(
 				Id: 'item-3',
 				InvoiceId: 'oldest',
 				ChargeDate: '2026-10-01T00:00:00',
+				ServiceStartDate: '2026-10-01',
 				ChargeAmount: 10,
+				TaxAmount: 0,
+			},
+			{
+				Id: 'free-charge',
+				InvoiceId: 'free',
+				ChargeDate: '2026-09-01T00:00:00',
+				ServiceStartDate: '2026-09-01',
+				ChargeAmount: 0,
 				TaxAmount: 0,
 			},
 		];
@@ -76,6 +90,12 @@ it.each([true, false])(
 								Balance: 0,
 								InvoiceDate: dayjs('2026-11-01'),
 							},
+							{
+								Id: 'free',
+								Amount: 10,
+								Balance: 10,
+								InvoiceDate: dayjs('2026-09-01'),
+							},
 						]
 					: [],
 			});
@@ -88,13 +108,14 @@ it.each([true, false])(
 		).resolves.toMatchObject({
 			subscriptionInvoiceItems: items.map((item) => ({
 				...item,
-				ChargeAmount: 1000,
+				ChargeAmount: item.ChargeAmount * 100,
 			})),
 			postedInvoices: hasPostedInvoices
 				? [{ id: 'latest' }, { id: 'previous' }, { id: 'oldest' }]
 				: [],
 		});
 		expect(post).toHaveBeenCalledTimes(2);
+		expect(post.mock.calls[1]?.[1]).not.toContain("Id = 'free'");
 	},
 );
 
@@ -104,9 +125,18 @@ describe('Supporter Plus cancellation rule', () => {
 		catalogue,
 		generateProductCatalog(catalogue),
 	);
+	const subscription = zuoraSubscriptionSchema.parse(supporterPlusJson);
+	const context = {
+		subscription,
+		account: zuoraAccountSchema.parse(accountJson),
+		recentInvoices: new Lazy<never>(
+			() => Promise.reject(new Error('Unexpected invoice lookup')),
+			undefined,
+		),
+	};
 	const monthlyPlan = getCurrentCancellationPlan(
 		{ subscriptionParser },
-		zuoraSubscriptionSchema.parse(supporterPlusJson),
+		subscription,
 		dayjs('2024-06-10'),
 	);
 	if (
@@ -128,11 +158,15 @@ describe('Supporter Plus cancellation rule', () => {
 
 	it.each(['2026-11-18', '2026-12-02'])(
 		'uses %s as a cooling-off backdate even without a charged-through date',
-		(lastPlanAddedDate) => {
-			const decision = supporterPlus({
+		async (lastPlanAddedDate) => {
+			const decision = await supporterPlus({
+				...context,
 				plan: plan(null),
 				today,
-				lastPlanAddedDate: dayjs(lastPlanAddedDate),
+				subscription: {
+					...subscription,
+					LastPlanAddedDate__c: dayjs(lastPlanAddedDate),
+				},
 			});
 			expect(decision.zuoraTiming).toEqual({
 				type: 'backdate',
@@ -147,14 +181,18 @@ describe('Supporter Plus cancellation rule', () => {
 
 	it.each(['2026-11-17', '2026-12-03', null, undefined])(
 		'schedules access end without a backdate when the last-plan-added date is %s',
-		(lastPlanAddedDate) => {
-			const decision = supporterPlus({
+		async (lastPlanAddedDate) => {
+			const decision = await supporterPlus({
+				...context,
 				plan: plan(new Date('2027-01-01')),
 				today,
-				lastPlanAddedDate:
-					lastPlanAddedDate == null
-						? lastPlanAddedDate
-						: dayjs(lastPlanAddedDate),
+				subscription: {
+					...subscription,
+					LastPlanAddedDate__c:
+						lastPlanAddedDate == null
+							? lastPlanAddedDate
+							: dayjs(lastPlanAddedDate),
+				},
 			});
 			expect(decision).toMatchObject({
 				customerOutcome: { type: 'scheduled' },
@@ -166,6 +204,7 @@ describe('Supporter Plus cancellation rule', () => {
 	it('rejects an S+ discount rate plan before applying cooling-off', () => {
 		expect(() =>
 			supporterPlus({
+				...context,
 				plan: {
 					...monthlyPlan,
 					productRatePlanKey: 'Discount',
@@ -175,7 +214,6 @@ describe('Supporter Plus cancellation rule', () => {
 					},
 				},
 				today,
-				lastPlanAddedDate: today,
 			}),
 		).toThrow('Cannot cancel a Supporter Plus discount rate plan');
 	});

@@ -5,7 +5,7 @@ import { stageFromEnvironment } from '@modules/stage';
 import { disableInvoiceAutoPay } from '@modules/zuora/invoice';
 import { getOrder } from '@modules/zuora/orders/getOrder';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
-import { getRecentInvoiceSummary } from '../../cancel/cancellationDates';
+import { getRecentInvoiceSummary } from '../../cancel/getRecentInvoiceSummary';
 import { isInSettlementWindow } from '../consecutiveFailures';
 import {
 	getPaymentSettlementStatus,

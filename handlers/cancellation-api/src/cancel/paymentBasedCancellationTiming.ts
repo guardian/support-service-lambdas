@@ -12,10 +12,8 @@ import {
 	consecutiveFailures,
 	isInSettlementWindow,
 } from '../refund/consecutiveFailures';
-import { getPositiveInvoices } from '../refund/latestInvoice';
 import { getInvoiceServiceStartDate } from '../refund/zuora/invoiceServiceStartDate';
-import { getSubscriptionInvoiceItems } from '../refund/zuora/subscriptionInvoiceItems';
-import { getPostedInvoiceBalances } from '../refund/zuora/unpaidInvoices';
+import type { RecentInvoiceSummary } from './getRecentInvoiceSummary';
 import type { WorkflowTrigger } from './startRefundWorkflow';
 
 export type CancellationTiming = {
@@ -30,19 +28,16 @@ export async function getPaymentBasedCancellationTiming(
 		charges,
 		gateway,
 		now,
+		recentInvoices,
 	}: {
 		subscriptionNumber: SubscriptionNumber;
 		charges: RatePlanCharge[];
 		gateway: AccountPaymentGateway;
 		now: Dayjs;
+		recentInvoices: RecentInvoiceSummary;
 	},
 ): Promise<CancellationTiming & { inPaymentFailure: boolean }> {
-	const summary = await getRecentInvoiceSummary(
-		zuoraClient,
-		subscriptionNumber,
-		now,
-	);
-	const unpaidInvoiceId = oldestUnpaidInvoiceId(summary.postedInvoices, now);
+	const unpaidInvoiceId = findUnpaidInvoiceId(recentInvoices, now);
 	if (unpaidInvoiceId !== undefined) {
 		return {
 			effectiveDate: await getInvoiceServiceStartDate(
@@ -59,7 +54,7 @@ export async function getPaymentBasedCancellationTiming(
 		effectiveDate: getPaidPeriodEnd(charges, now),
 		inPaymentFailure: false,
 	};
-	const [latestInvoice] = summary.postedInvoices;
+	const [latestInvoice] = recentInvoices.postedInvoices;
 	if (
 		latestInvoice === undefined ||
 		!isDirectDebitPaymentMethod(paymentMethodFromGateway(gateway))
@@ -93,61 +88,8 @@ export function getPaidPeriodEnd(charges: RatePlanCharge[], now: Dayjs): Dayjs {
 	return date;
 }
 
-export async function getRecentInvoiceSummary(
-	zuoraClient: ZuoraClient,
-	subscriptionNumber: SubscriptionNumber,
-	now: Dayjs,
-) {
-	const subscriptionInvoiceItems = await getSubscriptionInvoiceItems(
-		zuoraClient,
-		subscriptionNumber,
-		now,
-	);
-	const positiveInvoices = getPositiveInvoices(subscriptionInvoiceItems);
-	const posted = await getPostedInvoiceBalances(
-		zuoraClient,
-		positiveInvoices.map(({ invoiceId }) => invoiceId),
-	);
-	const postedById = new Map(
-		posted.map(({ Id, Amount, Balance, InvoiceDate }) => [
-			Id,
-			{
-				id: Id,
-				amount: Amount,
-				balance: Balance,
-				invoiceDate: InvoiceDate,
-			},
-		]),
-	);
-	const postedInvoices = positiveInvoices
-		.toSorted((a, b) => b.chargeDate - a.chargeDate)
-		.flatMap(({ invoiceId }) => {
-			const invoice = postedById.get(invoiceId);
-			return invoice === undefined ? [] : [invoice];
-		});
-	return {
-		subscriptionInvoiceItems,
-		postedInvoices,
-	};
-}
-
-export async function findUnpaidInvoiceId(
-	zuoraClient: ZuoraClient,
-	subscriptionNumber: SubscriptionNumber,
-	now: Dayjs,
-) {
-	const summary = await getRecentInvoiceSummary(
-		zuoraClient,
-		subscriptionNumber,
-		now,
-	);
-	return oldestUnpaidInvoiceId(summary.postedInvoices, now);
-}
-
-function oldestUnpaidInvoiceId(
-	postedInvoices: Awaited<
-		ReturnType<typeof getRecentInvoiceSummary>
-	>['postedInvoices'],
+export function findUnpaidInvoiceId(
+	{ postedInvoices }: RecentInvoiceSummary,
 	now: Dayjs,
 ) {
 	const unpaid = consecutiveFailures(
