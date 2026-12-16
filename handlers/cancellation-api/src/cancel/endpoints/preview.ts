@@ -1,6 +1,7 @@
 import { createRoute, defineOpenAPIRoute, z } from '@hono/zod-openapi';
 import { ValidationError } from '@modules/errors';
 import { Lazy } from '@modules/lazy';
+import { logger } from '@modules/logger/logger';
 import {
 	type JsonRequest,
 	withJsonHandler,
@@ -18,6 +19,7 @@ import {
 	getPaidPeriodEnd,
 } from '../paymentBasedCancellationTiming';
 import {
+	applyDmccaRulesSchema,
 	type CancellationResponse,
 	cancellationResponses,
 	identityHeadersSchema,
@@ -36,7 +38,11 @@ export async function previewHandler(
 	const now = services.now();
 	const today = now.startOf('day');
 	const plan = getCurrentCancellationPlan(services, subscription, today);
+	if (plan !== undefined) {
+		logger.mutableAddContext(`${plan.productName} ${plan.productRatePlanKey}`);
+	}
 	const subscriptionNumber = request.params.subscriptionNumber;
+	const applyDmccaRules = request.body.applyDmccaRules === true;
 	const recentInvoices = new Lazy(
 		() =>
 			getRecentInvoiceSummary(services.zuoraClient, subscriptionNumber, today),
@@ -48,6 +54,7 @@ export async function previewHandler(
 		{
 			subscription,
 			account,
+			applyDmccaRules,
 			recentInvoices,
 		},
 	);
@@ -97,7 +104,7 @@ const route = createRoute({
 			required: true,
 			content: {
 				'application/json': {
-					schema: z.strictObject({}),
+					schema: z.strictObject({ applyDmccaRules: applyDmccaRulesSchema }),
 				},
 			},
 		},

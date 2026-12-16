@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { consecutiveFailures } from './consecutiveFailures';
-import { toPence } from './money';
+import { hasPositiveInvoiceAmount, toPence } from './money';
 import { PermanentError } from './permanentError';
 import type { SubscriptionInvoiceItem } from './subscriptionInvoiceItem';
 
@@ -12,16 +12,17 @@ export function selectRefundInvoiceIds(
 		postedInvoices,
 		subscriptionInvoiceItems,
 	}: {
-		postedInvoices: Array<{ id: string }>;
+		postedInvoices: Array<{ id: string; amount: number }>;
 		subscriptionInvoiceItems: SubscriptionInvoiceItem[];
 	},
 ): string[] {
-	const invoiceIds = postedInvoices
+	const positiveInvoices = postedInvoices.filter(hasPositiveInvoiceAmount);
+	const invoiceIds = positiveInvoices
 		.filter(
 			({ id }) => serviceStart(subscriptionInvoiceItems, id) >= effectiveDate,
 		)
 		.map(({ id }) => id);
-	if (invoiceIds.some((id, index) => id !== postedInvoices[index]?.id)) {
+	if (invoiceIds.some((id, index) => id !== positiveInvoices[index]?.id)) {
 		throw new PermanentError(
 			'Refund periods do not cover consecutive latest invoices',
 		);
@@ -136,11 +137,10 @@ export function serviceStart(
 		({ InvoiceId, ChargeAmount }) =>
 			InvoiceId === invoiceId && ChargeAmount > 0,
 	);
-	const dates = charges.flatMap(({ ServiceStartDate }) =>
-		ServiceStartDate === undefined ? [] : [ServiceStartDate],
-	);
-	const earliest = dates.toSorted()[0];
-	if (earliest === undefined || dates.length !== charges.length) {
+	const earliest = charges
+		.map(({ ServiceStartDate }) => ServiceStartDate)
+		.sort()[0];
+	if (earliest === undefined) {
 		throw new PermanentError(`Missing service start for invoice ${invoiceId}`);
 	}
 	return earliest;

@@ -16,6 +16,10 @@ export function toPence(amount: number): number {
 
 export const fromPence = (pence: number): number => pence / 100;
 
+export function hasPositiveInvoiceAmount({ amount }: { amount: number }) {
+	return amount > 0;
+}
+
 export const penceSchema = z.codec(
 	z.number().finite(),
 	z.number().int().brand<'Pence'>(),

@@ -12,6 +12,7 @@ import { printSubscription } from './products/printSubscription';
 import { supporterPlus } from './products/supporterPlus';
 
 type CancellationContext = SubscriptionAndAccount & {
+	applyDmccaRules: boolean;
 	recentInvoices: Lazy<RecentInvoiceSummary>;
 };
 
@@ -44,17 +45,30 @@ type CancellationCatalog = {
 	[P in ProductKey]?: CancellationRule<P>;
 };
 
+function dmccaNotSupported<P extends ProductKey>(
+	rule: CancellationRule<P>,
+): CancellationRule<P> {
+	return (input) => {
+		if (input.applyDmccaRules) {
+			throw new ValidationError(
+				`DMCCA rules are not supported for ${input.plan.productKey}`,
+			);
+		}
+		return rule(input);
+	};
+}
+
 const cancellationCatalog = {
-	Contribution: contribution,
-	SupporterPlus: supporterPlus,
-	DigitalSubscription: digitalPlus,
-	GuardianAdLite: adLite,
-	GuardianWeeklyDomestic: printSubscription,
-	GuardianWeeklyRestOfWorld: printSubscription,
-	HomeDelivery: printSubscription,
-	NationalDelivery: printSubscription,
-	NewspaperVoucher: printSubscription,
-	SubscriptionCard: printSubscription,
+	Contribution: dmccaNotSupported(contribution),
+	SupporterPlus: dmccaNotSupported(supporterPlus),
+	DigitalSubscription: dmccaNotSupported(digitalPlus),
+	GuardianAdLite: dmccaNotSupported(adLite),
+	GuardianWeeklyDomestic: dmccaNotSupported(printSubscription),
+	GuardianWeeklyRestOfWorld: dmccaNotSupported(printSubscription),
+	HomeDelivery: dmccaNotSupported(printSubscription),
+	NationalDelivery: dmccaNotSupported(printSubscription),
+	NewspaperVoucher: dmccaNotSupported(printSubscription),
+	SubscriptionCard: dmccaNotSupported(printSubscription),
 } as const satisfies CancellationCatalog;
 
 export function getCancellationDecision<P extends ProductKey>(

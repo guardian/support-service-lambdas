@@ -37,6 +37,7 @@ import {
 	getPaymentBasedCancellationTiming,
 } from '../paymentBasedCancellationTiming';
 import {
+	applyDmccaRulesSchema,
 	type CancellationResponse,
 	cancellationResponses,
 	identityHeadersSchema,
@@ -55,7 +56,11 @@ export async function cancelHandler(
 	const now = services.now();
 	const today = now.startOf('day');
 	const plan = getCurrentCancellationPlan(services, subscription, today);
+	if (plan !== undefined) {
+		logger.mutableAddContext(`${plan.productName} ${plan.productRatePlanKey}`);
+	}
 	const subscriptionNumber = request.params.subscriptionNumber;
+	const applyDmccaRules = request.body.applyDmccaRules === true;
 	const recentInvoices = new Lazy(
 		() =>
 			getRecentInvoiceSummary(services.zuoraClient, subscriptionNumber, today),
@@ -65,6 +70,7 @@ export async function cancelHandler(
 	const ruleDecision = await getCancellationDecision(plan, today, {
 		subscription,
 		account,
+		applyDmccaRules,
 		recentInvoices,
 	});
 	const { reason } = request.body;
@@ -236,6 +242,7 @@ const route = createRoute({
 							.min(1)
 							.optional()
 							.describe('Required except for Ad Lite subscriptions.'),
+						applyDmccaRules: applyDmccaRulesSchema,
 					}),
 				},
 			},

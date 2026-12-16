@@ -65,6 +65,15 @@ whether to start the workflow.
 | Generated OpenAPI        | `/openapi.json`                                            |
 | Interactive API explorer | `/explorer`                                                |
 
+Preview and execute accept an optional `applyDmccaRules` boolean in the JSON
+body. During rollout, send `true` to opt in only for products enabled in the
+cancellation catalogue. Send the same value to both endpoints. No products
+are enabled yet, so an explicit opt-in for a current product returns 400.
+If there's no current plan, cancellation is immediate without a refund,
+regardless of the flag.
+Omission or `false` preserves existing eligibility, and existing acquisition
+and switch rules are not gated.
+
 The explorer and OpenAPI contract are public. API Gateway validates API keys for
 operations; the app validates the request shape. When `x-identity-id` is supplied,
 preview verifies ownership; omission is reserved for trusted CSR/admin callers.
@@ -161,8 +170,9 @@ Input (see `src/refund/refundWorkflowInput.ts`):
 
 1. If a refund is due, generate and post the cancellation credit. A £0
    refund still proceeds to settlement.
-2. Check posted net-positive invoices for the subscription in the 40-day window
-   ending on the request date, plus newer invoices. Verify ownership before
+2. Check posted invoices linked to the subscription whose invoice-wide amount is
+   positive, in the 40-day window ending on the request date, plus newer invoices.
+   Verify ownership before
    disabling invoice AutoPay. If any payment is pending, wait 24 hours and
    check again. If a cancellation credit
    is present, verify its ownership too and select the affected invoice IDs

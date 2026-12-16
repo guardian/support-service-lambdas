@@ -10,6 +10,7 @@ const item = (InvoiceId: string, ChargeDate: string, ChargeAmount: number) =>
 		Id: `${InvoiceId}-item`,
 		InvoiceId,
 		ChargeDate,
+		ServiceStartDate: ChargeDate.slice(0, 10),
 		ChargeAmount,
 		TaxAmount: 0,
 	});

@@ -16,13 +16,18 @@ import subscriptionJson from '../../product-switch-api/test/fixtures/subscriptio
 import { supporterPlus } from '../src/cancel/cancellationRules/products/supporterPlus';
 import { getCurrentCancellationPlan } from '../src/cancel/getCurrentCancellationPlan';
 import { getRecentInvoiceSummary } from '../src/cancel/getRecentInvoiceSummary';
-import { getPaidPeriodEnd } from '../src/cancel/paymentBasedCancellationTiming';
+import {
+	findUnpaidInvoiceId,
+	getPaidPeriodEnd,
+} from '../src/cancel/paymentBasedCancellationTiming';
+import { selectRefundInvoiceIds } from '../src/refund/reconciliationPlan';
+import { subscriptionInvoiceItemSchema } from '../src/refund/subscriptionInvoiceItem';
 
 const now = dayjs('2026-12-02T14:00:00');
 const today = now.startOf('day');
 
 it.each([true, false])(
-	'returns posted positive invoices newest first (posted: %s)',
+	'returns posted invoices newest first, including zero and negative totals, from one header query (posted: %s)',
 	async (hasPostedInvoices) => {
 		const client = new ZuoraClient({
 			getAuthorisation: () =>
@@ -61,6 +66,14 @@ it.each([true, false])(
 				ChargeAmount: 0,
 				TaxAmount: 0,
 			},
+			{
+				Id: 'credit-charge',
+				InvoiceId: 'credit',
+				ChargeDate: '2026-09-02T00:00:00',
+				ServiceStartDate: '2026-09-02',
+				ChargeAmount: -5,
+				TaxAmount: 0,
+			},
 		];
 		const post = jest
 			.spyOn(client, 'post')
@@ -92,9 +105,15 @@ it.each([true, false])(
 							},
 							{
 								Id: 'free',
-								Amount: 10,
-								Balance: 10,
+								Amount: 0,
+								Balance: 0,
 								InvoiceDate: dayjs('2026-09-01'),
+							},
+							{
+								Id: 'credit',
+								Amount: -5,
+								Balance: -5,
+								InvoiceDate: dayjs('2026-09-02'),
 							},
 						]
 					: [],
@@ -111,13 +130,47 @@ it.each([true, false])(
 				ChargeAmount: item.ChargeAmount * 100,
 			})),
 			postedInvoices: hasPostedInvoices
-				? [{ id: 'latest' }, { id: 'previous' }, { id: 'oldest' }]
+				? [
+						{ id: 'latest', amount: 10 },
+						{ id: 'previous', amount: 10 },
+						{ id: 'oldest', amount: 10 },
+						{ id: 'credit', amount: -5 },
+						{ id: 'free', amount: 0 },
+					]
 				: [],
 		});
 		expect(post).toHaveBeenCalledTimes(2);
-		expect(post.mock.calls[1]?.[1]).not.toContain("Id = 'free'");
+		expect(post.mock.calls[1]?.[1]).toContain("Id = 'free'");
+		expect(post.mock.calls[1]?.[1]).toContain("Id = 'credit'");
 	},
 );
+
+it('ignores zero-value and credit invoices when deciding payment failure and selecting refund invoices', () => {
+	const summary = {
+		postedInvoices: [
+			{ id: 'free', amount: 0, balance: 0, invoiceDate: today },
+			{ id: 'credit', amount: -5, balance: 0, invoiceDate: today },
+			{
+				id: 'unpaid',
+				amount: 10,
+				balance: 10,
+				invoiceDate: today.subtract(1, 'day'),
+			},
+		],
+		subscriptionInvoiceItems: [
+			subscriptionInvoiceItemSchema.parse({
+				Id: 'charge',
+				InvoiceId: 'unpaid',
+				ChargeDate: '2026-12-01T00:00:00',
+				ServiceStartDate: '2026-12-01',
+				ChargeAmount: 10,
+				TaxAmount: 0,
+			}),
+		],
+	};
+	expect(findUnpaidInvoiceId(summary, today)).toBe('unpaid');
+	expect(selectRefundInvoiceIds('2026-12-01', summary)).toEqual(['unpaid']);
+});
 
 describe('Supporter Plus cancellation rule', () => {
 	const catalogue = zuoraCatalogSchema.parse(zuoraCatalogJson);
@@ -129,6 +182,7 @@ describe('Supporter Plus cancellation rule', () => {
 	const context = {
 		subscription,
 		account: zuoraAccountSchema.parse(accountJson),
+		applyDmccaRules: false,
 		recentInvoices: new Lazy<never>(
 			() => Promise.reject(new Error('Unexpected invoice lookup')),
 			undefined,

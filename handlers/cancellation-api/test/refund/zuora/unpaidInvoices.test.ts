@@ -1,7 +1,10 @@
 import dayjs from 'dayjs';
 import { doQueryWithPageLimit } from '@modules/zuora/query';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
-import { getUnpaidInvoiceIds } from '../../../src/refund/zuora/unpaidInvoices';
+import {
+	getPostedInvoiceBalances,
+	getUnpaidInvoiceIds,
+} from '../../../src/refund/zuora/unpaidInvoices';
 
 jest.mock('@modules/zuora/query', () => ({
 	...jest.requireActual<object>('@modules/zuora/query'),
@@ -9,6 +12,14 @@ jest.mock('@modules/zuora/query', () => ({
 }));
 
 const zuoraClient = {} as ZuoraClient;
+
+it('rejects oversized posted invoice lookups before querying Zuora', async () => {
+	const invoiceIds = Array.from({ length: 101 }, (_, i) => `invoice-${i}`);
+	await expect(
+		getPostedInvoiceBalances(zuoraClient, invoiceIds),
+	).rejects.toThrow('Too many invoice IDs');
+	expect(doQueryWithPageLimit).not.toHaveBeenCalled();
+});
 
 describe('getUnpaidInvoiceIds', () => {
 	beforeEach(() => {

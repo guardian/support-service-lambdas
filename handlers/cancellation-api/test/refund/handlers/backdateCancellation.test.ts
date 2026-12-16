@@ -100,6 +100,7 @@ describe('backdateCancellation', () => {
 					Id: `${InvoiceId}-item`,
 					InvoiceId,
 					ChargeDate: '2026-11-01T00:00:00Z',
+					ServiceStartDate: '2026-11-01',
 					ChargeAmount: 12,
 					TaxAmount: 0,
 				}),

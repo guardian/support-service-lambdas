@@ -1,7 +1,7 @@
 import type { Dayjs } from 'dayjs';
 import type { SubscriptionNumber } from '@modules/zuora/identifiers';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
-import { getPositiveInvoices } from '../refund/latestInvoice';
+import { groupByInvoice } from '../refund/refundAmount';
 import { getSubscriptionInvoiceItems } from '../refund/zuora/subscriptionInvoiceItems';
 import { getPostedInvoiceBalances } from '../refund/zuora/unpaidInvoices';
 
@@ -15,7 +15,7 @@ export async function getRecentInvoiceSummary(
 		subscriptionNumber,
 		now,
 	);
-	const invoices = getPositiveInvoices(subscriptionInvoiceItems);
+	const invoices = groupByInvoice(subscriptionInvoiceItems);
 	const posted = await getPostedInvoiceBalances(
 		zuoraClient,
 		invoices.map(({ invoiceId }) => invoiceId),
