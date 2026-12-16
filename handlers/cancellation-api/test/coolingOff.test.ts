@@ -263,8 +263,8 @@ it('rejects unresolved discount links even when the invoice pair is outside cool
 	).toThrow('Cannot resolve discount credit-0-0 to a product via another-item');
 });
 
-it('stops checking links once discounts are confirmed for all billed products on the invoice', () => {
-	expect(
+it('rejects broken links even after all billed products have a confirmed discount', () => {
+	expect(() =>
 		coolingOffDate([
 			{
 				...priorMonth,
@@ -280,7 +280,7 @@ it('stops checking links once discounts are confirmed for all billed products on
 			},
 			currentMonth,
 		]),
-	).toBe(currentMonth.start);
+	).toThrow('Cannot resolve discount credit-0-2 to a product via another-item');
 });
 
 it('opens a discount-expiry window even if both bills have an outstanding balance', () => {

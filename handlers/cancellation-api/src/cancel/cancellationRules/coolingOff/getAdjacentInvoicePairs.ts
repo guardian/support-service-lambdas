@@ -28,31 +28,34 @@ function isHolidayOrDeliveryCredit({ ChargeName }: SubscriptionInvoiceItem) {
 	);
 }
 
+function isLinkedDiscount(
+	item: SubscriptionInvoiceItem,
+): item is SubscriptionInvoiceItem & { AppliedToInvoiceItemId: string } {
+	return (
+		item.AppliedToInvoiceItemId != null &&
+		item.ChargeAmount < 0 &&
+		!isHolidayOrDeliveryCredit(item)
+	);
+}
+
 function getDiscountedProducts(
 	items: SubscriptionInvoiceItem[],
-	billedProducts: ReadonlyMap<string, unknown>,
 ): ReadonlySet<string> {
-	return items.reduce<ReadonlySet<string>>((discountedProducts, item) => {
-		const appliedTo = item.AppliedToInvoiceItemId;
-		if (
-			discountedProducts.size === billedProducts.size ||
-			appliedTo == null ||
-			item.ChargeAmount >= 0 ||
-			isHolidayOrDeliveryCredit(item)
-		) {
-			return discountedProducts;
-		}
-		const targetProduct = items.find(({ Id }) => Id === appliedTo)?.ProductName;
-		if (!targetProduct) {
-			throw new Error(
-				`Cannot resolve discount ${item.Id} to a product via ${appliedTo} on invoice ${item.InvoiceId}`,
-			);
-		}
-		return billedProducts.has(targetProduct) &&
-			!discountedProducts.has(targetProduct)
-			? new Set([...discountedProducts, targetProduct])
-			: discountedProducts;
-	}, new Set<string>());
+	const productsByItemId = new Map(
+		items.map(({ Id, ProductName }) => [Id, ProductName]),
+	);
+	const discountedProducts = items
+		.filter(isLinkedDiscount)
+		.map(({ Id, InvoiceId, AppliedToInvoiceItemId }) => {
+			const productName = productsByItemId.get(AppliedToInvoiceItemId);
+			if (!productName) {
+				throw new Error(
+					`Cannot resolve discount ${Id} to a product via ${AppliedToInvoiceItemId} on invoice ${InvoiceId}`,
+				);
+			}
+			return productName;
+		});
+	return new Set(discountedProducts);
 }
 
 function isBilledPlanCharge(
@@ -72,12 +75,14 @@ function getProductBills(items: SubscriptionInvoiceItem[]) {
 		items.filter(isBilledPlanCharge),
 		({ ProductName }) => ProductName,
 	);
-	const discountedProducts = getDiscountedProducts(items, chargesByProduct);
-	return [...chargesByProduct].map(([productName, items]) => {
-		const charges = items.map(({ ServiceStartDate, ServiceEndDate }) => ({
-			start: dayjs.utc(ServiceStartDate),
-			end: dayjs.utc(ServiceEndDate),
-		}));
+	const discountedProducts = getDiscountedProducts(items);
+	return [...chargesByProduct].map(([productName, productCharges]) => {
+		const charges = productCharges.map(
+			({ ServiceStartDate, ServiceEndDate }) => ({
+				start: dayjs.utc(ServiceStartDate),
+				end: dayjs.utc(ServiceEndDate),
+			}),
+		);
 		return {
 			productName,
 			serviceStart: minBy(charges, ({ start }) => start.valueOf())!.start,
