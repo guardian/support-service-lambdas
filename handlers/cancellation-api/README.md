@@ -73,10 +73,11 @@ body. Send the same value to both endpoints. An explicit opt-in for an
 unsupported current product returns 400. With no current plan, cancellation
 is immediate without a refund, regardless of the flag.
 
-During rollout, `true` enables the additional S+ first-payment, offer-expiry,
-and annual-renewal rules for eligible subscriptions. Offer expiry and annual
-renewal look for positive plan charges before discounts or credits, so a
-fully discounted bill can count but a credit-only invoice cannot.
+During rollout, `true` enables the additional first-payment, offer-expiry,
+and annual-renewal rules for eligible Supporter Plus and Digital Plus
+subscriptions. The caller enforces the new-contract cutoff. Offer expiry
+and annual renewal look for positive plan charges before discounts or
+credits, so a fully discounted bill can count but a credit-only invoice cannot.
 
 Print does not support additional windows for discount expiry or annual renewal,
 so opting in still returns 400 for a current print plan.

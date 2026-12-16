@@ -286,6 +286,7 @@ function digitalSubscription({
 	lastPlanAddedDate,
 	chargeStart = acceptanceDate,
 	ratePlanKey = 'Monthly',
+	chargedThroughDate = '2024-07-01',
 }: {
 	productKey?: keyof typeof digitalProductNames;
 	acquisitionDate: string;
@@ -293,6 +294,7 @@ function digitalSubscription({
 	lastPlanAddedDate?: string;
 	chargeStart?: string;
 	ratePlanKey?: keyof typeof productCatalog.DigitalSubscription.ratePlans;
+	chargedThroughDate?: string;
 }) {
 	const productName = digitalProductNames[productKey];
 	const product = getIfDefined(
@@ -338,7 +340,7 @@ function digitalSubscription({
 					triggerEvent: charge.triggerEvent,
 					effectiveStartDate: chargeStart,
 					effectiveEndDate: '2025-06-01',
-					chargedThroughDate: '2024-07-01',
+					chargedThroughDate,
 				})),
 			},
 		],
@@ -1911,33 +1913,307 @@ describe('Cancellation API execute', () => {
 		expect(startRefundWorkflow).not.toHaveBeenCalled();
 	});
 
-	it.each(['DigitalSubscription', 'GuardianAdLite'] as const)(
-		'rejects DMCCA opt-in for %s without invoice reads or writes',
-		async (product) => {
+	it('rejects DMCCA opt-in for Ad Lite without invoice reads or writes', async () => {
+		subscription = digitalSubscription({
+			productKey: 'GuardianAdLite',
+			acquisitionDate: '2024-05-27',
+			lastPlanAddedDate: '2024-05-27',
+		});
+		const expected = {
+			message: 'DMCCA rules are not supported for GuardianAdLite',
+		};
+		const prediction = await preview(undefined, true);
+		expect(prediction.status).toBe(400);
+		expect(await prediction.json()).toEqual(expected);
+		const result = await cancel({
+			reason: 'mma_other',
+			applyDmccaRules: true,
+		});
+		expect(result.status).toBe(400);
+		expect(await result.json()).toEqual(expected);
+		expect(calls.map(({ method }) => method)).toEqual([
+			'GET',
+			'GET',
+			'GET',
+			'GET',
+		]);
+		expect(startRefundWorkflow).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		{
+			acceptanceDate: '2024-06-11',
+			outcome: { type: 'immediate', willRefund: false },
+			cancellationDate: '2024-06-10',
+		},
+		{
+			acceptanceDate: '2024-06-10',
+			outcome: { type: 'immediate', willRefund: true },
+			cancellationDate: '2024-06-10',
+		},
+		{
+			acceptanceDate: '2024-05-27',
+			outcome: { type: 'immediate', willRefund: true },
+			cancellationDate: '2024-05-27',
+		},
+		{
+			acceptanceDate: '2024-05-26',
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			cancellationDate: '2024-07-01',
+		},
+	])(
+		'uses Digital Plus acceptance date $acceptanceDate for the first-payment window without a previous invoice',
+		async ({ acceptanceDate, outcome, cancellationDate }) => {
+			billToCountry = 'United Kingdom';
+			paymentGateway = 'PayPal Express';
 			subscription = digitalSubscription({
-				productKey: product,
-				acquisitionDate: '2024-05-27',
-				lastPlanAddedDate: '2024-05-27',
+				acquisitionDate: '2024-05-11',
+				lastPlanAddedDate: '2024-05-11',
+				acceptanceDate,
 			});
-			const expected = {
-				message: `DMCCA rules are not supported for ${product}`,
-			};
+			subscriptionInvoiceItems =
+				acceptanceDate === '2024-06-11'
+					? []
+					: [invoiceItem('invoice-1', acceptanceDate)];
 			const prediction = await preview(undefined, true);
-			expect(prediction.status).toBe(400);
-			expect(await prediction.json()).toEqual(expected);
+			expect(prediction.status).toBe(200);
+			expect(await prediction.json()).toEqual(outcome);
 			const result = await cancel({
 				reason: 'mma_other',
 				applyDmccaRules: true,
 			});
-			expect(result.status).toBe(400);
-			expect(await result.json()).toEqual(expected);
-			expect(calls.map(({ method }) => method)).toEqual([
-				'GET',
-				'GET',
-				'GET',
-				'GET',
-			]);
-			expect(startRefundWorkflow).not.toHaveBeenCalled();
+			expect(result.status).toBe(200);
+			expect(await result.json()).toEqual(outcome);
+			expectCancellationDate(cancellationDate);
+			expect(calls.some(({ path }) => path === '/v1/action/query')).toBe(
+				outcome.type === 'scheduled',
+			);
+			if (outcome.willRefund) {
+				expect(startRefundWorkflow).toHaveBeenCalledWith(
+					expect.objectContaining({
+						cancellationEffectiveDate: cancellationDate,
+						refundDue: true,
+					}),
+					{ product: 'DigitalSubscription', trigger: 'Backdate-Product' },
+				);
+			} else {
+				expect(startRefundWorkflow).not.toHaveBeenCalled();
+			}
+		},
+	);
+
+	it.each([
+		{
+			event: 'offer expiry',
+			billing: 'United Kingdom',
+			flag: true,
+			refund: true,
+		},
+		{
+			event: 'offer expiry',
+			billing: 'United Kingdom',
+			flag: false,
+			refund: false,
+		},
+		{ event: 'offer expiry', billing: 'US', flag: true, refund: false },
+		{
+			event: 'annual renewal',
+			billing: 'United Kingdom',
+			flag: true,
+			refund: true,
+		},
+		{
+			event: 'S+ to D+ switch',
+			billing: 'United Kingdom',
+			flag: true,
+			refund: false,
+		},
+	])(
+		'handles Digital Plus $event with billing country $billing and opt-in $flag',
+		async ({ event, billing, flag, refund }) => {
+			billToCountry = billing;
+			paymentGateway = 'PayPal Express';
+			const annual = event === 'annual renewal';
+			const switched = event === 'S+ to D+ switch';
+			const paidThrough = annual ? '2025-06-01' : '2024-07-01';
+			const previousStart = annual ? '2023-06-01' : '2024-05-01';
+			subscription = digitalSubscription({
+				acquisitionDate: annual ? '2023-06-01' : '2024-01-01',
+				lastPlanAddedDate: annual ? '2023-06-01' : '2024-01-01',
+				chargeStart: switched ? '2024-06-01' : undefined,
+				ratePlanKey: annual ? 'Annual' : 'Monthly',
+				chargedThroughDate: paidThrough,
+			});
+			const previous = invoiceItem('previous', previousStart, 10, {
+				ServiceStartDate: previousStart,
+				ServiceEndDate: '2024-05-31',
+				ProductName: switched ? 'Supporter Plus' : 'Digital Pack',
+			});
+			invoiceDatesById = { previous: previousStart };
+			subscriptionInvoiceItems = [
+				previous,
+				...(!annual
+					? [
+							{
+								...previous,
+								Id: `${previous.Id}-discount`,
+								ProductName: 'Discounts',
+								ChargeAmount: -5,
+								AppliedToInvoiceItemId: previous.Id,
+							},
+						]
+					: []),
+				invoiceItem('invoice-1', '2024-06-01', 10, {
+					ServiceStartDate: '2024-06-01',
+					ServiceEndDate: annual ? '2025-05-31' : '2024-06-30',
+					ProductName: 'Digital Pack',
+				}),
+			];
+			const outcome = refund
+				? { type: 'immediate', willRefund: true }
+				: { type: 'scheduled', accessEndDate: paidThrough };
+			const prediction = await preview(undefined, flag);
+			expect(prediction.status).toBe(200);
+			expect(await prediction.json()).toEqual(outcome);
+			const result = await cancel({
+				reason: 'mma_other',
+				applyDmccaRules: flag,
+			});
+			expect(result.status).toBe(200);
+			expect(await result.json()).toEqual(outcome);
+			expectCancellationDate(refund ? '2024-06-01' : paidThrough);
+			if (refund) {
+				expect(startRefundWorkflow).toHaveBeenCalledWith(
+					expect.objectContaining({
+						cancellationEffectiveDate: '2024-06-01',
+						refundDue: true,
+					}),
+					{ product: 'DigitalSubscription', trigger: 'Backdate-Product' },
+				);
+			} else {
+				expect(startRefundWorkflow).not.toHaveBeenCalled();
+			}
+		},
+	);
+
+	it.each([
+		{
+			event: 'offer expiry',
+			cancellationDay: '2024-06-10',
+			flag: true,
+			refund: true,
+		},
+		{
+			event: 'annual renewal',
+			cancellationDay: '2024-06-15',
+			flag: true,
+			refund: true,
+		},
+		{
+			event: 'offer expiry',
+			cancellationDay: '2024-06-16',
+			flag: true,
+			refund: false,
+		},
+		{
+			event: 'offer expiry',
+			cancellationDay: '2024-06-10',
+			flag: false,
+			refund: false,
+		},
+		{
+			event: 'offer expiry',
+			previousProduct: 'Contributor',
+			cancellationDay: '2024-06-10',
+			flag: true,
+			refund: true,
+		},
+	])(
+		'handles a prior product’s $event after switching to D+ ($cancellationDay, opt-in $flag, refund $refund)',
+		async ({
+			event,
+			previousProduct = 'Supporter Plus',
+			cancellationDay,
+			flag,
+			refund,
+		}) => {
+			now.mockReturnValue(dayjs(cancellationDay));
+			billToCountry = 'United Kingdom';
+			paymentGateway = 'PayPal Express';
+			const annual = event === 'annual renewal';
+			const priorStart = annual ? '2023-06-01' : '2024-05-01';
+			const switchDate = '2024-06-04';
+			const eventDate = '2024-06-01';
+			const paidThrough = '2024-07-04';
+			subscription = digitalSubscription({
+				acquisitionDate: '2023-06-01',
+				lastPlanAddedDate: '2023-06-01',
+				chargeStart: switchDate,
+				chargedThroughDate: paidThrough,
+			});
+			const previousCharge = invoiceItem('previous', priorStart, 10, {
+				ServiceStartDate: priorStart,
+				ServiceEndDate: '2024-05-31',
+				ProductName: previousProduct,
+			});
+			invoiceDate = switchDate;
+			invoiceDatesById = { previous: priorStart, event: eventDate };
+			subscriptionInvoiceItems = [
+				previousCharge,
+				...(!annual
+					? [
+							{
+								...previousCharge,
+								Id: `${previousCharge.Id}-discount`,
+								ProductName: 'Discounts',
+								ChargeAmount: -5,
+								AppliedToInvoiceItemId: previousCharge.Id,
+							},
+						]
+					: []),
+				invoiceItem('event', eventDate, 10, {
+					ServiceStartDate: eventDate,
+					ServiceEndDate: annual ? '2025-05-31' : '2024-06-30',
+					ProductName: previousProduct,
+				}),
+				invoiceItem('invoice-1', switchDate, -2, {
+					ServiceStartDate: switchDate,
+					ServiceEndDate: annual ? '2025-05-31' : '2024-06-30',
+					ProductName: previousProduct,
+				}),
+				invoiceItem('invoice-1', switchDate, 10, {
+					ServiceStartDate: switchDate,
+					ServiceEndDate: '2024-07-03',
+					ProductName: 'Digital Pack',
+				}),
+			];
+			const outcome = refund
+				? { type: 'immediate', willRefund: true }
+				: { type: 'scheduled', accessEndDate: paidThrough };
+			const prediction = await preview(undefined, flag);
+			expect(prediction.status).toBe(200);
+			expect(await prediction.json()).toEqual(outcome);
+			const result = await cancel({
+				reason: 'mma_other',
+				applyDmccaRules: flag,
+			});
+			expect(result.status).toBe(200);
+			expect(await result.json()).toEqual(outcome);
+			expectCancellationDate(refund ? eventDate : paidThrough);
+			expect(
+				calls.filter(({ path }) => path === '/v1/action/query'),
+			).toHaveLength(4);
+			if (refund) {
+				expect(startRefundWorkflow).toHaveBeenCalledWith(
+					expect.objectContaining({
+						cancellationEffectiveDate: eventDate,
+						refundDue: true,
+					}),
+					{ product: 'DigitalSubscription', trigger: 'Backdate-Product' },
+				);
+			} else {
+				expect(startRefundWorkflow).not.toHaveBeenCalled();
+			}
 		},
 	);
 
@@ -1996,17 +2272,28 @@ describe('Cancellation API execute', () => {
 		},
 	);
 
-	it('does not enable fixed-term Digital Plus gifts', async () => {
-		subscription = digitalSubscription({
-			acquisitionDate: '2024-06-01',
-			ratePlanKey: 'OneYearGift',
-		});
+	it.each([false, true])(
+		'does not enable fixed-term Digital Plus gifts with opt-in %s',
+		async (applyDmccaRules) => {
+			subscription = digitalSubscription({
+				acquisitionDate: '2024-06-01',
+				ratePlanKey: 'OneYearGift',
+			});
 
-		expect((await preview()).status).toBe(400);
-		expect((await cancel()).status).toBe(400);
-		expect(calls.every(({ method }) => method === 'GET')).toBe(true);
-		expect(startRefundWorkflow).not.toHaveBeenCalled();
-	});
+			const expected = {
+				message:
+					'Cancellation api not supported for fixed-term Digital Plus gifts',
+			};
+			const prediction = await preview(undefined, applyDmccaRules);
+			expect(prediction.status).toBe(400);
+			expect(await prediction.json()).toEqual(expected);
+			const result = await cancel({ reason: 'mma_other', applyDmccaRules });
+			expect(result.status).toBe(400);
+			expect(await result.json()).toEqual(expected);
+			expect(calls.every(({ method }) => method === 'GET')).toBe(true);
+			expect(startRefundWorkflow).not.toHaveBeenCalled();
+		},
+	);
 
 	it.each([
 		[

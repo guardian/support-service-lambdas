@@ -2,14 +2,13 @@ import { ValidationError } from '@modules/errors';
 import type { CancellationRule } from '../cancellationCatalog';
 import {
 	coolingOffDecision,
-	earliestCoolingOffBackdate,
+	getDigitalCoolingOffBackdate,
 } from '../coolingOff/digitalCoolingOff';
 
-export const digitalPlus: CancellationRule<'DigitalSubscription'> = ({
-	plan,
-	subscription,
-	today,
-}) => {
+export const digitalPlus: CancellationRule<'DigitalSubscription'> = async (
+	input,
+) => {
+	const { plan } = input;
 	if (plan.productRatePlanKey === 'Discount') {
 		throw new Error('Cannot cancel a Digital Plus discount rate plan');
 	}
@@ -22,10 +21,9 @@ export const digitalPlus: CancellationRule<'DigitalSubscription'> = ({
 		);
 	}
 
+	const effectiveDate = await getDigitalCoolingOffBackdate(input);
 	return {
-		...coolingOffDecision(
-			earliestCoolingOffBackdate([subscription.LastPlanAddedDate__c], today),
-		),
+		...coolingOffDecision(effectiveDate),
 		emailProductType: 'Digital Plus',
 	};
 };
