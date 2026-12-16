@@ -337,6 +337,25 @@ it('does not match discount expiry across an intervening bill for another produc
 	).toBeUndefined();
 });
 
+it('keeps a pre-switch bill before a discounted destination bill with the same service start', () => {
+	expect(
+		coolingOffDate([
+			currentMonth,
+			{
+				...priorMonth,
+				invoiceDate: '2025-05-01T12:58:02Z',
+				discount: 5,
+				extraCharges: [{ ...priorMonth, product: 'Contributor', amount: -2 }],
+			},
+			{
+				...priorMonth,
+				invoiceDate: '2025-05-01T12:57:05Z',
+				product: 'Contributor',
+			},
+		]),
+	).toBe(currentMonth.start);
+});
+
 it('does not move an upgrade backdate to an earlier RC bill', () => {
 	expect(
 		coolingOffDate(

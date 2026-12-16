@@ -95,7 +95,9 @@ export function getAdjacentInvoicePairs(
 		subscriptionInvoiceItems,
 		(item) => item.InvoiceId,
 	);
+	// TODO:delete comment - Keep oldest-first billing order when service starts tie.
 	const invoices = postedInvoices
+		.toReversed()
 		.flatMap(({ id }) => {
 			const invoice = toInvoiceWithChargeDetails(
 				itemsByInvoice.get(id) ?? [],
