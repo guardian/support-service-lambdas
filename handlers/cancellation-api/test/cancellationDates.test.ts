@@ -26,50 +26,8 @@ import { subscriptionInvoiceItemSchema } from '../src/refund/subscriptionInvoice
 const now = dayjs('2026-12-02T14:00:00');
 const today = now.startOf('day');
 
-it('looks up all posted invoice headers when non-positive invoices cross the per-query limit', async () => {
-	const client = new ZuoraClient({
-		getAuthorisation: () =>
-			Promise.reject(new Error('Unexpected Zuora request')),
-	});
-	const items = Array.from({ length: 101 }, (_, index) => ({
-		Id: `item-${index}`,
-		InvoiceId: `invoice-${index}`,
-		ChargeDate: '2026-12-01T00:00:00',
-		ServiceStartDate: '2026-12-01',
-		ChargeAmount: index === 100 ? -5 : index === 99 ? 0 : 10,
-		TaxAmount: 0,
-	}));
-	const post = jest.spyOn(client, 'post').mockResolvedValueOnce({
-		done: true,
-		records: items,
-	});
-	for (const batch of [items.slice(0, 100), items.slice(100)]) {
-		post.mockResolvedValueOnce({
-			done: true,
-			records: batch.map(({ InvoiceId, ChargeAmount }) => ({
-				Id: InvoiceId,
-				Amount: ChargeAmount,
-				Balance: 0,
-				InvoiceDate: dayjs('2026-12-01'),
-			})),
-		});
-	}
-	const summary = await getRecentInvoiceSummary(
-		client,
-		subscriptionNumberSchema.parse('A-S123'),
-		today,
-	);
-	expect(summary.postedInvoices).toHaveLength(101);
-	expect(summary.postedInvoices.at(-1)).toMatchObject({
-		id: 'invoice-100',
-		amount: -5,
-	});
-	expect(post.mock.calls[1]?.[1]).not.toContain("Id = 'invoice-100'");
-	expect(post.mock.calls[2]?.[1]).toContain("Id = 'invoice-100'");
-});
-
 it.each([true, false])(
-	'returns posted invoices newest first with header amounts (posted: %s)',
+	'returns posted invoices newest first, including zero and negative totals, from one header query (posted: %s)',
 	async (hasPostedInvoices) => {
 		const client = new ZuoraClient({
 			getAuthorisation: () =>
@@ -108,6 +66,14 @@ it.each([true, false])(
 				ChargeAmount: 0,
 				TaxAmount: 0,
 			},
+			{
+				Id: 'credit-charge',
+				InvoiceId: 'credit',
+				ChargeDate: '2026-09-02T00:00:00',
+				ServiceStartDate: '2026-09-02',
+				ChargeAmount: -5,
+				TaxAmount: 0,
+			},
 		];
 		const post = jest
 			.spyOn(client, 'post')
@@ -143,6 +109,12 @@ it.each([true, false])(
 								Balance: 0,
 								InvoiceDate: dayjs('2026-09-01'),
 							},
+							{
+								Id: 'credit',
+								Amount: -5,
+								Balance: -5,
+								InvoiceDate: dayjs('2026-09-02'),
+							},
 						]
 					: [],
 			});
@@ -162,12 +134,14 @@ it.each([true, false])(
 						{ id: 'latest', amount: 10 },
 						{ id: 'previous', amount: 10 },
 						{ id: 'oldest', amount: 10 },
+						{ id: 'credit', amount: -5 },
 						{ id: 'free', amount: 0 },
 					]
 				: [],
 		});
 		expect(post).toHaveBeenCalledTimes(2);
 		expect(post.mock.calls[1]?.[1]).toContain("Id = 'free'");
+		expect(post.mock.calls[1]?.[1]).toContain("Id = 'credit'");
 	},
 );
 

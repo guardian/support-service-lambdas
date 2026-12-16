@@ -1,13 +1,9 @@
 import type { Dayjs } from 'dayjs';
-import { chunkArray } from '@modules/arrayFunctions';
 import type { SubscriptionNumber } from '@modules/zuora/identifiers';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { groupByInvoice } from '../refund/refundAmount';
 import { getSubscriptionInvoiceItems } from '../refund/zuora/subscriptionInvoiceItems';
-import {
-	getPostedInvoiceBalances,
-	maxPostedInvoiceIdsPerQuery,
-} from '../refund/zuora/unpaidInvoices';
+import { getPostedInvoiceBalances } from '../refund/zuora/unpaidInvoices';
 
 export async function getRecentInvoiceSummary(
 	zuoraClient: ZuoraClient,
@@ -20,14 +16,10 @@ export async function getRecentInvoiceSummary(
 		now,
 	);
 	const invoices = groupByInvoice(subscriptionInvoiceItems);
-	const posted = (
-		await Promise.all(
-			chunkArray(
-				invoices.map(({ invoiceId }) => invoiceId),
-				maxPostedInvoiceIdsPerQuery,
-			).map((invoiceIds) => getPostedInvoiceBalances(zuoraClient, invoiceIds)),
-		)
-	).flat();
+	const posted = await getPostedInvoiceBalances(
+		zuoraClient,
+		invoices.map(({ invoiceId }) => invoiceId),
+	);
 	const postedById = new Map(
 		posted.map(({ Id, Amount, Balance, InvoiceDate }) => [
 			Id,
