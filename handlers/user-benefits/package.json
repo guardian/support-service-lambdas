@@ -24,6 +24,6 @@
     "routing": "workspace:*"
   },
   "devDependencies": {
-    "@types/aws-lambda": "8.10.161"
+    "@types/aws-lambda": "8.10.164"
   }
 }
