@@ -4,20 +4,20 @@ import {
 	withVersion,
 } from '../src/util/dependencyMapper';
 
-const awsClientVersion = '3.1186.0';
+const awsClientVersion = '3.1187.0';
 
 // these are predefined existing or recommended dependencies for use in your lambdas
 export const dep = separateDepRecords({
 	// base libraries for general use
-	dayjs: '1.11.21',
-	nanoid: '3.3.12',
-	hono: '4.13.18',
-	'@hono/aws-lambda': '1.0.1',
-	'@hono/zod-openapi': '1.6.3',
+	dayjs: '1.11.23',
+	nanoid: '3.3.20',
+	hono: '4.13.24',
+	'@hono/aws-lambda': '1.0.2',
+	'@hono/zod-openapi': '1.6.4',
 	// parsers
-	zod: '4.4.3',
+	zod: '4.6.7',
 	'csv-parse': '5.6.0',
-	'fast-xml-parser': '5.8.0',
+	'fast-xml-parser': '5.12.1',
 	// signature validation
 	'@peculiar/x509': '1.14.3',
 	'@okta/jwt-verifier': '4.0.2',
@@ -25,8 +25,8 @@ export const dep = separateDepRecords({
 	'google-auth-library': '9.15.1',
 	'@google-cloud/bigquery': '7.9.4',
 	stripe: '18.5.0',
-	'@aws-sdk/util-dynamodb': '3.996.2',
-	'@aws-sdk/credential-provider-node': '3.972.70',
+	'@aws-sdk/util-dynamodb': '3.996.10',
+	'@aws-sdk/credential-provider-node': '3.972.101',
 	...awsClients([
 		'client-api-gateway',
 		'client-cloudformation',
@@ -52,11 +52,11 @@ export const dep = separateDepRecords({
 export const devDeps = separateDepRecords({
 	// types
 	'@types/stripe': '8.0.417',
-	'@types/aws-lambda': '8.10.161',
-	'@smithy/types': '4.14.3',
+	'@types/aws-lambda': '8.10.164',
+	'@smithy/types': '4.21.0',
 	// dev - for running locally
-	tsx: '4.22.4',
-	'@hono/node-server': '2.1.8',
+	tsx: '4.23.15',
+	'@hono/node-server': '2.1.11',
 	'tsconfig-paths': '4.2.0',
 	// for testing/mocking
 	'@faker-js/faker': '9.9.0',
@@ -64,7 +64,7 @@ export const devDeps = separateDepRecords({
 	'fetch-mock': '11.1.5',
 	// linting
 	'eslint-plugin-sort-keys-fix': '1.1.2',
-	'@redocly/cli': '2.30.5',
+	'@redocly/cli': '2.89.0',
 });
 
 // do not use, migrate away

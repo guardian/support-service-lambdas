@@ -20,8 +20,8 @@
   "NOTICE1": "MANAGED FILE: to push changes see buildcheck/README.md - template: buildcheck/data/templates/handler/package.json.ts",
   "NOTICE2": "all dependencies are defined in buildcheck/data/build.ts",
   "dependencies": {
-    "zod": "4.4.3",
-    "dayjs": "1.11.21",
+    "zod": "4.6.7",
+    "dayjs": "1.11.23",
     "guardian-subscription": "workspace:*",
     "product-catalog": "workspace:*",
     "routing": "workspace:*",
@@ -29,7 +29,7 @@
     "zuora-catalog": "workspace:*"
   },
   "devDependencies": {
-    "@types/aws-lambda": "8.10.161",
-    "@redocly/cli": "2.30.5"
+    "@types/aws-lambda": "8.10.164",
+    "@redocly/cli": "2.89.0"
   }
 }
