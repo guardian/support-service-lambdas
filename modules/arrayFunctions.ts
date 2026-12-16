@@ -166,6 +166,15 @@ export const maxBy = <T>(
 		undefined,
 	);
 
+export const minBy = <T>(
+	array: readonly T[],
+	fn: (item: T) => number,
+): T | undefined =>
+	array.reduce<T | undefined>(
+		(min, item) => (min === undefined || fn(item) < fn(min) ? item : min),
+		undefined,
+	);
+
 export const getSingleOrThrow = <T>(
 	array: T[],
 	error: (msg: string) => Error,

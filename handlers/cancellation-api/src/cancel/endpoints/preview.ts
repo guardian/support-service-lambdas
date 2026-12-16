@@ -1,5 +1,6 @@
 import { createRoute, defineOpenAPIRoute, z } from '@hono/zod-openapi';
 import { ValidationError } from '@modules/errors';
+import { Lazy } from '@modules/lazy';
 import {
 	type JsonRequest,
 	withJsonHandler,
@@ -9,9 +10,13 @@ import {
 	withSubscription,
 } from '@modules/routing/withMMAIdentityCheck';
 import type { CancellationServices } from '..';
-import { findUnpaidInvoiceId, getPaidPeriodEnd } from '../cancellationDates';
 import { getCancellationDecision } from '../cancellationRules/cancellationCatalog';
 import { getCurrentCancellationPlan } from '../getCurrentCancellationPlan';
+import { getRecentInvoiceSummary } from '../getRecentInvoiceSummary';
+import {
+	findUnpaidInvoiceId,
+	getPaidPeriodEnd,
+} from '../paymentBasedCancellationTiming';
 import {
 	type CancellationResponse,
 	cancellationResponses,
@@ -23,7 +28,7 @@ import {
 export async function previewHandler(
 	services: CancellationServices,
 	request: JsonRequest<typeof route>,
-	{ subscription }: SubscriptionAndAccount,
+	{ subscription, account }: SubscriptionAndAccount,
 ): Promise<CancellationResponse> {
 	if (subscription.status === 'Cancelled') {
 		throw new ValidationError('Subscription is already cancelled');
@@ -31,10 +36,20 @@ export async function previewHandler(
 	const now = services.now();
 	const today = now.startOf('day');
 	const plan = getCurrentCancellationPlan(services, subscription, today);
-	const { customerOutcome, zuoraTiming } = getCancellationDecision(
+	const subscriptionNumber = request.params.subscriptionNumber;
+	const recentInvoices = new Lazy(
+		() =>
+			getRecentInvoiceSummary(services.zuoraClient, subscriptionNumber, today),
+		undefined,
+	);
+	const { customerOutcome, zuoraTiming } = await getCancellationDecision(
 		plan,
-		subscription.LastPlanAddedDate__c,
 		today,
+		{
+			subscription,
+			account,
+			recentInvoices,
+		},
 	);
 	if (customerOutcome.type === 'immediate') {
 		return toCancellationResponse(customerOutcome);
@@ -51,9 +66,8 @@ export async function previewHandler(
 				accessEndDate: zuoraTiming.effectiveDate,
 			});
 		case 'paymentFailureSensitive': {
-			const oldestUnpaidInvoiceId = await findUnpaidInvoiceId(
-				services.zuoraClient,
-				request.params.subscriptionNumber,
+			const oldestUnpaidInvoiceId = findUnpaidInvoiceId(
+				await recentInvoices.get(),
 				today,
 			);
 			if (oldestUnpaidInvoiceId) {
@@ -81,7 +95,11 @@ const route = createRoute({
 		headers: identityHeadersSchema,
 		body: {
 			required: true,
-			content: { 'application/json': { schema: z.strictObject({}) } },
+			content: {
+				'application/json': {
+					schema: z.strictObject({}),
+				},
+			},
 		},
 	},
 	responses: cancellationResponses,

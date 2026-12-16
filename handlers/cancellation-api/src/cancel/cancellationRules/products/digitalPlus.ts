@@ -1,10 +1,13 @@
 import { ValidationError } from '@modules/errors';
-import type { CancellationRule } from './cancellationCatalog';
-import { digitalCoolingOff } from './digitalCoolingOff';
+import type { CancellationRule } from '../cancellationCatalog';
+import {
+	digitalCoolingOffDecision,
+	earliestCoolingOffBackdate,
+} from '../coolingOff/digitalCoolingOff';
 
 export const digitalPlus: CancellationRule<'DigitalSubscription'> = ({
 	plan,
-	lastPlanAddedDate,
+	subscription,
 	today,
 }) => {
 	if (plan.productRatePlanKey === 'Discount') {
@@ -20,7 +23,9 @@ export const digitalPlus: CancellationRule<'DigitalSubscription'> = ({
 	}
 
 	return {
-		...digitalCoolingOff(lastPlanAddedDate, today),
+		...digitalCoolingOffDecision(
+			earliestCoolingOffBackdate([subscription.LastPlanAddedDate__c], today),
+		),
 		emailProductType: 'Digital Plus',
 	};
 };

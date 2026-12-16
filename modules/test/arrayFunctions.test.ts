@@ -5,6 +5,7 @@ import {
 	intersection,
 	mapValues,
 	maxBy,
+	minBy,
 	partition,
 	partitionByType,
 	sortBy,
@@ -35,6 +36,20 @@ test('maxBy should return the first item with the highest value', () => {
 
 test('maxBy should return undefined for an empty array', () => {
 	expect(maxBy([], () => 0)).toBeUndefined();
+});
+
+test('minBy returns the first item with the lowest value', () => {
+	const first = { id: 'first', score: 1 };
+	expect(
+		minBy(
+			[{ id: 'higher', score: 2 }, first, { id: 'second', score: 1 }],
+			(item) => item.score,
+		),
+	).toBe(first);
+});
+
+test('minBy returns undefined for an empty array', () => {
+	expect(minBy([], () => 0)).toBeUndefined();
 });
 
 test('groupBy should group correctly', () => {

@@ -8,7 +8,8 @@ import { deleteAccount } from '@modules/zuora/account';
 import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
 import { cancelSubscription } from '@modules/zuora/orders/cancelSubscription';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
-import { getPaymentBasedCancellationTiming } from '../../src/cancel/cancellationDates';
+import { getRecentInvoiceSummary } from '../../src/cancel/getRecentInvoiceSummary';
+import { getPaymentBasedCancellationTiming } from '../../src/cancel/paymentBasedCancellationTiming';
 import { backdateFailedPayments } from '../../src/refund/handlers/backdateCancellation';
 import { balanceInvoices } from '../../src/refund/handlers/balanceInvoices';
 import { checkPaymentSettlement } from '../../src/refund/handlers/checkPaymentSettlement';
@@ -40,15 +41,21 @@ it('locally backdates and reconciles two consecutive unpaid invoices in Zuora CO
 		await fixture.postInvoice(monthTwo);
 		expect((await fixture.getInvoice(monthOne)).balance).toBeGreaterThan(0);
 		expect((await fixture.getInvoice(monthTwo)).balance).toBeGreaterThan(0);
+		const subscriptionNumber = subscriptionNumberSchema.parse(
+			fixture.subscriptionNumber,
+		);
 		const timing = await getPaymentBasedCancellationTiming(client, {
-			subscriptionNumber: subscriptionNumberSchema.parse(
-				fixture.subscriptionNumber,
-			),
+			subscriptionNumber,
 			charges: fixture.subscription.ratePlans.flatMap(
 				({ ratePlanCharges }) => ratePlanCharges,
 			),
 			gateway: 'GoCardless',
 			now: today,
+			recentInvoices: await getRecentInvoiceSummary(
+				client,
+				subscriptionNumber,
+				today,
+			),
 		});
 		expect(timing.effectiveDate.format('YYYY-MM-DD')).toBe(
 			startDate.format('YYYY-MM-DD'),

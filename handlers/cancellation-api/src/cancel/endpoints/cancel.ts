@@ -2,6 +2,7 @@ import { createRoute, defineOpenAPIRoute, z } from '@hono/zod-openapi';
 import dayjs, { type Dayjs } from 'dayjs';
 import { buildEmailMessage, DataExtensionNames } from '@modules/email/email';
 import { ValidationError } from '@modules/errors';
+import { Lazy } from '@modules/lazy';
 import { logger } from '@modules/logger/logger';
 import {
 	type JsonRequest,
@@ -22,15 +23,19 @@ import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import type { CancellationServices } from '..';
 import { disableCancellationAutoPay } from '../cancellationAutoPay';
 import {
-	type CancellationTiming,
-	getPaymentBasedCancellationTiming,
-} from '../cancellationDates';
-import {
 	type CancellationDecision,
 	type CancellationOutcome,
 	getCancellationDecision,
 } from '../cancellationRules/cancellationCatalog';
 import { getCurrentCancellationPlan } from '../getCurrentCancellationPlan';
+import {
+	getRecentInvoiceSummary,
+	type RecentInvoiceSummary,
+} from '../getRecentInvoiceSummary';
+import {
+	type CancellationTiming,
+	getPaymentBasedCancellationTiming,
+} from '../paymentBasedCancellationTiming';
 import {
 	type CancellationResponse,
 	cancellationResponses,
@@ -51,12 +56,17 @@ export async function cancelHandler(
 	const today = now.startOf('day');
 	const plan = getCurrentCancellationPlan(services, subscription, today);
 	const subscriptionNumber = request.params.subscriptionNumber;
-	// get the cancellation from the business rule
-	const ruleDecision = getCancellationDecision(
-		plan,
-		subscription.LastPlanAddedDate__c,
-		today,
+	const recentInvoices = new Lazy(
+		() =>
+			getRecentInvoiceSummary(services.zuoraClient, subscriptionNumber, today),
+		undefined,
 	);
+	// get the cancellation from the business rule
+	const ruleDecision = await getCancellationDecision(plan, today, {
+		subscription,
+		account,
+		recentInvoices,
+	});
 	const { reason } = request.body;
 	if (reason === undefined && ruleDecision.requireReason !== false) {
 		throw new ValidationError('Cancellation reason is required');
@@ -69,6 +79,7 @@ export async function cancelHandler(
 			ruleDecision,
 			gateway: account.billingAndPayment.paymentGateway,
 			now,
+			recentInvoices,
 		});
 
 	await updateSubscription(services.zuoraClient, subscriptionNumber, {
@@ -148,12 +159,14 @@ async function resolveCancellation(
 		ruleDecision: { zuoraTiming, customerOutcome: ruleOutcome },
 		gateway,
 		now,
+		recentInvoices,
 	}: {
 		subscriptionNumber: SubscriptionNumber;
 		charges: RatePlanCharge[];
 		ruleDecision: CancellationDecision;
 		gateway: AccountPaymentGateway;
 		now: Dayjs;
+		recentInvoices: Lazy<RecentInvoiceSummary>;
 	},
 ): Promise<CancellationTiming & { customerOutcome: CancellationOutcome }> {
 	switch (zuoraTiming.type) {
@@ -179,6 +192,7 @@ async function resolveCancellation(
 					charges,
 					gateway,
 					now,
+					recentInvoices: await recentInvoices.get(),
 				});
 			return {
 				effectiveDate,

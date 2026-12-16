@@ -1,4 +1,4 @@
-import type { CancellationRule } from './cancellationCatalog';
+import type { CancellationRule } from '../cancellationCatalog';
 
 export const contribution: CancellationRule<'Contribution'> = () => ({
 	emailProductType: 'Contribution',

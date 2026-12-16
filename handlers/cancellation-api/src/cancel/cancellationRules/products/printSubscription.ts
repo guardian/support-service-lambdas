@@ -1,5 +1,5 @@
 import { ValidationError } from '@modules/errors';
-import type { CancellationRule } from './cancellationCatalog';
+import type { CancellationRule } from '../cancellationCatalog';
 
 const emailProductTypes = {
 	GuardianWeeklyDomestic: 'Guardian Weekly',
