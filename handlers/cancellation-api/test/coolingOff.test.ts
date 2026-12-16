@@ -76,10 +76,7 @@ function coolingOffDate(
 		existingDate?: string;
 	} = {},
 ) {
-	const evidence = getAdjacentInvoicePairs(
-		invoiceSummary(bills),
-		'Supporter Plus',
-	);
+	const evidence = getAdjacentInvoicePairs(invoiceSummary(bills));
 	return earliestCoolingOffBackdate(
 		[
 			existingDate ? dayjs(existingDate) : undefined,
@@ -248,9 +245,7 @@ it.each([false, true])(
 			},
 			{
 				...currentMonth,
-				extraCharges: supporterPlusExpiry
-					? [{ ...currentMonth, ...discountedOtherProduct }]
-					: [],
+				extraCharges: [{ ...currentMonth, ...discountedOtherProduct }],
 			},
 		];
 		expect(coolingOffDate(bills)).toBe(
@@ -268,16 +263,16 @@ it('rejects unresolved discount links even when the invoice pair is outside cool
 	).toThrow('Cannot resolve discount credit-0-0 to a product via another-item');
 });
 
-it('stops checking additional links on an invoice after finding an S+ discount', () => {
+it('stops checking links once discounts are confirmed for all billed products on the invoice', () => {
 	expect(
 		coolingOffDate([
 			{
 				...priorMonth,
 				discount: 5,
 				extraCharges: [
+					{ ...priorMonth, product: 'Digital Pack', discount: 3 },
 					{
 						...priorMonth,
-						product: 'Digital Pack',
 						discount: 3,
 						appliedTo: 'another-item',
 					},
@@ -327,17 +322,30 @@ it('skips credit-only invoices without losing evidence of discount expiry', () =
 	).toBe(currentMonth.start);
 });
 
-it('does not match discount expiry across an intervening bill for another product', () => {
+it('finds discount expiry across an intervening bill for another product', () => {
 	expect(
 		coolingOffDate([
 			{ start: '2025-04-01', end: '2025-04-30', discount: 5 },
 			{ ...priorMonth, product: 'Digital Pack' },
 			currentMonth,
 		]),
+	).toBe(currentMonth.start);
+});
+
+it('does not read a same-start discounted rebill as discount expiry', () => {
+	expect(
+		coolingOffDate([
+			{
+				...currentMonth,
+				invoiceDate: '2025-06-01T12:58:02Z',
+				discount: 5,
+			},
+			{ ...currentMonth, invoiceDate: '2025-06-01T12:57:05Z' },
+		]),
 	).toBeUndefined();
 });
 
-it('keeps a pre-switch bill before a discounted destination bill with the same service start', () => {
+it('does not let a pre-switch bill hide expiry on the destination product', () => {
 	expect(
 		coolingOffDate([
 			currentMonth,

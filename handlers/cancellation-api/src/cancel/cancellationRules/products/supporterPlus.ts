@@ -49,10 +49,7 @@ export const supporterPlus: CancellationRule<'SupporterPlus'> = async ({
 	}
 
 	// now we need the invoices to make the final decision
-	const invoicePairs = getAdjacentInvoicePairs(
-		await recentInvoices.get(),
-		'Supporter Plus',
-	);
+	const invoicePairs = getAdjacentInvoicePairs(await recentInvoices.get());
 	const effectiveDate = earliestCoolingOffBackdate(
 		[
 			...candidateDates,

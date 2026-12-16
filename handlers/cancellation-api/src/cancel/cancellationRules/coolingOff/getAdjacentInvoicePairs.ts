@@ -28,18 +28,19 @@ function isHolidayOrDeliveryCredit({ ChargeName }: SubscriptionInvoiceItem) {
 	);
 }
 
-function hasProductDiscount(
+function getDiscountedProducts(
 	items: SubscriptionInvoiceItem[],
-	productName: string,
-): boolean {
-	return items.some((item) => {
+	billedProducts: ReadonlyMap<string, unknown>,
+): ReadonlySet<string> {
+	return items.reduce<ReadonlySet<string>>((discountedProducts, item) => {
 		const appliedTo = item.AppliedToInvoiceItemId;
 		if (
+			discountedProducts.size === billedProducts.size ||
 			appliedTo == null ||
 			item.ChargeAmount >= 0 ||
 			isHolidayOrDeliveryCredit(item)
 		) {
-			return false;
+			return discountedProducts;
 		}
 		const targetProduct = items.find(({ Id }) => Id === appliedTo)?.ProductName;
 		if (!targetProduct) {
@@ -47,12 +48,18 @@ function hasProductDiscount(
 				`Cannot resolve discount ${item.Id} to a product via ${appliedTo} on invoice ${item.InvoiceId}`,
 			);
 		}
-		return targetProduct === productName;
-	});
+		return billedProducts.has(targetProduct) &&
+			!discountedProducts.has(targetProduct)
+			? new Set([...discountedProducts, targetProduct])
+			: discountedProducts;
+	}, new Set<string>());
 }
 
-function isPositivePlanCharge(item: SubscriptionInvoiceItem) {
+function isBilledPlanCharge(
+	item: SubscriptionInvoiceItem,
+): item is SubscriptionInvoiceItem & { ProductName: string } {
 	return (
+		!!item.ProductName &&
 		item.ChargeAmount > 0 &&
 		item.AppliedToInvoiceItemId == null &&
 		item.ProductName !== 'Discounts' &&
@@ -60,54 +67,46 @@ function isPositivePlanCharge(item: SubscriptionInvoiceItem) {
 	);
 }
 
-function toInvoiceWithChargeDetails(
-	items: SubscriptionInvoiceItem[],
-	productName: string,
-): InvoiceWithChargeDetails | undefined {
-	const hasDiscount = hasProductDiscount(items, productName);
-	const planCharges = items.filter(isPositivePlanCharge);
-	const firstPlanCharge = minBy(planCharges, ({ ServiceStartDate }) =>
-		Date.parse(ServiceStartDate),
+function getProductBills(items: SubscriptionInvoiceItem[]) {
+	const chargesByProduct = groupByToMap(
+		items.filter(isBilledPlanCharge),
+		({ ProductName }) => ProductName,
 	);
-	if (firstPlanCharge === undefined) {
-		return undefined;
-	}
-	const charges = planCharges
-		.filter((item) => item.ProductName === productName)
-		.map((item) => ({
-			start: dayjs.utc(item.ServiceStartDate),
-			end: dayjs.utc(item.ServiceEndDate),
+	const discountedProducts = getDiscountedProducts(items, chargesByProduct);
+	return [...chargesByProduct].map(([productName, items]) => {
+		const charges = items.map(({ ServiceStartDate, ServiceEndDate }) => ({
+			start: dayjs.utc(ServiceStartDate),
+			end: dayjs.utc(ServiceEndDate),
 		}));
-	return {
-		serviceStart:
-			minBy(charges, ({ start }) => start.valueOf())?.start ??
-			dayjs.utc(firstPlanCharge.ServiceStartDate),
-		hasDiscount,
-		charges,
-	};
+		return {
+			productName,
+			serviceStart: minBy(charges, ({ start }) => start.valueOf())!.start,
+			hasDiscount: discountedProducts.has(productName),
+			charges,
+		};
+	});
 }
 
-export function getAdjacentInvoicePairs(
-	{ subscriptionInvoiceItems, postedInvoices }: RecentInvoiceSummary,
-	productName: string,
-): InvoicePair[] {
+export function getAdjacentInvoicePairs({
+	subscriptionInvoiceItems,
+	postedInvoices,
+}: RecentInvoiceSummary): InvoicePair[] {
 	const itemsByInvoice = groupByToMap(
 		subscriptionInvoiceItems,
 		(item) => item.InvoiceId,
 	);
-	// TODO:delete comment - Keep oldest-first billing order when service starts tie.
-	const invoices = postedInvoices
+	// Keep oldest-first billing order when someone signs up and switches on the same day/switches twice
+	const bills = postedInvoices
 		.toReversed()
-		.flatMap(({ id }) => {
-			const invoice = toInvoiceWithChargeDetails(
-				itemsByInvoice.get(id) ?? [],
-				productName,
-			);
-			return invoice === undefined ? [] : [invoice];
-		})
-		.sort((a, b) => a.serviceStart.diff(b.serviceStart));
-	return zip(invoices, invoices.slice(1)).map(([previous, current]) => ({
-		previous,
-		current,
-	}));
+		.flatMap(({ id }) => getProductBills(itemsByInvoice.get(id) ?? []));
+	const billsByProduct = groupByToMap(bills, ({ productName }) => productName);
+	return [...billsByProduct.values()].flatMap((productBills) => {
+		const ordered = productBills.toSorted((a, b) =>
+			a.serviceStart.diff(b.serviceStart),
+		);
+		return zip(ordered, ordered.slice(1)).map(([previous, current]) => ({
+			previous,
+			current,
+		}));
+	});
 }
