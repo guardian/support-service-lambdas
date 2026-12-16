@@ -7,9 +7,9 @@
     "lint": "eslint --cache --cache-location /tmp/eslintcache/ 'src/**/*.ts' 'test/**/*.ts'",
     "check-formatting": "prettier --check \"**/*.ts\"",
     "fix-formatting": "prettier --write \"**/*.ts\"",
-    "build": "esbuild --bundle --platform=node --target=node22 --outdir=target/ src/index.ts --sourcemap --source-root=/support-service-lambdas/handlers/ticket-tailor-webhook/target/",
+    "build": "esbuild --bundle --platform=node --target=node22 --outdir=target/ --outbase=src src/index.ts --sourcemap --source-root=/support-service-lambdas/handlers/ticket-tailor-webhook/target/",
     "package": "pnpm type-check && pnpm lint && pnpm check-formatting && pnpm test && pnpm packageQuick",
-    "packageQuick": "pnpm build && cd target && zip -qr ticket-tailor-webhook.zip ./*.js.map ./*.js",
+    "packageQuick": "pnpm build && cd target && zip -qr ticket-tailor-webhook.zip . -i '*.js' '*.js.map'",
     "cdk:test": "pnpm --filter cdk test ticket-tailor-webhook",
     "cdk:test-update": "pnpm --filter cdk test-update ticket-tailor-webhook",
     "update-lambda": "../../update-lambda.sh \"ticket-tailor-webhook\"",
@@ -18,14 +18,14 @@
   "NOTICE1": "MANAGED FILE: to push changes see buildcheck/README.md - template: buildcheck/data/templates/handler/package.json.ts",
   "NOTICE2": "all dependencies are defined in buildcheck/data/build.ts",
   "dependencies": {
-    "@aws-sdk/client-cloudwatch": "^3.940.0",
-    "@aws-sdk/client-secrets-manager": "^3.940.0",
-    "zod": "catalog:",
+    "@aws-sdk/client-cloudwatch": "3.1186.0",
+    "@aws-sdk/client-secrets-manager": "3.1186.0",
+    "zod": "4.4.3",
     "aws": "workspace:*",
     "secrets-manager": "workspace:*"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.147",
-    "fetch-mock": "^11.1.1"
+    "@types/aws-lambda": "8.10.161",
+    "fetch-mock": "11.1.5"
   }
 }

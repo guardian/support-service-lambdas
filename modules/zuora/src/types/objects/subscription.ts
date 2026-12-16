@@ -1,3 +1,4 @@
+import dayjs from 'dayjs';
 import { z } from 'zod';
 import { BillingPeriodValues } from '@modules/billingPeriod';
 import {
@@ -24,6 +25,10 @@ export const zuoraSubscriptionSchema = z.object({
 	subscriptionStartDate: z.coerce.date(),
 	subscriptionEndDate: z.coerce.date(),
 	lastBookingDate: z.coerce.date(),
+	LastPlanAddedDate__c: z.iso
+		.date()
+		.transform((date) => dayjs(date))
+		.nullish(),
 	termStartDate: z.coerce.date(),
 	termEndDate: z.coerce.date(),
 	ratePlans: z.array(
@@ -55,6 +60,7 @@ export const zuoraSubscriptionSchema = z.object({
 					billingPeriodAlignment: z
 						.enum(billingPeriodAlignmentValues)
 						.nullable(),
+					triggerEvent: z.string().optional(),
 				}),
 			),
 		}),

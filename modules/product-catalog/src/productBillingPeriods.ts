@@ -30,7 +30,7 @@ const productBillingPeriods = {
 	NewspaperVoucher: ['Month'],
 	OneTimeContribution: ['OneTime'],
 	PartnerMembership: ['Annual', 'Month'],
-	PatronMembership: ['Annual', 'Month'],
+	Patron: ['Annual', 'Month'],
 	SubscriptionCard: ['Month'],
 	SupporterMembership: ['Annual', 'Month'],
 	SupporterPlus: ['Annual', 'Month'],

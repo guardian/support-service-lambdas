@@ -86,9 +86,7 @@ export class AllowSupporterProductDataQueryPolicy extends GuAllowPolicy {
 		super(scope, 'SupporterProductDataTable query access', {
 			actions: ['dynamodb:Query', 'dynamodb:GetItem'],
 			resources: [
-				Fn.importValue(
-					`supporter-product-data-tables-${scope.stage}-SupporterProductDataTable`,
-				),
+				`arn:aws:dynamodb:${scope.region}:${scope.account}:table/SupporterProductData-${scope.stage}`,
 			],
 		});
 	}
@@ -99,21 +97,21 @@ export class AllowSupporterProductDataDeletePolicy extends GuAllowPolicy {
 		super(scope, 'SupporterProductDataTable delete access', {
 			actions: ['dynamodb:DeleteItem'],
 			resources: [
-				Fn.importValue(
-					`supporter-product-data-tables-${scope.stage}-SupporterProductDataTable`,
-				),
+				`arn:aws:dynamodb:${scope.region}:${scope.account}:table/SupporterProductData-${scope.stage}`,
 			],
 		});
 	}
 }
 
-export class AllowPutSubscriptionEventPolicy extends GuAllowPolicy {
-	constructor(scope: GuStack) {
-		super(scope, 'Subscription events bus put access', {
+export type SrBusName = 'cancellations-bus';
+
+export class AllowBusPutEventsPolicy extends GuAllowPolicy {
+	constructor(scope: GuStack, bus: SrBusName) {
+		super(scope, 'Event bus put events access', {
 			actions: ['events:PutEvents'],
-			resources: [
-				`arn:aws:events:${scope.region}:${scope.account}:event-bus/subscription-events-${scope.stage}`,
-			],
+			// using importValue lets you see dependencies in the console
+			// https://eu-west-1.console.aws.amazon.com/cloudformation/home?region=eu-west-1#/exports/cancellations-bus-CODE-arn
+			resources: [Fn.importValue(`${bus}-${scope.stage}-arn`)],
 		});
 	}
 }
@@ -135,6 +133,28 @@ export class AllowSecondaryUserTableUpdatePolicy extends GuAllowPolicy {
 			actions: ['dynamodb:UpdateItem'],
 			resources: [
 				`arn:aws:dynamodb:${scope.region}:${scope.account}:table/multiple-account-secondary-user-${scope.stage}`,
+			],
+		});
+	}
+}
+
+export class AllowInvitationTableQueryPolicy extends GuAllowPolicy {
+	constructor(scope: GuStack) {
+		super(scope, 'MultipleAccountInvitationTable query access', {
+			actions: ['dynamodb:Query'],
+			resources: [
+				`arn:aws:dynamodb:${scope.region}:${scope.account}:table/multiple-account-invitation-${scope.stage}`,
+			],
+		});
+	}
+}
+
+export class AllowInvitationTableUpdatePolicy extends GuAllowPolicy {
+	constructor(scope: GuStack) {
+		super(scope, 'MultipleAccountInvitationTable update access', {
+			actions: ['dynamodb:UpdateItem'],
+			resources: [
+				`arn:aws:dynamodb:${scope.region}:${scope.account}:table/multiple-account-invitation-${scope.stage}`,
 			],
 		});
 	}

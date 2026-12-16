@@ -2,6 +2,10 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: Reads the product catalog from Zuora and stores it in S3
 
 Parameters:
+    DeployBucket:
+        Description: Bucket containing the deployment artifacts
+        Type: AWS::SSM::Parameter::Value<String>
+        Default: /account/services/artifact.bucket
     Stage:
         Description: Stage name
         Type: String
@@ -71,7 +75,7 @@ Resources:
             FunctionName:
                 !Sub catalog-service-zuora-code-${Stage}
             Code:
-                S3Bucket: subscriptions-dist
+                S3Bucket: !Ref DeployBucket
                 S3Key: !Sub subscriptions/${Stage}/catalog-service/catalog-service.jar
             Handler: com.gu.catalogService.Handler::apply
             Environment:
@@ -128,7 +132,7 @@ Resources:
             FunctionName:
                 !Sub catalog-service-zuora-prod-${Stage}
             Code:
-                S3Bucket: subscriptions-dist
+                S3Bucket: !Ref DeployBucket
                 S3Key: !Sub subscriptions/${Stage}/catalog-service/catalog-service.jar
             Handler: com.gu.catalogService.Handler::apply
             Environment:

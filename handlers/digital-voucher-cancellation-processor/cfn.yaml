@@ -1,4 +1,8 @@
 Parameters:
+  DeployBucket:
+    Description: Bucket containing the deployment artifacts
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /account/services/artifact.bucket
   Stage:
     Type: String
     Description: Stage
@@ -114,7 +118,7 @@ Resources:
     Type: AWS::Lambda::Function
     Properties:
       Code:
-        S3Bucket: support-service-lambdas-dist
+        S3Bucket: !Ref DeployBucket
         S3Key:
           Fn::Join:
             - ""

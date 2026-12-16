@@ -22,6 +22,7 @@ import {
 	ServicePrincipal,
 } from 'aws-cdk-lib/aws-iam';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
+import { AllowGetSecretValuePolicy } from './cdk/policies';
 import { SrLambdaAlarm } from './cdk/SrLambdaAlarm';
 import { SrScheduledLambda } from './cdk/SrScheduledLambda';
 import type { SrStageNames } from './cdk/SrStack';
@@ -38,18 +39,9 @@ export class SfEmailsToS3Exporter extends SrStack {
 		const lowerCaseStage = stage.toLowerCase();
 		const bucketArn = `arn:aws:s3:::emails-from-sf-${lowerCaseStage}`;
 
-		// The lambda only ever reads the secrets for its own stage
-		// (see Secrets.scala, which keys off sys.env("Stage")), so we only
-		// grant access to the current stage's Salesforce secrets.
-		const salesforceSecretArns: Record<SrStageNames, string[]> = {
-			CODE: [
-				'arn:aws:secretsmanager:eu-west-1:865473395570:secret:CODE/Salesforce/ConnectedApp/AwsConnectorSandbox-jaCgRl',
-				'arn:aws:secretsmanager:eu-west-1:865473395570:secret:CODE/Salesforce/User/EmailsToS3APIUser-EbXFEb',
-			],
-			PROD: [
-				'arn:aws:secretsmanager:eu-west-1:865473395570:secret:PROD/Salesforce/ConnectedApp/SFEmailsToS3-6QJGTX',
-				'arn:aws:secretsmanager:eu-west-1:865473395570:secret:PROD/Salesforce/User/EmailsToS3APIUser-kGtUDC',
-			],
+		const connectedAppName: Record<SrStageNames, string> = {
+			CODE: 'SFEmailsToS3',
+			PROD: 'SFEmailsToS3',
 		};
 
 		const lambda = new SrScheduledLambda(this, 'Lambda', {
@@ -82,16 +74,12 @@ export class SfEmailsToS3Exporter extends SrStack {
 			},
 		});
 
-		lambda.addToRolePolicy(
-			new PolicyStatement({
-				sid: 'readSalesforceSecrets',
-				effect: Effect.ALLOW,
-				actions: [
-					'secretsmanager:DescribeSecret',
-					'secretsmanager:GetSecretValue',
-				],
-				resources: salesforceSecretArns[stage],
-			}),
+		lambda.addPolicies(
+			new AllowGetSecretValuePolicy(
+				this,
+				'Get Salesforce connected app secret',
+				`Salesforce/ConnectedApp/${connectedAppName[stage]}-*`,
+			),
 		);
 		lambda.addToRolePolicy(
 			new PolicyStatement({

@@ -14,6 +14,7 @@ export const supporterPlusBenefits: ProductBenefit[] = [
 	'feastApp',
 	'hideSupportMessaging',
 	'allowRejectAll',
+	'puzzlePremium',
 ];
 export const digitalSubscriptionBenefits = supporterPlusBenefits.concat([
 	'newspaperEdition',
@@ -34,9 +35,19 @@ export const productBenefitMapping: Record<
 	NationalDelivery: digitalSubscriptionBenefits,
 	NewspaperVoucher: digitalSubscriptionBenefits,
 	SubscriptionCard: digitalSubscriptionBenefits,
-	SupporterMembership: ['liveApp', 'feastApp', 'hideSupportMessaging'],
-	PartnerMembership: ['liveApp', 'feastApp', 'hideSupportMessaging'],
-	PatronMembership: digitalSubscriptionBenefits,
+	SupporterMembership: [
+		'liveApp',
+		'feastApp',
+		'hideSupportMessaging',
+		'puzzlePremium',
+	],
+	PartnerMembership: [
+		'liveApp',
+		'feastApp',
+		'hideSupportMessaging',
+		'puzzlePremium',
+	],
+	Patron: digitalSubscriptionBenefits,
 	GuardianPatron: digitalSubscriptionBenefits,
 	GuardianWeeklyDomestic: digitalSubscriptionBenefits,
 	GuardianWeeklyRestOfWorld: digitalSubscriptionBenefits,

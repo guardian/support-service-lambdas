@@ -16,7 +16,7 @@ describe('listInvitationsEndpoint', () => {
 				secondaryUserEmail: 'integration-test@thegulocal.com',
 				secondaryIdentityId: 'secondary-id',
 				invitedDate: '2026-06-12',
-				expiryDate: 1781222400000,
+				expiryDate: 1781222400,
 			},
 		];
 		const mockList = jest

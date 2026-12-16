@@ -153,6 +153,19 @@ describe('subscription', () => {
 	});
 
 	describe('getSubscription', () => {
+		it('can request current segments without changing the default lookup', async () => {
+			mockZuoraClient.get = jest.fn().mockResolvedValue({ ratePlans: [] });
+			await getSubscription(
+				mockZuoraClient,
+				'SUB-12345',
+				zuoraSubscriptionSchema,
+				'current-segment',
+			);
+			expect(mockZuoraClient.get).toHaveBeenCalledWith(
+				'v1/subscriptions/SUB-12345?charge-detail=current-segment',
+				zuoraSubscriptionSchema,
+			);
+		});
 		it('should get subscription by subscription number', async () => {
 			const mockSubscription: ZuoraSubscription = {
 				id: 'abc123',

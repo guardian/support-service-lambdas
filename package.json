@@ -32,15 +32,15 @@
 		"knip": "^6.29.0",
 		"prettier": "^3.3.3",
 		"ts-jest": "^29.4.11",
-		"typescript": "catalog:",
-		"@typescript/native": "catalog:",
-		"zod": "catalog:"
+		"typescript": "npm:@typescript/typescript6@^6.0.2",
+		"@typescript/native": "npm:typescript@^7.0.2",
+		"zod": "^4.4.3"
 	},
 	"pnpm": {
 		"overrides": {
 			"typescript-eslint": "^8.63.0",
 			"micromatch>braces": "^3.0.3",
-			"cross-spawn": "^7.0.6",
+			"cross-spawn": "^7.1.0",
 			"@babel/helpers@<7.26.10": ">=7.26.10",
 			"brace-expansion@>=1.0.0 <=1.1.11": "^1.1.12",
 			"brace-expansion@>=2.0.0 <=2.0.1": "^2.0.2",
@@ -53,5 +53,5 @@
 			"@smithy/types": "^4.13.1"
 		}
 	},
-	"packageManager": "pnpm@10.11.0"
+	"packageManager": "pnpm@10.34.9"
 }

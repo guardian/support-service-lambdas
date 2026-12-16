@@ -60,6 +60,7 @@ const orderRequest = new SwitchOrderRequestBuilder(
 	targetInformation.contributionCharge,
 	targetInformation.discount?.productRatePlanId['CODE'],
 	subscriptionInformation,
+	targetInformation.startsNewContract,
 );
 
 // Zero-amount invoice so takePaymentOrAdjustInvoice returns immediately without a payment call

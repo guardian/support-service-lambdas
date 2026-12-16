@@ -7,9 +7,9 @@
     "lint": "eslint --cache --cache-location /tmp/eslintcache/ 'src/**/*.ts' 'test/**/*.ts'",
     "check-formatting": "prettier --check \"**/*.ts\"",
     "fix-formatting": "prettier --write \"**/*.ts\"",
-    "build": "esbuild --bundle --platform=node --target=node22 --outdir=target/ src/handlers/*.ts --sourcemap --source-root=/support-service-lambdas/handlers/discount-expiry-notifier/target/",
+    "build": "esbuild --bundle --platform=node --target=node22 --outdir=target/ --outbase=src/handlers src/handlers/*.ts --sourcemap --source-root=/support-service-lambdas/handlers/discount-expiry-notifier/target/",
     "package": "pnpm type-check && pnpm lint && pnpm check-formatting && pnpm test && pnpm packageQuick",
-    "packageQuick": "pnpm build && cd target && zip -qr discount-expiry-notifier.zip ./*.js.map ./*.js",
+    "packageQuick": "pnpm build && cd target && zip -qr discount-expiry-notifier.zip . -i '*.js' '*.js.map'",
     "cdk:test": "pnpm --filter cdk test discount-expiry-notifier",
     "cdk:test-update": "pnpm --filter cdk test-update discount-expiry-notifier",
     "update-lambda": "../../update-lambda.sh \"discount-expiry-notifier\" discount-expiry-notifier-get-expiring-discounts- discount-expiry-notifier-filter-records- discount-expiry-notifier-get-sub-status- discount-expiry-notifier-get-old-payment-amount- discount-expiry-notifier-get-new-payment-amount- discount-expiry-notifier-send-email- discount-expiry-notifier-save-results- discount-expiry-notifier-alarm-on-failures-",
@@ -18,19 +18,19 @@
   "NOTICE1": "MANAGED FILE: to push changes see buildcheck/README.md - template: buildcheck/data/templates/handler/package.json.ts",
   "NOTICE2": "all dependencies are defined in buildcheck/data/build.ts",
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.940.0",
-    "@google-cloud/bigquery": "^7.9.3",
+    "@aws-sdk/client-s3": "3.1186.0",
+    "@google-cloud/bigquery": "7.9.4",
     "aws-sdk": "^2.1692.0",
-    "dayjs": "^1.11.13",
-    "google-auth-library": "^9.15.0",
-    "zod": "catalog:",
+    "dayjs": "1.11.21",
+    "google-auth-library": "9.15.1",
+    "zod": "4.4.3",
     "aws": "workspace:*",
     "bigquery": "workspace:*",
     "email": "workspace:*",
     "zuora": "workspace:*"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.147",
+    "@types/aws-lambda": "8.10.161",
     "@types/aws-sdk": "^2.7.4"
   }
 }

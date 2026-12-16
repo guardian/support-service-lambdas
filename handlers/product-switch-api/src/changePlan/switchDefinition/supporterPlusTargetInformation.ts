@@ -67,6 +67,7 @@ export const supporterPlusTargetInformation: SwitchTargetInformation<
 				: `Supporter Plus V2 - Annual`;
 
 		return {
+			startsNewContract: true,
 			ongoingPrice,
 			productRatePlanId: productRatePlan.id,
 			ratePlanName,

@@ -113,6 +113,7 @@ const testSubscriptionInformation: SubscriptionInformation = {
 };
 
 const testTargetInformation: TargetInformation = {
+	startsNewContract: true,
 	ongoingPrice: 10,
 	contributionCharge: undefined,
 	dataExtensionName:

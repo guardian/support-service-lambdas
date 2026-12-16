@@ -1,0 +1,538 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`The CancellationSfCasesApi stack matches the snapshot 1`] = `
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Conditions": {
+    "CreateProdMonitoring": {
+      "Fn::Equals": [
+        {
+          "Ref": "Stage",
+        },
+        "PROD",
+      ],
+    },
+  },
+  "Description": "Create/update SalesForce cases for self service cancellation tracking",
+  "Mappings": {
+    "StageMap": {
+      "CODE": {
+        "DomainName": "cancellation-sf-cases-code.support.guardianapis.com",
+      },
+      "PROD": {
+        "DomainName": "cancellation-sf-cases.support.guardianapis.com",
+      },
+    },
+  },
+  "Metadata": {
+    "gu:cdk:constructs": [],
+    "gu:cdk:version": "TEST",
+  },
+  "Parameters": {
+    "Stage": {
+      "AllowedValues": [
+        "PROD",
+        "CODE",
+      ],
+      "Default": "CODE",
+      "Description": "Stage name",
+      "Type": "String",
+    },
+  },
+  "Resources": {
+    "5xxApiAlarm": {
+      "Condition": "CreateProdMonitoring",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Fn::Sub": "arn:aws:sns:\${AWS::Region}:\${AWS::AccountId}:alarms-handler-topic-PROD",
+          },
+        ],
+        "AlarmName": {
+          "Fn::Sub": "5XX from cancellation-sf-cases-api-\${Stage}",
+        },
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "Dimensions": [
+          {
+            "Name": "ApiName",
+            "Value": {
+              "Fn::Sub": "cancellation-sf-cases-api-\${Stage}",
+            },
+          },
+          {
+            "Name": "Stage",
+            "Value": {
+              "Fn::Sub": "\${Stage}",
+            },
+          },
+        ],
+        "EvaluationPeriods": 1,
+        "MetricName": "5XXError",
+        "Namespace": "AWS/ApiGateway",
+        "Period": 3600,
+        "Statistic": "Sum",
+        "Tags": [
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "membership",
+          },
+          {
+            "Key": "Stage",
+            "Value": "CODE",
+          },
+        ],
+        "Threshold": 1,
+        "TreatMissingData": "notBreaching",
+      },
+      "Type": "AWS::CloudWatch::Alarm",
+    },
+    "CancellationSFCasesApi": {
+      "Properties": {
+        "Description": "manage-frontend uses this to create/update SalesForce cases for self service cancellation tracking",
+        "Name": {
+          "Fn::Sub": "cancellation-sf-cases-api-\${Stage}",
+        },
+        "Tags": [
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "membership",
+          },
+          {
+            "Key": "Stage",
+            "Value": "CODE",
+          },
+        ],
+      },
+      "Type": "AWS::ApiGateway::RestApi",
+    },
+    "CancellationSFCasesApiAnyMethod": {
+      "DependsOn": [
+        "CancellationSFCasesApi",
+        "CancellationSFCasesApiLambda",
+        "CancellationSFCasesApiProxyResource",
+      ],
+      "Properties": {
+        "ApiKeyRequired": true,
+        "AuthorizationType": "NONE",
+        "HttpMethod": "ANY",
+        "Integration": {
+          "IntegrationHttpMethod": "POST",
+          "Type": "AWS_PROXY",
+          "Uri": {
+            "Fn::Sub": "arn:aws:apigateway:\${AWS::Region}:lambda:path/2015-03-31/functions/\${CancellationSFCasesApiLambda.Arn}/invocations",
+          },
+        },
+        "ResourceId": {
+          "Ref": "CancellationSFCasesApiProxyResource",
+        },
+        "RestApiId": {
+          "Ref": "CancellationSFCasesApi",
+        },
+      },
+      "Type": "AWS::ApiGateway::Method",
+    },
+    "CancellationSFCasesApiBasePathMapping": {
+      "DependsOn": [
+        "CancellationSFCasesApi",
+        "CancellationSFCasesApiDomainName",
+        "CancellationSFCasesApiStage",
+      ],
+      "Properties": {
+        "DomainName": {
+          "Ref": "CancellationSFCasesApiDomainName",
+        },
+        "RestApiId": {
+          "Ref": "CancellationSFCasesApi",
+        },
+        "Stage": {
+          "Fn::Sub": "\${Stage}",
+        },
+      },
+      "Type": "AWS::ApiGateway::BasePathMapping",
+    },
+    "CancellationSFCasesApiDNSRecord": {
+      "Properties": {
+        "HostedZoneName": "support.guardianapis.com.",
+        "Name": {
+          "Fn::FindInMap": [
+            "StageMap",
+            {
+              "Ref": "Stage",
+            },
+            "DomainName",
+          ],
+        },
+        "ResourceRecords": [
+          {
+            "Fn::GetAtt": "CancellationSFCasesApiDomainName.RegionalDomainName",
+          },
+        ],
+        "TTL": "120",
+        "Type": "CNAME",
+      },
+      "Type": "AWS::Route53::RecordSet",
+    },
+    "CancellationSFCasesApiDeployment": {
+      "DependsOn": [
+        "CancellationSFCasesApiAnyMethod",
+      ],
+      "Properties": {
+        "Description": "Deploys cancellation-sf-cases-api into an environment/stage",
+        "RestApiId": {
+          "Ref": "CancellationSFCasesApi",
+        },
+      },
+      "Type": "AWS::ApiGateway::Deployment",
+    },
+    "CancellationSFCasesApiDomainName": {
+      "Properties": {
+        "DomainName": {
+          "Fn::FindInMap": [
+            "StageMap",
+            {
+              "Ref": "Stage",
+            },
+            "DomainName",
+          ],
+        },
+        "EndpointConfiguration": {
+          "Types": [
+            "REGIONAL",
+          ],
+        },
+        "RegionalCertificateArn": {
+          "Fn::Sub": "arn:aws:acm:\${AWS::Region}:\${AWS::AccountId}:certificate/b384a6a0-2f54-4874-b99b-96eeff96c009",
+        },
+        "Tags": [
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "membership",
+          },
+          {
+            "Key": "Stage",
+            "Value": "CODE",
+          },
+        ],
+      },
+      "Type": "AWS::ApiGateway::DomainName",
+    },
+    "CancellationSFCasesApiKey": {
+      "DependsOn": [
+        "CancellationSFCasesApi",
+        "CancellationSFCasesApiStage",
+      ],
+      "Properties": {
+        "Description": "Used by manage-frontend",
+        "Enabled": true,
+        "Name": {
+          "Fn::Sub": "cancellation-sf-cases-api-key-\${Stage}",
+        },
+        "StageKeys": [
+          {
+            "RestApiId": {
+              "Ref": "CancellationSFCasesApi",
+            },
+            "StageName": {
+              "Ref": "Stage",
+            },
+          },
+        ],
+        "Tags": [
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "membership",
+          },
+          {
+            "Key": "Stage",
+            "Value": "CODE",
+          },
+        ],
+      },
+      "Type": "AWS::ApiGateway::ApiKey",
+    },
+    "CancellationSFCasesApiLambda": {
+      "DependsOn": [
+        "CancellationSFCasesApiRole",
+      ],
+      "Properties": {
+        "Architectures": [
+          "arm64",
+        ],
+        "Code": {
+          "S3Bucket": "support-service-lambdas-dist",
+          "S3Key": {
+            "Fn::Sub": "membership/\${Stage}/cancellation-sf-cases-api/cancellation-sf-cases-api.jar",
+          },
+        },
+        "Description": "manage-frontend used to create/update SalesForce cases for self service cancellation tracking",
+        "Environment": {
+          "Variables": {
+            "Stage": {
+              "Ref": "Stage",
+            },
+          },
+        },
+        "FunctionName": {
+          "Fn::Sub": "cancellation-sf-cases-api-\${Stage}",
+        },
+        "Handler": "com.gu.cancellation.sf_cases.Handler::handle",
+        "MemorySize": 1536,
+        "Role": {
+          "Fn::GetAtt": [
+            "CancellationSFCasesApiRole",
+            "Arn",
+          ],
+        },
+        "Runtime": "java21",
+        "Tags": [
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "membership",
+          },
+          {
+            "Key": "Stage",
+            "Value": "CODE",
+          },
+        ],
+        "Timeout": 300,
+      },
+      "Type": "AWS::Lambda::Function",
+    },
+    "CancellationSFCasesApiPermission": {
+      "DependsOn": [
+        "CancellationSFCasesApiLambda",
+      ],
+      "Properties": {
+        "Action": "lambda:invokeFunction",
+        "FunctionName": {
+          "Fn::Sub": "cancellation-sf-cases-api-\${Stage}",
+        },
+        "Principal": "apigateway.amazonaws.com",
+      },
+      "Type": "AWS::Lambda::Permission",
+    },
+    "CancellationSFCasesApiProxyResource": {
+      "DependsOn": [
+        "CancellationSFCasesApi",
+      ],
+      "Properties": {
+        "ParentId": {
+          "Fn::GetAtt": [
+            "CancellationSFCasesApi",
+            "RootResourceId",
+          ],
+        },
+        "PathPart": "{proxy+}",
+        "RestApiId": {
+          "Ref": "CancellationSFCasesApi",
+        },
+      },
+      "Type": "AWS::ApiGateway::Resource",
+    },
+    "CancellationSFCasesApiRole": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "sts:AssumeRole",
+              ],
+              "Effect": "Allow",
+              "Principal": {
+                "Service": [
+                  "lambda.amazonaws.com",
+                ],
+              },
+            },
+          ],
+        },
+        "Path": "/",
+        "Policies": [
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": [
+                    "logs:CreateLogGroup",
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents",
+                    "lambda:InvokeFunction",
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:logs:\${AWS::Region}:\${AWS::AccountId}:log-group:/aws/lambda/cancellation-sf-cases-api-\${Stage}:log-stream:*",
+                  },
+                },
+              ],
+            },
+            "PolicyName": "LambdaPolicy",
+          },
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": "s3:GetObject",
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:aws:s3:::gu-reader-revenue-private/membership/support-service-lambdas/\${Stage}/*",
+                  },
+                },
+              ],
+            },
+            "PolicyName": "ReadPrivateCredentials",
+          },
+        ],
+        "Tags": [
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "membership",
+          },
+          {
+            "Key": "Stage",
+            "Value": "CODE",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Role",
+    },
+    "CancellationSFCasesApiStage": {
+      "DependsOn": [
+        "CancellationSFCasesApiAnyMethod",
+      ],
+      "Properties": {
+        "DeploymentId": {
+          "Ref": "CancellationSFCasesApiDeployment",
+        },
+        "Description": "Stage for cancellation-sf-cases-api",
+        "RestApiId": {
+          "Ref": "CancellationSFCasesApi",
+        },
+        "StageName": {
+          "Fn::Sub": "\${Stage}",
+        },
+        "Tags": [
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "membership",
+          },
+          {
+            "Key": "Stage",
+            "Value": "CODE",
+          },
+        ],
+      },
+      "Type": "AWS::ApiGateway::Stage",
+    },
+    "CancellationSFCasesApiUsagePlan": {
+      "DependsOn": [
+        "CancellationSFCasesApi",
+        "CancellationSFCasesApiStage",
+      ],
+      "Properties": {
+        "ApiStages": [
+          {
+            "ApiId": {
+              "Ref": "CancellationSFCasesApi",
+            },
+            "Stage": {
+              "Ref": "Stage",
+            },
+          },
+        ],
+        "Tags": [
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "membership",
+          },
+          {
+            "Key": "Stage",
+            "Value": "CODE",
+          },
+        ],
+        "UsagePlanName": "cancellation-sf-cases-api",
+      },
+      "Type": "AWS::ApiGateway::UsagePlan",
+    },
+    "CancellationSFCasesApiUsagePlanKey": {
+      "DependsOn": [
+        "CancellationSFCasesApiKey",
+        "CancellationSFCasesApiUsagePlan",
+      ],
+      "Properties": {
+        "KeyId": {
+          "Ref": "CancellationSFCasesApiKey",
+        },
+        "KeyType": "API_KEY",
+        "UsagePlanId": {
+          "Ref": "CancellationSFCasesApiUsagePlan",
+        },
+      },
+      "Type": "AWS::ApiGateway::UsagePlanKey",
+    },
+  },
+}
+`;

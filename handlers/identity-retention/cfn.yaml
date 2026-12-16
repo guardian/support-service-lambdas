@@ -2,6 +2,10 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: Performs a reader revenue check to determine whether an identity account should be retained
 
 Parameters:
+    DeployBucket:
+        Description: Bucket containing the deployment artifacts
+        Type: AWS::SSM::Parameter::Value<String>
+        Default: /account/services/artifact.bucket
     Stage:
         Description: Stage name
         Type: String
@@ -66,7 +70,7 @@ Resources:
             FunctionName:
                 !Sub identity-retention-${Stage}
             Code:
-                S3Bucket: support-service-lambdas-dist
+                S3Bucket: !Ref DeployBucket
                 S3Key: !Sub membership/${Stage}/identity-retention/identity-retention.jar
             Handler: com.gu.identityRetention.Handler::apply
             Environment:

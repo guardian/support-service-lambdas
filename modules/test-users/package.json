@@ -22,8 +22,8 @@
     "zuora": "workspace:*"
   },
   "devDependencies": {
-    "dayjs": "^1.11.13",
-    "tsx": "^4.21.0",
-    "tsconfig-paths": "catalog:"
+    "dayjs": "1.11.21",
+    "tsx": "4.22.4",
+    "tsconfig-paths": "4.2.0"
   }
 }

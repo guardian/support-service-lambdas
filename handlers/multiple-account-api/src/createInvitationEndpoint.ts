@@ -86,7 +86,7 @@ export const createInvitationEndpoint =
 			secondaryUserEmail: body.secondaryUserEmail,
 			secondaryIdentityId,
 			invitedDate: now.toISOString(),
-			expiryDate: now.add(1, 'month').toDate().getTime(),
+			expiryDate: now.add(1, 'month').unix(),
 		});
 
 		await sendInvitationEmail(

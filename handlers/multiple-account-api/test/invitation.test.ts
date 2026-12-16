@@ -66,7 +66,7 @@ const mockInvitations: InvitationRecord[] = [
 		secondaryUserEmail: 'integration-test@thegulocal.com',
 		secondaryIdentityId: '8888888',
 		invitedDate: testDay.toISOString(),
-		expiryDate: dayjs(testDay).add(1, 'month').toDate().getTime(),
+		expiryDate: dayjs(testDay).add(1, 'month').unix(),
 	},
 ];
 
@@ -142,7 +142,7 @@ describe('createInvitationHandler', () => {
 
 		expect(mockSave).toHaveBeenCalledWith(
 			expect.objectContaining({
-				expiryDate: testDay.add(1, 'month').toDate().getTime(),
+				expiryDate: testDay.add(1, 'month').unix(),
 				invitationCode: expect.any(String) as string,
 				invitedDate: testDay.toISOString(),
 				primaryIdentityId: 'primary-identity-123',
@@ -182,7 +182,7 @@ describe('createInvitationHandler', () => {
 		mockGetOrCreateUserFromEmail.mockResolvedValue('secondary-identity-456');
 		jest.useFakeTimers().setSystemTime(testDay.toDate());
 
-		const now = dayjs().add(1, 'month').toDate().getTime();
+		const now = dayjs().add(1, 'month').unix();
 		const handler = createInvitationEndpoint(
 			stage,
 			mockInvitationRepo,

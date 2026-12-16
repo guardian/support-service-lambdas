@@ -12,6 +12,8 @@ export interface HandlerDefinition extends ModuleDefinition {
 	stack?: 'support' | 'membership';
 	functionNames?: string[];
 	entryPoints?: string[];
+	/** @deprecated Legacy layouts only; use the default src base and full CDK handler paths for new Lambdas. */
+	outbase?: string;
 	extraStages?: Array<'CSBX'>;
 	allowedStages?: Array<'CODE' | 'PROD' | 'CSBX'>;
 }
@@ -74,6 +76,14 @@ const moduleInternationalisation: ModuleDefinition = {
 		...dep['zod'],
 	},
 	extraScripts: srcOnly,
+	moduleDependencies: [],
+};
+
+const moduleCancellations: ModuleDefinition = {
+	name: 'cancellations',
+	dependencies: {
+		...dep['dayjs'],
+	},
 	moduleDependencies: [],
 };
 
@@ -148,9 +158,13 @@ const moduleRouting: ModuleDefinition = {
 	dependencies: {
 		...dep['zod'],
 		...dep['dayjs'],
+		...dep.hono,
+		...dep['@hono/aws-lambda'],
+		...dep['@hono/zod-openapi'],
 	},
 	devDependencies: {
 		...devDeps['@types/aws-lambda'],
+		...devDeps['@hono/node-server'],
 	},
 	moduleDependencies: [moduleAws, moduleLogger, moduleZuora],
 };
@@ -368,6 +382,7 @@ const discountExpiryNotifier: HandlerDefinition = {
 		'discount-expiry-notifier-alarm-on-failures-',
 	],
 	entryPoints: ['src/handlers/*.ts'],
+	outbase: 'src/handlers',
 	dependencies: {
 		...dep['@aws-sdk/client-s3'],
 		...dep['@google-cloud/bigquery'],
@@ -518,6 +533,7 @@ const negativeInvoicesProcessor: HandlerDefinition = {
 		'negative-invoices-processor-detect-failures-',
 	],
 	entryPoints: ['src/handlers/*.ts'],
+	outbase: 'src/handlers',
 	dependencies: {
 		...dep['@google-cloud/bigquery'],
 		...deprecatedDeps['aws-sdk'],
@@ -536,6 +552,7 @@ const observerDataExport: HandlerDefinition = {
 	name: 'observer-data-export',
 	functionNames: ['encrypt-and-upload-observer-data-'],
 	entryPoints: ['src/handlers/*.ts'],
+	outbase: 'src/handlers',
 	dependencies: {
 		...devDeps['@types/aws-lambda'],
 	},
@@ -597,6 +614,7 @@ const promotionsLambdas: HandlerDefinition = {
 		'promotions-lambdas-salesforce-export-',
 	],
 	entryPoints: ['src/handlers/*.ts'],
+	outbase: 'src/handlers',
 	dependencies: {
 		...dep['@aws-sdk/util-dynamodb'],
 		...dep['@aws-sdk/client-dynamodb'],
@@ -621,6 +639,7 @@ const salesforceDisasterRecovery: HandlerDefinition = {
 		'update-zuora-accounts-',
 	],
 	entryPoints: ['src/handlers/*.ts'],
+	outbase: 'src/handlers',
 	extraStages: ['CSBX'],
 	dependencies: {
 		...dep['@aws-sdk/client-s3'],
@@ -639,6 +658,7 @@ const salesforceDisasterRecoveryHealthCheck: HandlerDefinition = {
 	stack: 'membership',
 	functionNames: ['salesforce-disaster-recovery-health-check-'],
 	entryPoints: ['src/handlers/*.ts'],
+	outbase: 'src/handlers',
 	dependencies: {
 		...dep['@aws-sdk/client-sfn'],
 		...dep['@aws-sdk/client-sns'],
@@ -647,6 +667,27 @@ const salesforceDisasterRecoveryHealthCheck: HandlerDefinition = {
 		...devDeps['@types/aws-lambda'],
 	},
 	moduleDependencies: [],
+};
+
+const slotSpend: HandlerDefinition = {
+	name: 'slot-spend',
+	functionNames: [
+		'slot-spend-get-tests-',
+		'slot-spend-query-',
+		'slot-spend-update-',
+	],
+	entryPoints: ['src/handlers/*.ts'],
+	outbase: 'src/handlers',
+	dependencies: {
+		...dep['@aws-sdk/client-dynamodb'],
+		...dep['@google-cloud/bigquery'],
+		...dep['@aws-sdk/util-dynamodb'],
+		...dep['dayjs'],
+	},
+	devDependencies: {
+		...devDeps['@types/aws-lambda'],
+	},
+	moduleDependencies: [moduleAws, moduleBigquery],
 };
 
 const stripeDisputes: HandlerDefinition = {
@@ -727,6 +768,7 @@ const writeOffUnpaidInvoices: HandlerDefinition = {
 	name: 'write-off-unpaid-invoices',
 	functionNames: ['get-unpaid-invoices-', 'write-off-invoices-'],
 	entryPoints: ['src/handlers/*.ts'],
+	outbase: 'src/handlers',
 	dependencies: {
 		...dep['@aws-sdk/client-secrets-manager'],
 		...dep.dayjs,
@@ -742,6 +784,7 @@ const scrubNonTokenisedPaymentMethods: HandlerDefinition = {
 		'scrub-non-tokenised-payment-methods-check-',
 	],
 	entryPoints: ['src/handlers/*.ts'],
+	outbase: 'src/handlers',
 	moduleDependencies: [moduleAws, moduleBigquery, moduleZuora],
 };
 
@@ -754,6 +797,7 @@ const zuoraSalesforceLinkRemover: HandlerDefinition = {
 		'zuora-salesforce-link-remover-update-sf-billing-accounts-',
 	],
 	entryPoints: ['src/handlers/*.ts'],
+	outbase: 'src/handlers',
 	dependencies: {
 		...dep['@aws-sdk/client-secrets-manager'],
 		...dep.zod,
@@ -812,6 +856,11 @@ const multipleAccountApi: HandlerDefinition = {
 		...openApiScripts,
 		package: `pnpm type-check && pnpm lint && pnpm openapi:lint && pnpm check-formatting && pnpm test && pnpm build && cd target && zip -qr multiple-account-api.zip ./*.js.map ./*.js`,
 	},
+	entryPoints: ['src/index.ts', 'src/indexCancellation.ts'],
+	functionNames: [
+		'multiple-account-api-',
+		'multiple-account-api-cancellation-',
+	],
 	moduleDependencies: [
 		moduleMultipleAccount,
 		moduleRouting,
@@ -821,6 +870,7 @@ const multipleAccountApi: HandlerDefinition = {
 		moduleGuardianSubscription,
 		moduleEmail,
 		moduleAws,
+		moduleSubscriptionEvents,
 	],
 };
 
@@ -910,6 +960,7 @@ const supporterProductDataLambdas: HandlerDefinition = {
 		'supporterProductData-ProcessItem-',
 	],
 	entryPoints: ['src/handlers/*.ts'],
+	outbase: 'src/handlers',
 	dependencies: {
 		...dep['@aws-sdk/client-cloudwatch'],
 		...dep['@aws-sdk/client-dynamodb'],
@@ -998,11 +1049,101 @@ const paymentFailureCommsExitApi: HandlerDefinition = {
 	},
 };
 
+const securityGroupsUpdater: HandlerDefinition = {
+	name: 'security-groups-updater',
+	dependencies: {
+		...dep['@aws-sdk/client-ec2'],
+		...dep.zod,
+		...dep.dayjs,
+	},
+	devDependencies: {
+		...devDeps['@types/aws-lambda'],
+		...devDeps['aws-sdk-client-mock'],
+		...devDeps['fetch-mock'],
+	},
+	moduleDependencies: [moduleLogger, moduleRouting],
+};
+
+const cancellationApi: HandlerDefinition = {
+	name: 'cancellation-api',
+	functionNames: [
+		'cancellation-api-',
+		'cancellation-api-refund-generate-cancellation-invoice-',
+		'cancellation-api-refund-calculate-refund-',
+		'cancellation-api-refund-check-payment-settlement-',
+		'cancellation-api-refund-create-refund-',
+		'cancellation-api-refund-balance-invoices-',
+		'cancellation-api-refund-backdate-cancellation-',
+		'cancellation-api-refund-send-payment-failed-email-',
+	],
+	entryPoints: ['src/cancel/index.ts', 'src/refund/handlers/*.ts'],
+	dependencies: {
+		...dep['@aws-sdk/client-sfn'],
+		...dep['@aws-sdk/client-sts'],
+		...dep.zod,
+		...dep.dayjs,
+		...dep.hono,
+		...dep['@hono/zod-openapi'],
+	},
+	devDependencies: {
+		...dep['@aws-sdk/client-api-gateway'],
+		...dep['@aws-sdk/client-cloudformation'],
+		...devDeps['@types/aws-lambda'],
+		...devDeps.tsx,
+	},
+	moduleDependencies: [
+		moduleCancellations,
+		moduleAws,
+		moduleEmail,
+		moduleSubscriptionEvents,
+		moduleLogger,
+		moduleRouting,
+		moduleIdentity,
+		moduleZuora,
+		moduleGuardianSubscription,
+		moduleProductCatalog,
+		moduleZuoraCatalog,
+	],
+	extraScripts: {
+		local: 'tsx runLocal/server.ts',
+	},
+};
+
+const emailReminders: HandlerDefinition = {
+	name: 'email-reminders',
+	functionNames: [
+		'email-reminders-query-',
+		'email-reminders-fetch-',
+		'email-reminders-processor-',
+		'email-reminders-summarise-',
+	],
+	entryPoints: [
+		'src/indexQuery.ts',
+		'src/indexFetch.ts',
+		'src/indexProcessor.ts',
+		'src/indexSummarise.ts',
+	],
+	dependencies: {
+		...dep['csv-parse'],
+		...dep.dayjs,
+		...dep.zod,
+	},
+	moduleDependencies: [
+		moduleAws,
+		moduleCancellations,
+		moduleLogger,
+		moduleProductCatalog,
+		moduleRouting,
+		moduleZuora,
+	],
+};
+
 // MARKER new-lambda: buildcheck-const
 
 export const build: BuildDefinition = {
 	handlers: [
 		alarmsHandler,
+		securityGroupsUpdater,
 		discountApi,
 		discountExpiryNotifier,
 		generateProductCatalog,
@@ -1038,12 +1179,16 @@ export const build: BuildDefinition = {
 		promotionsApi,
 		paymentFailureCommsExitApi,
 		sendTestDataToMparticle,
+		cancellationApi,
+		slotSpend,
+		emailReminders,
 		// MARKER new-lambda: buildcheck-reference
 	],
 
 	modules: [
 		moduleAws,
 		moduleBigquery,
+		moduleCancellations,
 		moduleEmail,
 		moduleGuardianSubscription,
 		moduleIdentity,

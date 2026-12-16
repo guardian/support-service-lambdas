@@ -1,8 +1,14 @@
 // This file defines the products we have which only exist in Stripe, this is currently only
 // the Guardian Patron product although this may change in the future. This file is combined
 // with the Zuora products to create a full product catalog.
-import type { Product } from '@modules/product-catalog/productCatalog';
-import { getCustomerFacingName } from '@modules/product-catalog/productCatalog';
+import type {
+	Product,
+	ProductFamily,
+} from '@modules/product-catalog/productCatalog';
+import {
+	getCustomerFacingName,
+	getProductFamily,
+} from '@modules/product-catalog/productCatalog';
 
 export type StripeProductKey = 'GuardianPatron' | 'OneTimeContribution';
 
@@ -11,6 +17,7 @@ export type StripeProduct = {
 	active: true;
 	customerFacingName: string;
 	isDeliveryProduct: false;
+	productFamily: ProductFamily;
 	ratePlans: Record<
 		string,
 		{
@@ -36,6 +43,7 @@ export const stripeProducts: Partial<
 		active: true,
 		customerFacingName: getCustomerFacingName('GuardianPatron'),
 		isDeliveryProduct: false,
+		productFamily: getProductFamily('GuardianPatron'),
 		ratePlans: {
 			GuardianPatron: {
 				id: 'guardian_patron',
@@ -57,6 +65,7 @@ export const stripeProducts: Partial<
 		active: true,
 		customerFacingName: getCustomerFacingName('OneTimeContribution'),
 		isDeliveryProduct: false,
+		productFamily: getProductFamily('OneTimeContribution'),
 		ratePlans: {
 			OneTime: {
 				id: 'single_contribution',
@@ -80,6 +89,7 @@ export const stripeProductsSchema = `GuardianPatron: z.object({
 	active: z.boolean(),
 	customerFacingName: z.string(),
 	isDeliveryProduct: z.literal(false),
+	productFamily: z.literal('GuardianPatron'),
 	ratePlans: z.object({
 		GuardianPatron: z.object({
 			id: z.string(),
@@ -101,6 +111,7 @@ OneTimeContribution: z.object({
 	active: z.boolean(),
 	customerFacingName: z.string(),
 	isDeliveryProduct: z.literal(false),
+	productFamily: z.literal('OneTimeContribution'),
 	ratePlans: z.object({
 		OneTime: z.object({
 			id: z.string(),

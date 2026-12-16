@@ -23,7 +23,7 @@ const testRecord: InvitationRecord = {
 	secondaryUserEmail: 'integration-test@thegulocal.com',
 	secondaryIdentityId: '87654321',
 	invitedDate: new Date().toISOString(),
-	expiryDate: dayjs().add(10, 'seconds').toDate().getTime(),
+	expiryDate: dayjs().add(10, 'seconds').unix(),
 };
 
 const repo = new InvitationRepository(

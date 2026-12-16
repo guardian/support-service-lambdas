@@ -3,7 +3,9 @@ import { App } from 'aws-cdk-lib';
 import { AlarmsHandler } from '../lib/alarms-handler';
 import { BatchEmailSender } from '../lib/batch-email-sender';
 import { BrazeAcquisitionEventsSync } from '../lib/braze-acquisition-events-sync';
+import { CancellationApi } from '../lib/cancellation-api';
 import { CancellationSfCasesApi } from '../lib/cancellation-sf-cases-api';
+import { CancellationsBus } from '../lib/cancellations-bus';
 import type { SrStageNames } from '../lib/cdk/SrStack';
 import { stages } from '../lib/cdk/SrStack';
 import {
@@ -15,6 +17,7 @@ import { ContributionsOnlyCountriesApi } from '../lib/contributions-only-countri
 import { DeliveryProblemCreditProcessor } from '../lib/delivery-problem-credit-processor';
 import { DiscountApi } from '../lib/discount-api';
 import { DiscountExpiryNotifier } from '../lib/discount-expiry-notifier';
+import { EmailReminders } from '../lib/email-reminders';
 import { GenerateProductCatalog } from '../lib/generate-product-catalog';
 import { HolidayStopProcessor } from '../lib/holiday-stop-processor';
 import { IamPolicies } from '../lib/iam-policies';
@@ -42,6 +45,7 @@ import { SalesforceDisasterRecovery } from '../lib/salesforce-disaster-recovery'
 import { SalesforceDisasterRecoveryHealthCheck } from '../lib/salesforce-disaster-recovery-health-check';
 import { SalesforceEventBus } from '../lib/salesforce-event-bus';
 import { ScrubNonTokenisedPaymentMethods } from '../lib/scrub-non-tokenised-payment-methods';
+import { SecurityGroupsUpdater } from '../lib/security-groups-updater';
 import { SendTestDataToMparticle } from '../lib/send-test-data-to-mparticle';
 import { SfEmailsToS3Exporter } from '../lib/sf-emails-to-s3-exporter';
 import { SfMoveSubscriptionsApi } from '../lib/sf-move-subscriptions-api';
@@ -49,11 +53,11 @@ import {
 	APP_NAME as SINGLE_CONTRIBUTION_SALESFORCE_WRITES_APP_NAME,
 	SingleContributionSalesforceWrites,
 } from '../lib/single-contribution-salesforce-writes';
+import { SlotSpend } from '../lib/slot-spend';
 import { SoftOptInConsentSetter } from '../lib/soft-opt-in-consent-setter';
 import { StripeDisputes } from '../lib/stripe-disputes';
 import type { StripeWebhookEndpointsProps } from '../lib/stripe-webhook-endpoints';
 import { StripeWebhookEndpoints } from '../lib/stripe-webhook-endpoints';
-import { SubscriptionEventsBus } from '../lib/subscription-events-bus';
 import { SupporterProductDataLambdas } from '../lib/supporter-product-data-lambdas';
 import { TicketTailorWebhook } from '../lib/ticket-tailor-webhook';
 import { UpdateSupporterPlusAmount } from '../lib/update-supporter-plus-amount';
@@ -146,7 +150,14 @@ new SingleContributionSalesforceWrites(
 	`${SINGLE_CONTRIBUTION_SALESFORCE_WRITES_APP_NAME}-PROD`,
 	{ stack: 'membership', stage: 'PROD' },
 );
-
+new SlotSpend(app, 'slot-spend-CODE', {
+	stack: 'support',
+	stage: 'CODE',
+});
+new SlotSpend(app, 'slot-spend-PROD', {
+	stack: 'support',
+	stage: 'PROD',
+});
 new PromotionsLambdas(app, 'CODE', {
 	newPromoStreamLabel: '2026-01-05T11:33:36.603',
 });
@@ -189,7 +200,10 @@ const stacks: Array<new (app: App, stage: SrStageNames) => unknown> = [
 	ScrubNonTokenisedPaymentMethods,
 	PromotionsApi,
 	PaymentFailureCommsExitApi,
-	SubscriptionEventsBus,
+	CancellationsBus,
+	SecurityGroupsUpdater,
+	CancellationApi,
+	EmailReminders,
 	// MARKER new-lambda: cdk-bin
 ];
 

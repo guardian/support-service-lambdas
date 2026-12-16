@@ -7,6 +7,7 @@ import type {
 } from '@modules/product-catalog/productCatalog';
 import {
 	getCustomerFacingName,
+	getProductFamily,
 	isDeliveryProduct,
 	supportsPromotions,
 } from '@modules/product-catalog/productCatalog';
@@ -115,6 +116,7 @@ const getZuoraProduct = (
 		active: activeProducts.includes(productName),
 		customerFacingName: getCustomerFacingName(productName),
 		isDeliveryProduct: isDeliveryProduct(productName),
+		productFamily: getProductFamily(productName),
 		ratePlans: arrayToObject(
 			allRatePlans.map((productRatePlan) => {
 				const billingPeriod = getBillingPeriod(productRatePlan);

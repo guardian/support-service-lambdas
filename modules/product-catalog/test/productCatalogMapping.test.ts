@@ -95,3 +95,12 @@ test('All Zuora product rate plan ids are unique', () => {
 	console.log(duplicateProductRatePlanIds);
 	expect(duplicateProductRatePlanIds.length).toBe(0);
 });
+
+test('Variants of one offering share a product family', () => {
+	expect(prodProductCatalog.HomeDelivery.productFamily).toBe('Newspaper');
+	expect(prodProductCatalog.SubscriptionCard.productFamily).toBe('Newspaper');
+	expect(prodProductCatalog.GuardianWeeklyRestOfWorld.productFamily).toBe(
+		'GuardianWeekly',
+	);
+	expect(prodProductCatalog.SupporterPlus.productFamily).toBe('SupporterPlus');
+});

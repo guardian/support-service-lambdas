@@ -7,9 +7,9 @@
     "lint": "eslint --cache --cache-location /tmp/eslintcache/ 'src/**/*.ts' 'test/**/*.ts'",
     "check-formatting": "prettier --check \"**/*.ts\"",
     "fix-formatting": "prettier --write \"**/*.ts\"",
-    "build": "esbuild --bundle --platform=node --target=node22 --outdir=target/ src/producer.ts src/consumer.ts --sourcemap --source-root=/support-service-lambdas/handlers/stripe-disputes/target/",
+    "build": "esbuild --bundle --platform=node --target=node22 --outdir=target/ --outbase=src src/producer.ts src/consumer.ts --sourcemap --source-root=/support-service-lambdas/handlers/stripe-disputes/target/",
     "package": "pnpm type-check && pnpm lint && pnpm check-formatting && pnpm test && pnpm packageQuick",
-    "packageQuick": "pnpm build && cd target && zip -qr stripe-disputes.zip ./*.js.map ./*.js",
+    "packageQuick": "pnpm build && cd target && zip -qr stripe-disputes.zip . -i '*.js' '*.js.map'",
     "cdk:test": "pnpm --filter cdk test stripe-disputes",
     "cdk:test-update": "pnpm --filter cdk test-update stripe-disputes",
     "update-lambda": "../../update-lambda.sh \"stripe-disputes\" stripe-disputes-producer- stripe-disputes-consumer-",
@@ -19,9 +19,9 @@
   "NOTICE2": "all dependencies are defined in buildcheck/data/build.ts",
   "dependencies": {
     "aws-sdk": "^2.1692.0",
-    "dayjs": "^1.11.13",
-    "stripe": "^18.5.0",
-    "zod": "catalog:",
+    "dayjs": "1.11.21",
+    "stripe": "18.5.0",
+    "zod": "4.4.3",
     "email": "workspace:*",
     "routing": "workspace:*",
     "salesforce": "workspace:*",
@@ -29,7 +29,7 @@
     "zuora": "workspace:*"
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.147",
-    "@types/stripe": "^8.0.417"
+    "@types/aws-lambda": "8.10.161",
+    "@types/stripe": "8.0.417"
   }
 }

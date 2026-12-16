@@ -29,12 +29,14 @@ export class SubscriptionFilter {
 			rpc: RatePlanCharge,
 			cancellationEffectiveDate: Dayjs | undefined,
 		) => string | undefined,
+		private rejectPartialRatePlans = false,
 	) {}
 
 	/**
 	 * this filters out all charges outside of their effective dates
 	 * This would be useful if you want to know what someone is on right now, even
 	 * if there's a future dated product switch.
+	 * Retained plans must keep all their charges.
 	 *
 	 * For cancelled subscriptions, it returns charges that are effective on the cancellation date.
 	 *
@@ -56,6 +58,7 @@ export class SubscriptionFilter {
 						? undefined
 						: `plan has finished: today: ${zuoraDateFormat(today)} >= end: ${zuoraDateFormat(dayjs(rpc.effectiveEndDate))}`
 					: `plan has not started: today: ${zuoraDateFormat(today)} < start: ${zuoraDateFormat(dayjs(rpc.effectiveStartDate))}`,
+			true,
 		);
 	}
 
@@ -96,6 +99,7 @@ export class SubscriptionFilter {
 		const ratePlanFilter = new RatePlanFilter(
 			this.ratePlanDiscardReason,
 			(rpc) => this.chargeDiscardReason(rpc, cancellationEffectiveDate),
+			this.rejectPartialRatePlans,
 		);
 		const withFilteredRatePlans: GuardianSubscriptionMultiPlan = {
 			...highLevelSub,
@@ -118,6 +122,7 @@ class RatePlanFilter {
 			rp: RatePlanWithoutCharges,
 		) => string | undefined,
 		private chargeDiscardReason: (rpc: RatePlanCharge) => string | undefined,
+		private rejectPartialRatePlans: boolean,
 	) {}
 
 	filterRatePlansAndLog<RP extends GenericRatePlan>(
@@ -175,6 +180,14 @@ class RatePlanFilter {
 				: undefined;
 		if (maybeAllChargesDiscarded !== undefined) {
 			return maybeAllChargesDiscarded;
+		}
+		if (this.rejectPartialRatePlans) {
+			if (errors.size > 0) {
+				throw new Error(
+					`Rate plan ${ratePlan.id} has only some charges in force`,
+				);
+			}
+			return ratePlan;
 		}
 		return { ...ratePlan, ratePlanCharges: filteredCharges };
 	}

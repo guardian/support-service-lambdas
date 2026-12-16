@@ -24,7 +24,7 @@ export const zuoraCatalogToProductKey: Record<string, ProductKey> = {
 	// Membership products
 	Supporter: 'SupporterMembership',
 	Partner: 'PartnerMembership',
-	Patron: 'PatronMembership',
+	Patron: 'Patron',
 } as const;
 
 export const activeProducts = [
@@ -38,6 +38,7 @@ export const activeProducts = [
 	'NationalDelivery',
 	'SubscriptionCard',
 	'Contribution',
+	'Patron',
 ];
 
 export const zuoraCatalogToProductRatePlanKey: Record<string, string> = {
@@ -132,12 +133,17 @@ export const zuoraCatalogToProductRatePlanKey: Record<string, string> = {
 	'Non Founder Partner - annual': 'Annual',
 	'Partner - annual': 'V1DeprecatedAnnual',
 	'Partner - monthly': 'V1DeprecatedMonthly',
-	'Partner - monthly (Events)': 'V1DeprecatedMonthly',
 	'Non Founder Patron - monthly': 'Monthly',
 	'Non Founder Patron - annual': 'Annual',
 	'Non Founder Patron Membership - Annual': 'Annual',
 	'Patron - annual': 'V1DeprecatedAnnual',
 	'Patron - monthly': 'V1DeprecatedMonthly',
+	'Patrons Byline - monthly': 'BylineMonthly',
+	'Patrons Byline - annual': 'BylineAnnual',
+	'Patrons Headline - monthly': 'HeadlineMonthly',
+	'Patrons Headline - annual': 'HeadlineAnnual',
+	'Patrons Masthead - monthly': 'MastheadMonthly',
+	'Patrons Masthead - annual': 'MastheadAnnual',
 	// Discount
 	Percentage: 'Discount',
 } as const;
@@ -150,7 +156,6 @@ export const zuoraCatalogToProductRatePlanChargeKey: Record<string, string> = {
 	'Digital Pack Annual - Tax Exclusive': 'Subscription',
 	'Digital Subscription One Year Fixed - One Time Charge': 'Subscription',
 	'Digital Subscription Three Month Fixed - One Time Charge': 'Subscription',
-	'Digital Subscription Three Month Fixed - One Time': 'Subscription',
 	'Supporter Plus Monthly': 'Subscription',
 	'Supporter Plus Annual': 'Subscription',
 	'Supporter Plus Monthly Charge': 'Subscription',
@@ -192,7 +197,6 @@ export const zuoraCatalogToProductRatePlanChargeKey: Record<string, string> = {
 	'Zone C Quarterly': 'Subscription',
 	'Contribution - Tax Exclusive': 'Contribution',
 	Contribution: 'Contribution',
-	Subscription: 'Subscription',
 	Saturday: 'Saturday',
 	Sunday: 'Sunday',
 	Monday: 'Monday',
@@ -202,7 +206,6 @@ export const zuoraCatalogToProductRatePlanChargeKey: Record<string, string> = {
 	Friday: 'Friday',
 	Digipack: 'DigitalPack',
 	'Digital Pack': 'DigitalPack',
-	'Digital Pack bolt-on': 'DigitalPack',
 	'Supporter Plus': 'SupporterPlus',
 	'Guardian Weekly': 'GuardianWeekly',
 	'Newspaper Archive': 'NewspaperArchive',
@@ -213,8 +216,18 @@ export const zuoraCatalogToProductRatePlanChargeKey: Record<string, string> = {
 	'Partner Membership - Annual': 'Subscription',
 	'Patron Membership - Monthly': 'Subscription',
 	'Patron Membership - Annual': 'Subscription',
-	'Non Founder Patron Membership - Annual': 'Subscription',
-	'Non Founder Patron Membership - Monthly': 'Subscription',
+	'Patrons Masthead Contribution - Monthly': 'Contribution',
+	'Patrons Masthead Benefits - Monthly': 'Subscription',
+	'Patrons Masthead Contribution - Annual': 'Contribution',
+	'Patrons Masthead Benefits - Annual': 'Subscription',
+	'Patrons Headline Contribution - Monthly': 'Contribution',
+	'Patrons Headline Benefits - Monthly': 'Subscription',
+	'Patrons Headline Contribution - Annual': 'Contribution',
+	'Patrons Headline Benefits - Annual': 'Subscription',
+	'Patrons Byline Contribution - Monthly': 'Contribution',
+	'Patrons Byline Benefits - Monthly': 'Subscription',
+	'Patrons Byline Contribution - Annual': 'Contribution',
+	'Patrons Byline Benefits - Annual': 'Subscription',
 	Percentage: 'Percentage',
 } as const;
 export const getZuoraProductKey = (product: string): ProductKey => {
@@ -223,6 +236,7 @@ export const getZuoraProductKey = (product: string): ProductKey => {
 		`Unexpected product type ${product}`,
 	);
 };
+
 export const getProductRatePlanKey = (productRatePlan: string): string => {
 	return getIfDefined(
 		zuoraCatalogToProductRatePlanKey[productRatePlan],

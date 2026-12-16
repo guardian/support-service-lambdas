@@ -5,7 +5,6 @@ import com.typesafe.scalalogging.LazyLogging
 import io.circe.Decoder
 import io.circe.generic.semiauto.deriveDecoder
 import io.circe.parser.decode
-import scalaj.http.{Http, HttpResponse}
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.apigateway.ApiGatewayClient
 import software.amazon.awssdk.services.apigateway.model.GetApiKeyRequest
@@ -17,10 +16,9 @@ import java.nio.charset.StandardCharsets
 import scala.jdk.CollectionConverters._
 import scala.util.Try
 
-// client for the multiple-account-api, used to find the subscriptions a user has active secondary access to
 class MultipleAccountApiConnector(
     baseUrl: String,
-    sendReq: String => Either[Throwable, HttpResponse[String]],
+    sendReq: String => Either[Throwable, HttpResponse],
 ) extends LazyLogging {
   def this(baseUrl: String, apiKey: String) =
     this(baseUrl, (url: String) => MultipleAccountApiConnector.sendReq(url, apiKey))
@@ -35,6 +33,14 @@ class MultipleAccountApiConnector(
       logger.info(s"MultipleAccountApiConnector: Successfully fetched secondary subs $secondarySubscriptions"),
     )
     result
+  }
+
+  def secondaryIdentityIdsForCancellation(subscriptionName: String): Either[SoftOptInError, Set[String]] = {
+    val encodedSubscriptionName = URLEncoder.encode(subscriptionName, StandardCharsets.UTF_8)
+    get[SecondaryIdentityIdsResponse](
+      s"$baseUrl/subscriptions/$encodedSubscriptionName/secondary-users/cancellation-candidates",
+    )
+      .map(_.secondaryIdentityIds.toSet)
   }
 
   private def get[T: Decoder](url: String): Either[SoftOptInError, T] = {
@@ -67,9 +73,11 @@ class MultipleAccountApiConnector(
 object MultipleAccountApiConnector extends LazyLogging {
   private case class SecondarySubscription(subscriptionName: String)
   private case class SecondaryUserDetailsResponse(subscriptions: List[SecondarySubscription])
+  private case class SecondaryIdentityIdsResponse(secondaryIdentityIds: List[String])
 
   private implicit val secondarySubscriptionDecoder: Decoder[SecondarySubscription] = deriveDecoder
   private implicit val secondaryUserDetailsResponseDecoder: Decoder[SecondaryUserDetailsResponse] = deriveDecoder
+  private implicit val secondaryIdentityIdsResponseDecoder: Decoder[SecondaryIdentityIdsResponse] = deriveDecoder
 
   private val baseUrls = Map(
     "CODE" -> "https://multiple-account-api-code.support.guardianapis.com",
@@ -120,9 +128,12 @@ object MultipleAccountApiConnector extends LazyLogging {
       case ids => throw new IllegalStateException(s"Expected one API key in $stackName, found ${ids.size}")
     }
 
-
-  private def sendReq(url: String, apiKey: String): Either[Throwable, HttpResponse[String]] = {
+  private def sendReq(url: String, apiKey: String): Either[Throwable, HttpResponse] = {
     logger.info(s"Making request to multiple-account-api: $url")
-    Try(Http(url).header("x-api-key", apiKey).timeout(3000, 15000).asString).toEither
+    HttpClient.get(
+      url,
+      headers = Seq("x-api-key" -> apiKey),
+      timeoutProfile = HttpClient.MultipleAccountApiTimeout,
+    )
   }
 }

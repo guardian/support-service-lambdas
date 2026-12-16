@@ -2,6 +2,10 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: Polls GoCardless for direct debit mandate events and pushes into SalesForce
 
 Parameters:
+  DeployBucket:
+    Description: Bucket containing the deployment artifacts
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /account/services/artifact.bucket
   Stage:
     Description: Stage name
     Type: String
@@ -69,7 +73,7 @@ Resources:
       FunctionName:
         !Sub sf-gocardless-sync-${Stage}
       Code:
-        S3Bucket: support-service-lambdas-dist
+        S3Bucket: !Ref DeployBucket
         S3Key: !Sub membership/${Stage}/sf-gocardless-sync/sf-gocardless-sync.jar
       Handler: com.gu.sf_gocardless_sync.Handler::apply
       Environment:

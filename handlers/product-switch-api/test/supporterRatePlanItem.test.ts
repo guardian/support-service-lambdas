@@ -26,6 +26,7 @@ const getSwitchInformation = (): SwitchInformation => ({
 		chargeIds: ['chargeId'],
 	},
 	target: {
+		startsNewContract: true,
 		productRatePlanId: 'supporterPlusProductRatePlanId',
 		subscriptionChargeId: 'subscriptionChargeId',
 		ongoingPrice: 1,

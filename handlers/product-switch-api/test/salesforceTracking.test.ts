@@ -5,6 +5,7 @@ import { createSQSMessageBody } from '../src/salesforceTracking';
 
 test('salesforce tracking data is serialised to the queue correctly', () => {
 	const targetInformation: TargetInformation = {
+		startsNewContract: true,
 		dataExtensionName:
 			DataExtensionNames.recurringContributionToSupporterPlusSwitch,
 		ongoingPrice: 45.5,

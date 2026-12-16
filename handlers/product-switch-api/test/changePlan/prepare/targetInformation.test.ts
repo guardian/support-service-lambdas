@@ -65,6 +65,7 @@ describe('getTargetInformation', () => {
 		);
 
 		expect(targetInfo).toStrictEqual({
+			startsNewContract: true,
 			ongoingPrice: expectedActualTotalPrice,
 			productRatePlanId: targetRatePlan.id,
 			ratePlanName: 'Supporter Plus V2 - Annual',

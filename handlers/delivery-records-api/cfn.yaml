@@ -2,6 +2,10 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: API for subscription delivery records (stored in SalesForce)
 
 Parameters:
+    DeployBucket:
+        Description: Bucket containing the deployment artifacts
+        Type: AWS::SSM::Parameter::Value<String>
+        Default: /account/services/artifact.bucket
     Stage:
         Description: Stage name
         Type: String
@@ -46,12 +50,12 @@ Resources:
                             - logs:PutLogEvents
                             - lambda:InvokeFunction
                             Resource: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/delivery-records-api-${Stage}:log-stream:*"
-                - PolicyName: ReadPrivateCredentials
+                - PolicyName: ReadSalesforceCredentials
                   PolicyDocument:
                       Statement:
                           - Effect: Allow
-                            Action: s3:GetObject
-                            Resource: !Sub arn:aws:s3:::gu-reader-revenue-private/membership/support-service-lambdas/${Stage}/*
+                            Action: secretsmanager:GetSecretValue
+                            Resource: !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${Stage}/Salesforce/ConnectedApp/PrintFulfilment-*
 
     DeliveryRecordsApi:
         Type: "AWS::ApiGateway::RestApi"
@@ -74,7 +78,7 @@ Resources:
             FunctionName:
                 !Sub delivery-records-api-${Stage}
             Code:
-                S3Bucket: support-service-lambdas-dist
+                S3Bucket: !Ref DeployBucket
                 S3Key: !Sub membership/${Stage}/delivery-records-api/delivery-records-api.jar
             Handler: com.gu.delivery_records_api.Handler::handle
             Environment:
