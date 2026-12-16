@@ -18,9 +18,24 @@ export function selectRefundInvoiceIds(
 ): string[] {
 	const positiveInvoices = postedInvoices.filter(hasPositiveInvoiceAmount);
 	const invoiceIds = positiveInvoices
-		.filter(
-			({ id }) => serviceStart(subscriptionInvoiceItems, id) >= effectiveDate,
-		)
+		.filter(({ id }) => {
+			const charges = positiveInvoiceCharges(subscriptionInvoiceItems, id);
+			if (
+				!charges.some(
+					({ ServiceStartDate }) => ServiceStartDate >= effectiveDate,
+				)
+			) {
+				return false;
+			}
+			if (
+				charges.some(({ ServiceStartDate }) => ServiceStartDate < effectiveDate)
+			) {
+				throw new PermanentError(
+					`Invoice ${id} has positive charges before and on or after ${effectiveDate}; cannot safely refund the whole invoice`,
+				);
+			}
+			return true;
+		})
 		.map(({ id }) => id);
 	if (invoiceIds.some((id, index) => id !== positiveInvoices[index]?.id)) {
 		throw new PermanentError(
@@ -133,15 +148,21 @@ export function serviceStart(
 	invoiceItems: SubscriptionInvoiceItem[],
 	invoiceId: string,
 ): string {
+	return positiveInvoiceCharges(invoiceItems, invoiceId)
+		.map(({ ServiceStartDate }) => ServiceStartDate)
+		.sort()[0]!;
+}
+
+function positiveInvoiceCharges(
+	invoiceItems: SubscriptionInvoiceItem[],
+	invoiceId: string,
+) {
 	const charges = invoiceItems.filter(
 		({ InvoiceId, ChargeAmount }) =>
 			InvoiceId === invoiceId && ChargeAmount > 0,
 	);
-	const earliest = charges
-		.map(({ ServiceStartDate }) => ServiceStartDate)
-		.sort()[0];
-	if (earliest === undefined) {
+	if (charges.length === 0) {
 		throw new PermanentError(`Missing service start for invoice ${invoiceId}`);
 	}
-	return earliest;
+	return charges;
 }

@@ -1560,6 +1560,51 @@ describe('Cancellation API execute', () => {
 		},
 	);
 
+	it('returns 500 for an unresolved S+ discount link before writing a cancellation', async () => {
+		billToCountry = 'United Kingdom';
+		subscription = supporterPlusPreviewSubscription({
+			lastPlanAddedDate: '2024-01-01',
+			chargedThroughDate: '2024-07-01',
+		});
+		invoiceDatesById = { previous: '2024-05-01' };
+		const previousCharge = invoiceItem('previous', '2024-05-01', 10, {
+			ServiceStartDate: '2024-05-01',
+			ServiceEndDate: '2024-05-31',
+			ProductName: 'Supporter Plus',
+		});
+		subscriptionInvoiceItems = [
+			previousCharge,
+			{
+				...previousCharge,
+				Id: `${previousCharge.Id}-discount`,
+				ProductName: 'Discounts',
+				ChargeAmount: -5,
+				AppliedToInvoiceItemId: 'missing-invoice-item',
+			},
+			invoiceItem('invoice-1', '2024-06-01', 10, {
+				ServiceStartDate: '2024-06-01',
+				ServiceEndDate: '2024-06-30',
+				ProductName: 'Supporter Plus',
+			}),
+		];
+
+		const legacyPreview = await preview(undefined, false);
+		expect(legacyPreview.status).toBe(200);
+		expect(await legacyPreview.json()).toEqual({
+			type: 'scheduled',
+			accessEndDate: '2024-07-01',
+		});
+		expect((await preview(undefined, true)).status).toBe(500);
+		expect(
+			(await cancel({ reason: 'mma_other', applyDmccaRules: true })).status,
+		).toBe(500);
+		expect(
+			calls.every(
+				({ method, path }) => method === 'GET' || path === '/v1/action/query',
+			),
+		).toBe(true);
+	});
+
 	it.each(['Annual', 'OneYearStudent'] as const)(
 		'uses billed annual periods for %s and does not need a second subscription lookup',
 		async (variant) => {

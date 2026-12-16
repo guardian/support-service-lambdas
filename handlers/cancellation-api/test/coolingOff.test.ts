@@ -6,11 +6,9 @@ import { getDiscountExpiryDates } from '../src/cancel/cancellationRules/coolingO
 import type { RecentInvoiceSummary } from '../src/cancel/getRecentInvoiceSummary';
 import { subscriptionInvoiceItemSchema } from '../src/refund/subscriptionInvoiceItem';
 
-type Bill = {
+type BillCharge = {
 	start: string;
 	end: string;
-	invoiceDate?: string;
-	balance?: number;
 	product?: string;
 	amount?: number;
 	discount?: number;
@@ -18,41 +16,52 @@ type Bill = {
 	appliedTo?: string;
 };
 
+type Bill = BillCharge & {
+	invoiceDate?: string;
+	balance?: number;
+	extraCharges?: BillCharge[];
+};
+
 function invoiceSummary(bills: Bill[]): RecentInvoiceSummary {
 	const invoices = bills.map((bill, index) => ({
 		id: `invoice-${index}`,
-		amount: (bill.amount ?? 10) - (bill.discount ?? 0),
+		amount: [bill, ...(bill.extraCharges ?? [])].reduce(
+			(total, line) => total + (line.amount ?? 10) - (line.discount ?? 0),
+			0,
+		),
 		balance: bill.balance ?? 0,
 		invoiceDate: dayjs(bill.invoiceDate ?? bill.start),
 	}));
 	return {
-		subscriptionInvoiceItems: bills.flatMap((bill, index) => {
-			const charge = {
-				Id: `item-${index}`,
-				InvoiceId: `invoice-${index}`,
-				ChargeDate: bill.invoiceDate ?? bill.start,
-				ServiceStartDate: bill.start,
-				ServiceEndDate: bill.end,
-				ProductName: bill.product ?? 'Supporter Plus',
-				ChargeAmount: bill.amount ?? 10,
-				TaxAmount: 0,
-			};
-			return [
-				charge,
-				...(bill.discount === undefined
-					? []
-					: [
-							{
-								...charge,
-								Id: `credit-${index}`,
-								ProductName: 'Discounts',
-								ChargeName: bill.creditName,
-								ChargeAmount: -bill.discount,
-								AppliedToInvoiceItemId: bill.appliedTo ?? charge.Id,
-							},
-						]),
-			].map((item) => subscriptionInvoiceItemSchema.parse(item));
-		}),
+		subscriptionInvoiceItems: bills.flatMap((bill, index) =>
+			[bill, ...(bill.extraCharges ?? [])].flatMap((line, lineIndex) => {
+				const charge = {
+					Id: `item-${index}-${lineIndex}`,
+					InvoiceId: `invoice-${index}`,
+					ChargeDate: bill.invoiceDate ?? bill.start,
+					ServiceStartDate: line.start,
+					ServiceEndDate: line.end,
+					ProductName: line.product ?? 'Supporter Plus',
+					ChargeAmount: line.amount ?? 10,
+					TaxAmount: 0,
+				};
+				return [
+					charge,
+					...(line.discount === undefined
+						? []
+						: [
+								{
+									...charge,
+									Id: `credit-${index}-${lineIndex}`,
+									ProductName: 'Discounts',
+									ChargeName: line.creditName,
+									ChargeAmount: -line.discount,
+									AppliedToInvoiceItemId: line.appliedTo ?? charge.Id,
+								},
+							]),
+				].map((item) => subscriptionInvoiceItemSchema.parse(item));
+			}),
+		),
 		postedInvoices: invoices,
 	};
 }
@@ -116,6 +125,18 @@ it('does not treat annual periods separated by a gap as a renewal', () => {
 	expect(
 		coolingOffDate([{ ...priorYear, end: '2025-05-30' }, currentYear]),
 	).toBeUndefined();
+});
+
+it('dates a billed annual renewal from the matching charge instead of an earlier catch-up charge', () => {
+	expect(
+		coolingOffDate([
+			priorYear,
+			{
+				...currentYear,
+				extraCharges: [{ start: '2025-05-20', end: '2025-05-31' }],
+			},
+		]),
+	).toBe(currentYear.start);
 });
 
 it.each([
@@ -202,14 +223,65 @@ it.each([
 	).toBeUndefined();
 });
 
-it('detects discount expiry at subscription level without requiring adjacent service periods', () => {
+it('detects discount expiry without requiring adjacent service periods', () => {
 	expect(
 		coolingOffDate([
 			{
 				...priorMonth,
 				end: '2025-05-30',
 				discount: 5,
-				appliedTo: 'another-item',
+			},
+			currentMonth,
+		]),
+	).toBe(currentMonth.start);
+});
+
+it.each([false, true])(
+	'ignores other products’ discounts when assessing S+ discount expiry (S+ expiry: %s)',
+	(supporterPlusExpiry) => {
+		const discountedOtherProduct = { product: 'Digital Pack', discount: 3 };
+		const bills = [
+			{
+				...priorMonth,
+				discount: supporterPlusExpiry ? 5 : undefined,
+				extraCharges: [{ ...priorMonth, ...discountedOtherProduct }],
+			},
+			{
+				...currentMonth,
+				extraCharges: supporterPlusExpiry
+					? [{ ...currentMonth, ...discountedOtherProduct }]
+					: [],
+			},
+		];
+		expect(coolingOffDate(bills)).toBe(
+			supporterPlusExpiry ? currentMonth.start : undefined,
+		);
+	},
+);
+
+it('rejects unresolved discount links even when the invoice pair is outside cooling-off', () => {
+	expect(() =>
+		coolingOffDate(
+			[{ ...priorMonth, discount: 5, appliedTo: 'another-item' }, currentMonth],
+			{ today: '2025-06-16' },
+		),
+	).toThrow('Cannot resolve discount credit-0-0 to a product via another-item');
+});
+
+it('stops checking additional links on an invoice after finding an S+ discount', () => {
+	expect(
+		coolingOffDate([
+			{
+				...priorMonth,
+				discount: 5,
+				extraCharges: [
+					{
+						...priorMonth,
+						product: 'Digital Pack',
+						discount: 3,
+						appliedTo: 'another-item',
+					},
+				],
 			},
 			currentMonth,
 		]),

@@ -28,12 +28,27 @@ function isHolidayOrDeliveryCredit({ ChargeName }: SubscriptionInvoiceItem) {
 	);
 }
 
-function isAppliedDiscount(item: SubscriptionInvoiceItem) {
-	return (
-		item.AppliedToInvoiceItemId != null &&
-		item.ChargeAmount < 0 &&
-		!isHolidayOrDeliveryCredit(item)
-	);
+function hasProductDiscount(
+	items: SubscriptionInvoiceItem[],
+	productName: string,
+): boolean {
+	return items.some((item) => {
+		const appliedTo = item.AppliedToInvoiceItemId;
+		if (
+			appliedTo == null ||
+			item.ChargeAmount >= 0 ||
+			isHolidayOrDeliveryCredit(item)
+		) {
+			return false;
+		}
+		const targetProduct = items.find(({ Id }) => Id === appliedTo)?.ProductName;
+		if (!targetProduct) {
+			throw new Error(
+				`Cannot resolve discount ${item.Id} to a product via ${appliedTo} on invoice ${item.InvoiceId}`,
+			);
+		}
+		return targetProduct === productName;
+	});
 }
 
 function isPositivePlanCharge(item: SubscriptionInvoiceItem) {
@@ -49,6 +64,7 @@ function toInvoiceWithChargeDetails(
 	items: SubscriptionInvoiceItem[],
 	productName: string,
 ): InvoiceWithChargeDetails | undefined {
+	const hasDiscount = hasProductDiscount(items, productName);
 	const planCharges = items.filter(isPositivePlanCharge);
 	const firstPlanCharge = minBy(planCharges, ({ ServiceStartDate }) =>
 		Date.parse(ServiceStartDate),
@@ -66,7 +82,7 @@ function toInvoiceWithChargeDetails(
 		serviceStart:
 			minBy(charges, ({ start }) => start.valueOf())?.start ??
 			dayjs.utc(firstPlanCharge.ServiceStartDate),
-		hasDiscount: items.some(isAppliedDiscount),
+		hasDiscount,
 		charges,
 	};
 }
