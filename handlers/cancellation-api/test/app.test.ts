@@ -1373,6 +1373,7 @@ describe('Cancellation API execute', () => {
 				chargedThroughDate: null,
 			});
 			subscription.contractEffectiveDate = new Date('2024-05-27');
+			subscription.customerAcceptanceDate = new Date('2024-05-27');
 			const previewResponse = await preview(undefined, applyDmccaRules);
 			expect(previewResponse.status).toBe(200);
 			expect(await previewResponse.json()).toEqual({
@@ -1404,27 +1405,41 @@ describe('Cancellation API execute', () => {
 		},
 	);
 
-	it('uses customer acceptance for first-payment cooling-off even without invoice items', async () => {
-		billToCountry = 'United Kingdom';
-		subscription = supporterPlusPreviewSubscription({
-			lastPlanAddedDate: '2024-05-01',
-			chargedThroughDate: '2024-07-01',
-		});
-		subscription.contractEffectiveDate = new Date('2024-05-01');
-		subscription.customerAcceptanceDate = new Date('2024-05-27');
-		subscriptionInvoiceItems = [];
+	it.each([
+		[undefined, '2024-05-01', '2024-07-01'],
+		[false, '2024-05-01', '2024-07-01'],
+		[true, '2024-05-01', '2024-05-28'],
+		[true, '2024-05-27', '2024-05-27'],
+	])(
+		'handles first-payment cooling-off with applyDmccaRules=%s and plan added on %s',
+		async (applyDmccaRules, lastPlanAddedDate, effectiveDate) => {
+			billToCountry = 'United Kingdom';
+			subscription = supporterPlusPreviewSubscription({
+				lastPlanAddedDate,
+				chargedThroughDate: '2024-07-01',
+			});
+			subscription.contractEffectiveDate = new Date('2024-05-01');
+			subscription.customerAcceptanceDate = new Date('2024-05-28');
+			subscriptionInvoiceItems = [];
 
-		const response = await cancel({
-			reason: 'mma_other',
-			applyDmccaRules: true,
-		});
-		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual({
-			type: 'immediate',
-			willRefund: true,
-		});
-		expectCancellationDate('2024-05-27');
-	});
+			const outcome = applyDmccaRules
+				? { type: 'immediate', willRefund: true }
+				: { type: 'scheduled', accessEndDate: '2024-07-01' };
+			const previewResponse = await preview(undefined, applyDmccaRules);
+			expect(previewResponse.status).toBe(200);
+			expect(await previewResponse.json()).toEqual(outcome);
+
+			const response = await cancel({ reason: 'mma_other', applyDmccaRules });
+			expect(response.status).toBe(200);
+			expect(await response.json()).toEqual(outcome);
+			expectCancellationDate(effectiveDate);
+			if (applyDmccaRules) {
+				expect(calls.some(({ path }) => path === '/v1/action/query')).toBe(
+					false,
+				);
+			}
+		},
+	);
 
 	it.each([
 		{

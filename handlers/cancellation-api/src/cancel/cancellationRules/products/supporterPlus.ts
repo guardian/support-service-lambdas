@@ -22,22 +22,29 @@ export const supporterPlus: CancellationRule<'SupporterPlus'> = async ({
 		throw new Error('Cannot cancel a Supporter Plus discount rate plan');
 	}
 	const emailProductType = 'Supporter Plus';
-	const eligibleForAdditionalCoolingOff =
-		applyDmccaRules &&
-		plan.productRatePlanKey !== 'OneYearStudent' &&
-		dmccaApplies(account);
+	if (
+		!applyDmccaRules ||
+		plan.productRatePlanKey === 'OneYearStudent' ||
+		!dmccaApplies(account)
+	) {
+		return {
+			...digitalCoolingOffDecision(
+				earliestCoolingOffBackdate([subscription.LastPlanAddedDate__c], today),
+			),
+			emailProductType,
+		};
+	}
+
+	const customerAcceptanceDate = dayjs.utc(subscription.customerAcceptanceDate);
 	const candidateDates = [
 		subscription.LastPlanAddedDate__c,
-		...(eligibleForAdditionalCoolingOff
-			? [dayjs.utc(subscription.customerAcceptanceDate)]
-			: []),
+		customerAcceptanceDate,
 	];
 	const earliestKnownDate = earliestCoolingOffBackdate(candidateDates, today);
-	const alreadyBackdatingToContractStart = earliestKnownDate?.isSame(
-		dayjs.utc(subscription.contractEffectiveDate),
-		'day',
-	);
-	if (!eligibleForAdditionalCoolingOff || alreadyBackdatingToContractStart) {
+	if (
+		earliestKnownDate !== undefined &&
+		!earliestKnownDate.isAfter(customerAcceptanceDate, 'day')
+	) {
 		return {
 			emailProductType,
 			...coolingOffDecision(earliestKnownDate),
