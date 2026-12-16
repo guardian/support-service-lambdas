@@ -855,8 +855,8 @@ def genDocsImpl(makeDocsClassName: String): Def.Initialize[Task[Unit]] = {
 initialize := {
   val _ = initialize.value
   assert(
-    sys.props("java.specification.version") == "21",
-    "Java 21 is required for this project, download corretto-21 from File->Project structure.",
+    sys.props("java.specification.version").stripPrefix("1.").toInt >= 21,
+    "Java 21 or newer is required for this project, download corretto-21 from File->Project structure.",
   )
 }
 
