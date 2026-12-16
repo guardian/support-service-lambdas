@@ -22,11 +22,7 @@ export const supporterPlus: CancellationRule<'SupporterPlus'> = async ({
 		throw new Error('Cannot cancel a Supporter Plus discount rate plan');
 	}
 	const emailProductType = 'Supporter Plus';
-	if (
-		!applyDmccaRules ||
-		plan.productRatePlanKey === 'OneYearStudent' ||
-		!dmccaApplies(account)
-	) {
+	if (!applyDmccaRules || !dmccaApplies(account)) {
 		return {
 			...digitalCoolingOffDecision(
 				earliestCoolingOffBackdate([subscription.LastPlanAddedDate__c], today),
@@ -42,8 +38,9 @@ export const supporterPlus: CancellationRule<'SupporterPlus'> = async ({
 	];
 	const earliestKnownDate = earliestCoolingOffBackdate(candidateDates, today);
 	if (
-		earliestKnownDate !== undefined &&
-		!earliestKnownDate.isAfter(customerAcceptanceDate, 'day')
+		plan.productRatePlan.termType === 'FixedTerm' ||
+		(earliestKnownDate !== undefined &&
+			!earliestKnownDate.isAfter(customerAcceptanceDate, 'day'))
 	) {
 		return {
 			emailProductType,

@@ -1605,14 +1605,21 @@ describe('Cancellation API execute', () => {
 		).toBe(true);
 	});
 
-	it.each(['Annual', 'OneYearStudent'] as const)(
-		'uses billed annual periods for %s and does not need a second subscription lookup',
-		async (variant) => {
+	it.each([
+		{ variant: 'Annual', firstPayment: false, willRefund: true },
+		{ variant: 'OneYearStudent', firstPayment: false, willRefund: false },
+		{ variant: 'OneYearStudent', firstPayment: true, willRefund: true },
+	] as const)(
+		'previews S+ $variant cooling-off (first payment: $firstPayment, refund: $willRefund)',
+		async ({ variant, firstPayment, willRefund }) => {
 			billToCountry = 'United Kingdom';
 			subscription = supporterPlusPreviewSubscription({
-				lastPlanAddedDate: '2023-06-01',
+				lastPlanAddedDate: firstPayment ? null : '2023-06-01',
 				chargedThroughDate: '2025-06-01',
 			});
+			subscription.customerAcceptanceDate = new Date(
+				firstPayment ? '2024-06-10' : '2023-06-01',
+			);
 			const source = getIfDefined(
 				subscription.ratePlans.find(
 					({ productName }) => productName === 'Supporter Plus',
@@ -1665,13 +1672,13 @@ describe('Cancellation API execute', () => {
 			const response = await preview(undefined, true);
 			expect(response.status).toBe(200);
 			expect(await response.json()).toEqual(
-				variant === 'Annual'
+				willRefund
 					? { type: 'immediate', willRefund: true }
 					: { type: 'scheduled', accessEndDate: '2025-06-01' },
 			);
 			expect(
 				calls.filter(({ path }) => path === '/v1/action/query'),
-			).toHaveLength(2);
+			).toHaveLength(firstPayment ? 0 : 2);
 			expect(
 				calls.filter(({ path }) => path.startsWith('/v1/subscriptions/')),
 			).toHaveLength(1);
