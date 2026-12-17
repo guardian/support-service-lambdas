@@ -38,7 +38,7 @@ it('cancels an RC during its active two-month pause without creating further inv
 	expect(response.body).toEqual({
 		type: 'immediate',
 		willRefund: false,
-		reason: expect.any(String) as unknown,
+		reason: expect.stringMatching(/\S/) as unknown,
 	});
 	const cancelled = await rc.getSubscription();
 	expect(cancelled.status).toBe('Cancelled');

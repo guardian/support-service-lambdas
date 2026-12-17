@@ -23,7 +23,7 @@ it.skip('preserves AutoPay and the other active RC when cancelling one RC on a s
 	expect(response.body).toEqual({
 		type: 'immediate',
 		willRefund: false,
-		reason: expect.any(String) as unknown,
+		reason: expect.stringMatching(/\S/) as unknown,
 	});
 	const cancelled = await rc.getSubscription();
 	expect(cancelled.status).toBe('Cancelled');

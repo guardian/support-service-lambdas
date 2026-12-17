@@ -229,7 +229,7 @@ describe('Supporter Plus cancellation rule', () => {
 			expect(decision.customerOutcome).toEqual({
 				type: 'immediate',
 				willRefund: true,
-				reason: expect.any(String) as unknown,
+				reason: expect.stringMatching(/\S/) as unknown,
 			});
 		},
 	);
@@ -252,7 +252,7 @@ describe('Supporter Plus cancellation rule', () => {
 			expect(decision).toMatchObject({
 				customerOutcome: {
 					type: 'scheduled',
-					reason: expect.any(String) as unknown,
+					reason: expect.stringMatching(/\S/) as unknown,
 				},
 				zuoraTiming: { type: 'paymentFailureSensitive' },
 			});

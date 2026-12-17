@@ -31,7 +31,7 @@ it('cancels an RC with a pending amount change at the current paid-through date 
 	expect(response.body).toEqual({
 		type: 'immediate',
 		willRefund: false,
-		reason: expect.any(String) as unknown,
+		reason: expect.stringMatching(/\S/) as unknown,
 	});
 	const cancelled = await rc.getSubscription();
 	expect(cancelled.status).toBe('Cancelled');

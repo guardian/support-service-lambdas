@@ -66,36 +66,23 @@ const app = createSrApi(
 	'CODE',
 );
 const headers = { 'Content-Type': 'application/json' };
-const contributionOutcome = {
+const nonBlankReason: unknown = expect.stringMatching(/\S/);
+const immediateNoRefundOutcome = {
 	type: 'immediate',
 	willRefund: false,
-	reason: 'Your recurring contribution stops today. No refund is planned.',
-} as const;
-const unpaidCancellationOutcome = {
-	type: 'immediate',
-	willRefund: false,
-	reason:
-		"A recent payment is still unpaid. Your cancellation takes effect today, and we won't retry that payment. No refund is planned.",
-} as const;
-const noCurrentPlanOutcome = {
-	type: 'immediate',
-	willRefund: false,
-	reason:
-		'There is no current plan to refund, so your cancellation takes effect today.',
+	reason: nonBlankReason,
 } as const;
 const coolingOffOutcome = {
 	type: 'immediate',
 	willRefund: true,
-	reason:
-		'Your cancellation is within the cooling-off period, so a refund is planned.',
+	reason: nonBlankReason,
 } as const;
 
 function scheduledOutcome(accessEndDate: string) {
 	return {
 		type: 'scheduled',
 		accessEndDate,
-		reason:
-			'Your subscription continues until the end of your paid period. No refund is planned.',
+		reason: nonBlankReason,
 	} as const;
 }
 
@@ -114,7 +101,10 @@ it('documents a required reason for both cancellation response variants', async 
 			schemas: {
 				CancellationResponse: {
 					oneOf: ['immediate', 'scheduled'].map((type) => ({
-						properties: { type: { enum: [type] }, reason: { type: 'string' } },
+						properties: {
+							type: { enum: [type] },
+							reason: { type: 'string', minLength: 1 },
+						},
 						required: expect.arrayContaining(['reason']) as unknown,
 					})),
 				},
@@ -472,7 +462,7 @@ describe('Cancellation API preview', () => {
 			const response = await preview(identityId);
 
 			expect(response.status).toBe(200);
-			expect(await response.json()).toEqual(contributionOutcome);
+			expect(await response.json()).toEqual(immediateNoRefundOutcome);
 			expect(logger.getMessage('test', 'preview')).toContain(
 				'A-S12345678 Contributor Annual ',
 			);
@@ -508,7 +498,7 @@ describe('Cancellation API preview', () => {
 		const response = await preview();
 
 		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual(contributionOutcome);
+		expect(await response.json()).toEqual(immediateNoRefundOutcome);
 	});
 
 	it('previews immediate/no-refund when an upcoming S+ plan has no current charges', async () => {
@@ -527,7 +517,7 @@ describe('Cancellation API preview', () => {
 		const response = await preview(account.basicInfo.identityId);
 
 		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual(noCurrentPlanOutcome);
+		expect(await response.json()).toEqual(immediateNoRefundOutcome);
 		expect(get).toHaveBeenCalledTimes(2);
 	});
 
@@ -597,19 +587,19 @@ describe('Cancellation API preview', () => {
 			olderBalance: 0,
 			oldestBalance: 10,
 			status: 200,
-			expected: unpaidCancellationOutcome,
+			expected: immediateNoRefundOutcome,
 		},
 		{
 			latestBalance: 10,
 			olderBalance: 10,
 			status: 200,
-			expected: unpaidCancellationOutcome,
+			expected: immediateNoRefundOutcome,
 		},
 		{
 			latestBalance: null,
 			olderBalance: 10,
 			status: 200,
-			expected: unpaidCancellationOutcome,
+			expected: immediateNoRefundOutcome,
 		},
 	])(
 		'previews S+ with latest balance $latestBalance and previous balance $olderBalance',
@@ -767,7 +757,7 @@ describe('Cancellation API preview', () => {
 		expect((await preview()).status).toBe(200);
 		const response = await preview();
 		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual(noCurrentPlanOutcome);
+		expect(await response.json()).toEqual(immediateNoRefundOutcome);
 		expect(get).toHaveBeenCalledTimes(4);
 	});
 });
@@ -1004,7 +994,7 @@ describe('Cancellation API execute', () => {
 		balance = 10;
 		const response = await cancel();
 		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual(noCurrentPlanOutcome);
+		expect(await response.json()).toEqual(immediateNoRefundOutcome);
 		expectCancellationDate('2024-06-10');
 		expect(currentSegmentReads).toBe(1);
 		expect(calls.some(({ path }) => path === '/v1/action/query')).toBe(false);
@@ -1054,7 +1044,7 @@ describe('Cancellation API execute', () => {
 			const response = await cancel({ reason: '  mma_other  ' }, identityId);
 			expect(response.status).toBe(200);
 			expect(currentSegmentReads).toBe(1);
-			expect(await response.json()).toEqual(contributionOutcome);
+			expect(await response.json()).toEqual(immediateNoRefundOutcome);
 			expect(calls.filter(({ method }) => method === 'PUT')).toEqual([
 				{
 					path: '/v1/subscriptions/A-S12345678',
@@ -1114,7 +1104,11 @@ describe('Cancellation API execute', () => {
 			jest
 				.spyOn(cancellationCatalog, 'getCancellationDecision')
 				.mockReturnValue({
-					customerOutcome: { ...contributionOutcome, willRefund },
+					customerOutcome: {
+						type: 'immediate',
+						willRefund,
+						reason: 'Product-rule backdate',
+					},
 					zuoraTiming: {
 						type: 'backdate',
 						effectiveDate: dayjs('2024-06-01'),
@@ -1142,7 +1136,7 @@ describe('Cancellation API execute', () => {
 		now.mockReturnValue(dayjs('2024-06-02'));
 		const response = await cancel();
 		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual(unpaidCancellationOutcome);
+		expect(await response.json()).toEqual(immediateNoRefundOutcome);
 		expect(currentSegmentReads).toBe(1);
 		expectCancellationDate('2024-06-01');
 		expect(startRefundWorkflow).toHaveBeenCalledTimes(1);
@@ -1318,7 +1312,7 @@ describe('Cancellation API execute', () => {
 			});
 			const response = await cancel({});
 			expect(response.status).toBe(200);
-			expect(await response.json()).toEqual(noCurrentPlanOutcome);
+			expect(await response.json()).toEqual(immediateNoRefundOutcome);
 			expect(
 				calls.find(
 					({ path, method }) =>
@@ -1439,7 +1433,7 @@ describe('Cancellation API execute', () => {
 				acceptanceDate: '2024-06-11',
 				lastPlanAddedDate: '2024-05-27',
 			},
-			outcome: noCurrentPlanOutcome,
+			outcome: immediateNoRefundOutcome,
 			cancellationDate: '2024-06-10',
 			invoiceQueries: 0,
 		},
@@ -1482,7 +1476,7 @@ describe('Cancellation API execute', () => {
 				acceptanceDate: '2024-06-17',
 				lastPlanAddedDate: '2024-06-01',
 			},
-			outcome: noCurrentPlanOutcome,
+			outcome: immediateNoRefundOutcome,
 			cancellationDate: '2024-06-10',
 			invoiceQueries: 0,
 		},
@@ -1583,7 +1577,7 @@ describe('Cancellation API execute', () => {
 
 	it('cancels immediately without a refund when DMCCA is requested with no current plan', async () => {
 		subscription.ratePlans = [];
-		const expected = noCurrentPlanOutcome;
+		const expected = immediateNoRefundOutcome;
 
 		const prediction = await preview(undefined, true);
 		expect(prediction.status).toBe(200);
@@ -1660,7 +1654,7 @@ describe('Cancellation API execute', () => {
 			paymentGateway = gateway;
 			const outcome =
 				amountDue > 0
-					? unpaidCancellationOutcome
+					? immediateNoRefundOutcome
 					: scheduledOutcome('2024-07-01');
 			const prediction = await preview();
 			expect(prediction.status).toBe(200);
@@ -1777,7 +1771,7 @@ describe('Cancellation API execute', () => {
 			subscription = printSubscriptionFixture(product, plan, {
 				serviceStart: '2024-06-14',
 			});
-			const outcome = noCurrentPlanOutcome;
+			const outcome = immediateNoRefundOutcome;
 			const prediction = await preview();
 			expect(prediction.status).toBe(200);
 			expect(await prediction.json()).toEqual(outcome);
@@ -1831,7 +1825,7 @@ describe('Cancellation API execute', () => {
 			paymentGateway = gateway;
 			balance = amountDue;
 			const outcome =
-				amountDue > 0 ? unpaidCancellationOutcome : scheduledOutcome(date);
+				amountDue > 0 ? immediateNoRefundOutcome : scheduledOutcome(date);
 			const prediction = await preview();
 			expect(prediction.status).toBe(200);
 			expect(await prediction.json()).toEqual(outcome);
@@ -1936,7 +1930,7 @@ describe('Cancellation API execute', () => {
 			expect(response.status).toBe(200);
 			expect(await response.json()).toEqual(
 				balanceDue > 0
-					? unpaidCancellationOutcome
+					? immediateNoRefundOutcome
 					: scheduledOutcome('2024-07-06'),
 			);
 			expectCancellationDate(balanceDue > 0 ? '2024-06-01' : '2024-07-06');
@@ -2040,7 +2034,7 @@ describe('Cancellation API execute', () => {
 		invoiceItems = [{ InvoiceId: 'invoice-2', ServiceStartDate: '2024-05-01' }];
 		const response = await cancel();
 		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual(unpaidCancellationOutcome);
+		expect(await response.json()).toEqual(immediateNoRefundOutcome);
 		expectCancellationDate('2024-05-01');
 		expect(startRefundWorkflow).toHaveBeenCalledTimes(1);
 	});

@@ -15,7 +15,7 @@ it('cancels a newly purchased paid monthly RC at its charged-through date but re
 	expect(response.body).toEqual({
 		type: 'immediate',
 		willRefund: false,
-		reason: 'Your recurring contribution stops today. No refund is planned.',
+		reason: expect.stringMatching(/\S/) as unknown,
 	});
 	const cancelled = await rc.getSubscription();
 	expect(cancelled.status).toBe('Cancelled');

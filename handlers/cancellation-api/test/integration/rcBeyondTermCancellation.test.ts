@@ -25,7 +25,7 @@ it('renews then cancels beyond term end in one completed order without billing o
 	expect(response.body).toEqual({
 		type: 'immediate',
 		willRefund: false,
-		reason: expect.any(String) as unknown,
+		reason: expect.stringMatching(/\S/) as unknown,
 	});
 	const cancelled = await rc.getSubscription();
 	expect(cancelled.status).toBe('Cancelled');
