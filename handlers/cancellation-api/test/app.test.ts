@@ -811,6 +811,38 @@ describe('Cancellation API execute', () => {
 		});
 	}
 
+	async function expectDigitalPlusCancellation({
+		applyDmccaRules,
+		willRefund,
+		effectiveDate,
+	}: {
+		applyDmccaRules: boolean;
+		willRefund: boolean;
+		effectiveDate: string;
+	}) {
+		const outcome = willRefund
+			? { type: 'immediate', willRefund: true }
+			: { type: 'scheduled', accessEndDate: effectiveDate };
+		const prediction = await preview(undefined, applyDmccaRules);
+		expect(prediction.status).toBe(200);
+		expect(await prediction.json()).toEqual(outcome);
+		const result = await cancel({ reason: 'mma_other', applyDmccaRules });
+		expect(result.status).toBe(200);
+		expect(await result.json()).toEqual(outcome);
+		expectCancellationDate(effectiveDate);
+		if (willRefund) {
+			expect(startRefundWorkflow).toHaveBeenCalledWith(
+				expect.objectContaining({
+					cancellationEffectiveDate: effectiveDate,
+					refundDue: true,
+				}),
+				{ product: 'DigitalSubscription', trigger: 'Backdate-Product' },
+			);
+		} else {
+			expect(startRefundWorkflow).not.toHaveBeenCalled();
+		}
+	}
+
 	beforeEach(() => {
 		subscription = zuoraSubscriptionSchema.parse(subscriptionJson);
 		balance = 0;
@@ -2069,30 +2101,11 @@ describe('Cancellation API execute', () => {
 					ProductName: 'Digital Pack',
 				}),
 			];
-			const outcome = refund
-				? { type: 'immediate', willRefund: true }
-				: { type: 'scheduled', accessEndDate: paidThrough };
-			const prediction = await preview(undefined, flag);
-			expect(prediction.status).toBe(200);
-			expect(await prediction.json()).toEqual(outcome);
-			const result = await cancel({
-				reason: 'mma_other',
+			await expectDigitalPlusCancellation({
 				applyDmccaRules: flag,
+				willRefund: refund,
+				effectiveDate: refund ? '2024-06-01' : paidThrough,
 			});
-			expect(result.status).toBe(200);
-			expect(await result.json()).toEqual(outcome);
-			expectCancellationDate(refund ? '2024-06-01' : paidThrough);
-			if (refund) {
-				expect(startRefundWorkflow).toHaveBeenCalledWith(
-					expect.objectContaining({
-						cancellationEffectiveDate: '2024-06-01',
-						refundDue: true,
-					}),
-					{ product: 'DigitalSubscription', trigger: 'Backdate-Product' },
-				);
-			} else {
-				expect(startRefundWorkflow).not.toHaveBeenCalled();
-			}
 		},
 	);
 
@@ -2187,33 +2200,14 @@ describe('Cancellation API execute', () => {
 					ProductName: 'Digital Pack',
 				}),
 			];
-			const outcome = refund
-				? { type: 'immediate', willRefund: true }
-				: { type: 'scheduled', accessEndDate: paidThrough };
-			const prediction = await preview(undefined, flag);
-			expect(prediction.status).toBe(200);
-			expect(await prediction.json()).toEqual(outcome);
-			const result = await cancel({
-				reason: 'mma_other',
+			await expectDigitalPlusCancellation({
 				applyDmccaRules: flag,
+				willRefund: refund,
+				effectiveDate: refund ? eventDate : paidThrough,
 			});
-			expect(result.status).toBe(200);
-			expect(await result.json()).toEqual(outcome);
-			expectCancellationDate(refund ? eventDate : paidThrough);
 			expect(
 				calls.filter(({ path }) => path === '/v1/action/query'),
 			).toHaveLength(4);
-			if (refund) {
-				expect(startRefundWorkflow).toHaveBeenCalledWith(
-					expect.objectContaining({
-						cancellationEffectiveDate: eventDate,
-						refundDue: true,
-					}),
-					{ product: 'DigitalSubscription', trigger: 'Backdate-Product' },
-				);
-			} else {
-				expect(startRefundWorkflow).not.toHaveBeenCalled();
-			}
 		},
 	);
 
