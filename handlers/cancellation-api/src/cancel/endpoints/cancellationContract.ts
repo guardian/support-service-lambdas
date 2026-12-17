@@ -26,15 +26,22 @@ export const applyDmccaRulesSchema = z.boolean().optional().openapi({
 	example: true,
 });
 
+const cancellationDecisionReasonSchema = z
+	.string()
+	.min(1)
+	.describe('Customer-facing explanation of the cancellation outcome.');
+
 export const cancellationResponseSchema = z
 	.discriminatedUnion('type', [
 		z.strictObject({
 			type: z.literal('immediate'),
 			willRefund: z.boolean(),
+			reason: cancellationDecisionReasonSchema,
 		}),
 		z.strictObject({
 			type: z.literal('scheduled'),
 			accessEndDate: z.iso.date(),
+			reason: cancellationDecisionReasonSchema,
 		}),
 	])
 	.openapi('CancellationResponse');
@@ -52,10 +59,12 @@ export function toCancellationResponse(
 export const exampleResponse = {
 	type: 'immediate',
 	willRefund: false,
+	reason: 'Your recurring contribution stops today. No refund is planned.',
 } as const;
 export const cancellationResponses = {
 	200: {
-		description: 'Cancellation timing and whether a refund is planned.',
+		description:
+			'Cancellation timing, whether a refund is planned, and the reason for the outcome.',
 		content: {
 			'application/json': {
 				schema: cancellationResponseSchema,

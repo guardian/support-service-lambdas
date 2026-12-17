@@ -22,6 +22,18 @@ export type CancellationTiming = {
 	workflowTrigger?: WorkflowTrigger;
 };
 
+export const paidPeriodCancellationReason =
+	'Your subscription continues until the end of your paid period. No refund is planned.';
+
+export function getUnpaidCancellationOutcome() {
+	return {
+		type: 'immediate',
+		willRefund: false,
+		reason:
+			"A recent payment is still unpaid. Your cancellation takes effect today, and we won't retry that payment. No refund is planned.",
+	} as const;
+}
+
 export async function getPaymentBasedCancellationTiming(
 	zuoraClient: ZuoraClient,
 	{

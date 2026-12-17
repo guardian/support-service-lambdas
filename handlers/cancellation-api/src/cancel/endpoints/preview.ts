@@ -17,6 +17,7 @@ import { getRecentInvoiceSummary } from '../getRecentInvoiceSummary';
 import {
 	findUnpaidInvoiceId,
 	getPaidPeriodEnd,
+	getUnpaidCancellationOutcome,
 } from '../paymentBasedCancellationTiming';
 import {
 	applyDmccaRulesSchema,
@@ -64,12 +65,12 @@ export async function previewHandler(
 	switch (zuoraTiming.type) {
 		case 'cancelToday':
 			return toCancellationResponse({
-				type: 'scheduled',
+				...customerOutcome,
 				accessEndDate: today,
 			});
 		case 'backdate':
 			return toCancellationResponse({
-				type: 'scheduled',
+				...customerOutcome,
 				accessEndDate: zuoraTiming.effectiveDate,
 			});
 		case 'paymentFailureSensitive': {
@@ -78,11 +79,11 @@ export async function previewHandler(
 				today,
 			);
 			if (oldestUnpaidInvoiceId) {
-				return { type: 'immediate', willRefund: false };
+				return getUnpaidCancellationOutcome();
 			}
 			const charges = Object.values(plan?.ratePlanCharges ?? {});
 			return toCancellationResponse({
-				type: 'scheduled',
+				...customerOutcome,
 				accessEndDate: getPaidPeriodEnd(charges, now),
 			});
 		}
@@ -95,7 +96,7 @@ const route = createRoute({
 	operationId: 'previewCancellation',
 	summary: 'Preview cancellation',
 	description:
-		'Return the predicted cancellation timing and whether a refund is planned.',
+		'Return the predicted cancellation timing, whether a refund is planned, and the reason for the outcome.',
 	security: [{ apiKey: [] }],
 	request: {
 		params: subscriptionPathSchema,

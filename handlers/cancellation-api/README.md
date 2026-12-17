@@ -52,6 +52,10 @@ Do not connect real customer journeys yet.
 
 `immediate` means access ends today (entitlement updates usually propagate within
 a day); `scheduled` includes the future `accessEndDate`.
+Both successful responses include a `reason` string explaining the outcome in
+plain English. Display it as text rather than branching on its value. It is
+separate from the cancel request's `reason`, which is the customer's explanation
+for cancelling.
 
 Keep product-specific cancellation decisions in one catalogue rule per
 product under [`src/cancel/cancellationRules`](src/cancel/cancellationRules).

@@ -5,6 +5,7 @@ import type { Lazy } from '@modules/lazy';
 import type { TermType } from '@modules/product-catalog/productCatalog';
 import type { ZuoraAccount, ZuoraSubscription } from '@modules/zuora/types';
 import type { RecentInvoiceSummary } from '../../getRecentInvoiceSummary';
+import { paidPeriodCancellationReason } from '../../paymentBasedCancellationTiming';
 import type { CancellationDecision } from '../cancellationCatalog';
 import { dmccaApplies } from '../dmccaApplies';
 import { getAdjacentInvoicePairs } from './getAdjacentInvoicePairs';
@@ -80,11 +81,19 @@ export function coolingOffDecision(
 ): Pick<CancellationDecision, 'customerOutcome' | 'zuoraTiming'> {
 	return effectiveDate === undefined
 		? {
-				customerOutcome: { type: 'scheduled' },
+				customerOutcome: {
+					type: 'scheduled',
+					reason: paidPeriodCancellationReason,
+				},
 				zuoraTiming: { type: 'paymentFailureSensitive' },
 			}
 		: {
-				customerOutcome: { type: 'immediate', willRefund: true },
+				customerOutcome: {
+					type: 'immediate',
+					willRefund: true,
+					reason:
+						'Your cancellation is within the cooling-off period, so a refund is planned.',
+				},
 				zuoraTiming: { type: 'backdate', effectiveDate },
 			};
 }

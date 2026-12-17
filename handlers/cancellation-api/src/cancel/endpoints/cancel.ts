@@ -35,6 +35,7 @@ import {
 import {
 	type CancellationTiming,
 	getPaymentBasedCancellationTiming,
+	getUnpaidCancellationOutcome,
 } from '../paymentBasedCancellationTiming';
 import {
 	applyDmccaRulesSchema,
@@ -204,7 +205,7 @@ async function resolveCancellation(
 				effectiveDate,
 				workflowTrigger,
 				customerOutcome: inPaymentFailure
-					? { type: 'immediate', willRefund: false }
+					? getUnpaidCancellationOutcome()
 					: resolveCustomerOutcome(ruleOutcome, effectiveDate),
 			};
 		}
@@ -216,7 +217,7 @@ function resolveCustomerOutcome(
 	effectiveDate: Dayjs,
 ): CancellationOutcome {
 	return ruleOutcome.type === 'scheduled'
-		? { type: 'scheduled', accessEndDate: effectiveDate }
+		? { ...ruleOutcome, accessEndDate: effectiveDate }
 		: ruleOutcome;
 }
 
@@ -226,7 +227,7 @@ const route = createRoute({
 	operationId: 'cancelSubscription',
 	summary: 'Cancel subscription',
 	description:
-		'Cancel the subscription and return its intended cancellation timing and whether a refund is planned.',
+		'Cancel the subscription and return its intended cancellation timing, whether a refund is planned, and the reason for the outcome.',
 	security: [{ apiKey: [] }],
 	request: {
 		params: subscriptionPathSchema,
