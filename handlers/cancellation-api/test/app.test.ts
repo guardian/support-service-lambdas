@@ -247,7 +247,18 @@ function supporterPlusPreviewSubscription({
 	});
 }
 
-function invoiceItem(InvoiceId: string, ChargeDate: string, ChargeAmount = 10) {
+function invoiceItem(
+	InvoiceId: string,
+	ChargeDate: string,
+	ChargeAmount = 10,
+	period?: {
+		ServiceStartDate: string;
+		ServiceEndDate: string;
+		ProductName: string;
+		ChargeName?: string;
+		AppliedToInvoiceItemId?: string;
+	},
+) {
 	return {
 		Id: `${InvoiceId}-${ChargeDate}-${ChargeAmount}`,
 		InvoiceId,
@@ -259,6 +270,7 @@ function invoiceItem(InvoiceId: string, ChargeDate: string, ChargeAmount = 10) {
 			.add(1, 'month')
 			.subtract(1, 'day')
 			.format('YYYY-MM-DD'),
+		...period,
 	};
 }
 
@@ -741,6 +753,10 @@ describe('Cancellation API execute', () => {
 	let balance: number;
 	let invoiceAmount: number;
 	let invoiceDate: string;
+	let invoiceDatesById: Record<string, string>;
+	let billToCountry: string | undefined;
+	let soldToCountry: string | undefined;
+	let accountCurrency: string;
 	let paymentGateway: typeof account.billingAndPayment.paymentGateway;
 	let unpaidInvoiceIds: string[];
 	let subscriptionInvoiceItems: Array<ReturnType<typeof invoiceItem>>;
@@ -798,6 +814,10 @@ describe('Cancellation API execute', () => {
 		balance = 0;
 		invoiceAmount = 10;
 		invoiceDate = '2024-06-01';
+		invoiceDatesById = {};
+		billToCountry = undefined;
+		soldToCountry = undefined;
+		accountCurrency = accountJson.metrics.currency;
 		paymentGateway = account.billingAndPayment.paymentGateway;
 		for (const plan of subscription.ratePlans) {
 			for (const charge of plan.ratePlanCharges) {
@@ -876,6 +896,15 @@ describe('Cancellation API execute', () => {
 						? { success: true }
 						: {
 								...accountJson,
+								billToContact: {
+									...accountJson.billToContact,
+									country: billToCountry ?? accountJson.billToContact.country,
+								},
+								soldToContact: {
+									...accountJson.soldToContact,
+									country: soldToCountry ?? accountJson.soldToContact.country,
+								},
+								metrics: { ...accountJson.metrics, currency: accountCurrency },
 								billingAndPayment: {
 									...accountJson.billingAndPayment,
 									paymentGateway,
@@ -897,7 +926,10 @@ describe('Cancellation API execute', () => {
 									([, Id]) => ({
 										Id,
 										Amount: invoiceAmount,
-										InvoiceDate: invoiceDate,
+										InvoiceDate:
+											Id === undefined
+												? invoiceDate
+												: (invoiceDatesById[Id] ?? invoiceDate),
 										Balance: Id && unpaidInvoiceIds.includes(Id) ? balance : 0,
 									}),
 								),
@@ -1335,34 +1367,341 @@ describe('Cancellation API execute', () => {
 		expect(publishCancellationEvent).not.toHaveBeenCalled();
 	});
 
-	it('backdates S+ in cooling-off and starts the workflow with a refund', async () => {
-		subscription = supporterPlusPreviewSubscription({
-			lastPlanAddedDate: '2024-05-27',
-			chargedThroughDate: null,
-		});
-		const response = await cancel();
-		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual({
-			type: 'immediate',
+	it.each([undefined, false, true])(
+		'preserves existing S+ cooling-off with applyDmccaRules=%s',
+		async (applyDmccaRules) => {
+			billToCountry = 'United Kingdom';
+			subscription = supporterPlusPreviewSubscription({
+				lastPlanAddedDate: '2024-05-27',
+				chargedThroughDate: null,
+			});
+			subscription.contractEffectiveDate = new Date('2024-05-27');
+			subscription.customerAcceptanceDate = new Date('2024-05-27');
+			const previewResponse = await preview(undefined, applyDmccaRules);
+			expect(previewResponse.status).toBe(200);
+			expect(await previewResponse.json()).toEqual({
+				type: 'immediate',
+				willRefund: true,
+			});
+			const response = await cancel({ reason: 'mma_other', applyDmccaRules });
+			expect(response.status).toBe(200);
+			expect(await response.json()).toEqual({
+				type: 'immediate',
+				willRefund: true,
+			});
+			expectCancellationDate('2024-05-27');
+			expect(calls.some(({ path }) => path === '/v1/action/query')).toBe(false);
+			expect(startRefundWorkflow).toHaveBeenCalledWith(
+				expect.objectContaining({
+					cancellationOrderNumber: 'O-123',
+					cancellationBillingDate: '2024-06-10',
+					cancellationEffectiveDate: '2024-05-27',
+					refundDue: true,
+				}),
+				{ product: 'SupporterPlus', trigger: 'Backdate-Product' },
+			);
+			const attributes =
+				sendEmail.mock.calls[0]?.[0].To.ContactAttributes.SubscriberAttributes;
+			expect(attributes).toMatchObject({ product_type: 'Supporter Plus' });
+			expect(attributes).not.toHaveProperty('cancellation_effective_date');
+			expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+		},
+	);
+
+	it.each([
+		[undefined, '2024-05-01', '2024-07-01'],
+		[false, '2024-05-01', '2024-07-01'],
+		[true, '2024-05-01', '2024-05-28'],
+		[true, '2024-05-27', '2024-05-27'],
+	])(
+		'handles first-payment cooling-off with applyDmccaRules=%s and plan added on %s',
+		async (applyDmccaRules, lastPlanAddedDate, effectiveDate) => {
+			billToCountry = 'United Kingdom';
+			subscription = supporterPlusPreviewSubscription({
+				lastPlanAddedDate,
+				chargedThroughDate: '2024-07-01',
+			});
+			subscription.contractEffectiveDate = new Date('2024-05-01');
+			subscription.customerAcceptanceDate = new Date('2024-05-28');
+			subscriptionInvoiceItems = [];
+
+			const outcome = applyDmccaRules
+				? { type: 'immediate', willRefund: true }
+				: { type: 'scheduled', accessEndDate: '2024-07-01' };
+			const previewResponse = await preview(undefined, applyDmccaRules);
+			expect(previewResponse.status).toBe(200);
+			expect(await previewResponse.json()).toEqual(outcome);
+
+			const response = await cancel({ reason: 'mma_other', applyDmccaRules });
+			expect(response.status).toBe(200);
+			expect(await response.json()).toEqual(outcome);
+			expectCancellationDate(effectiveDate);
+			if (applyDmccaRules) {
+				expect(calls.some(({ path }) => path === '/v1/action/query')).toBe(
+					false,
+				);
+			}
+		},
+	);
+
+	it.each([
+		{
+			billing: 'United Kingdom',
+			delivery: 'United States',
+			applyDmccaRules: true,
 			willRefund: true,
+		},
+		{
+			billing: 'United Kingdom',
+			delivery: 'US',
+			applyDmccaRules: true,
+			willRefund: false,
+			offerEnded: false,
+		},
+		{
+			billing: 'US',
+			delivery: 'United Kingdom',
+			applyDmccaRules: true,
+			willRefund: true,
+		},
+		{
+			billing: 'US',
+			delivery: 'CA',
+			currency: 'EUR',
+			applyDmccaRules: true,
+			willRefund: false,
+		},
+		{
+			billing: 'US',
+			delivery: 'CA',
+			currency: 'GBP',
+			applyDmccaRules: true,
+			willRefund: true,
+		},
+		{
+			billing: 'United Kingdom',
+			delivery: 'US',
+			applyDmccaRules: false,
+			willRefund: false,
+		},
+		{
+			billing: 'United Kingdom',
+			delivery: 'US',
+			applyDmccaRules: undefined,
+			willRefund: false,
+		},
+	])(
+		'applies S+ offer expiry with applyDmccaRules=$applyDmccaRules ($billing/$delivery, refund=$willRefund)',
+		async ({
+			billing,
+			delivery,
+			currency = accountJson.metrics.currency,
+			applyDmccaRules,
+			willRefund,
+			offerEnded = true,
+		}) => {
+			billToCountry = billing;
+			soldToCountry = delivery;
+			accountCurrency = currency;
+			paymentGateway = 'PayPal Express';
+			subscription = supporterPlusPreviewSubscription({
+				lastPlanAddedDate: '2024-01-01',
+				chargedThroughDate: '2024-07-01',
+			});
+			const previousCharge = invoiceItem('previous', '2024-05-01', 10, {
+				ServiceStartDate: '2024-05-01',
+				ServiceEndDate: '2024-05-31',
+				ProductName: 'Supporter Plus',
+			});
+			const currentCharge = invoiceItem('invoice-1', '2024-06-01', 10, {
+				ServiceStartDate: '2024-06-01',
+				ServiceEndDate: '2024-06-30',
+				ProductName: 'Supporter Plus',
+			});
+			const discount = (charge: typeof previousCharge) => ({
+				...charge,
+				Id: `${charge.Id}-discount`,
+				ProductName: 'Discounts',
+				ChargeAmount: -5,
+				AppliedToInvoiceItemId: charge.Id,
+			});
+			invoiceDatesById = { previous: '2024-05-01' };
+			subscriptionInvoiceItems = [
+				previousCharge,
+				discount(previousCharge),
+				currentCharge,
+				...(!offerEnded ? [discount(currentCharge)] : []),
+			];
+			const outcome = willRefund
+				? { type: 'immediate', willRefund: true }
+				: { type: 'scheduled', accessEndDate: '2024-07-01' };
+			const previewResponse = await preview(undefined, applyDmccaRules);
+			expect(previewResponse.status).toBe(200);
+			expect(await previewResponse.json()).toEqual(outcome);
+			expect(
+				calls.filter(({ path }) => path === '/v1/action/query'),
+			).toHaveLength(2);
+			expect(
+				calls.every(
+					({ path, method }) => method === 'GET' || path === '/v1/action/query',
+				),
+			).toBe(true);
+
+			const executeResponse = await cancel({
+				reason: 'mma_other',
+				applyDmccaRules,
+			});
+			expect(executeResponse.status).toBe(200);
+			expect(await executeResponse.json()).toEqual(outcome);
+			expectCancellationDate(willRefund ? '2024-06-01' : '2024-07-01');
+			expect(
+				calls.filter(({ path }) => path === '/v1/action/query'),
+			).toHaveLength(4);
+			expect(currentSegmentReads).toBe(2);
+			expect(
+				calls.filter(
+					({ path, method }) =>
+						path === '/v1/subscriptions/A-S12345678' && method === 'GET',
+				),
+			).toHaveLength(2);
+			if (willRefund) {
+				expect(startRefundWorkflow).toHaveBeenCalledWith(
+					expect.objectContaining({
+						cancellationEffectiveDate: '2024-06-01',
+						refundDue: true,
+					}),
+					{ product: 'SupporterPlus', trigger: 'Backdate-Product' },
+				);
+			} else {
+				expect(startRefundWorkflow).not.toHaveBeenCalled();
+			}
+		},
+	);
+
+	it('returns 500 for an unresolved S+ discount link before writing a cancellation', async () => {
+		billToCountry = 'United Kingdom';
+		subscription = supporterPlusPreviewSubscription({
+			lastPlanAddedDate: '2024-01-01',
+			chargedThroughDate: '2024-07-01',
 		});
-		expectCancellationDate('2024-05-27');
-		expect(calls.some(({ path }) => path === '/v1/action/query')).toBe(false);
-		expect(startRefundWorkflow).toHaveBeenCalledWith(
-			expect.objectContaining({
-				cancellationOrderNumber: 'O-123',
-				cancellationBillingDate: '2024-06-10',
-				cancellationEffectiveDate: '2024-05-27',
-				refundDue: true,
+		invoiceDatesById = { previous: '2024-05-01' };
+		const previousCharge = invoiceItem('previous', '2024-05-01', 10, {
+			ServiceStartDate: '2024-05-01',
+			ServiceEndDate: '2024-05-31',
+			ProductName: 'Supporter Plus',
+		});
+		subscriptionInvoiceItems = [
+			previousCharge,
+			{
+				...previousCharge,
+				Id: `${previousCharge.Id}-discount`,
+				ProductName: 'Discounts',
+				ChargeAmount: -5,
+				AppliedToInvoiceItemId: 'missing-invoice-item',
+			},
+			invoiceItem('invoice-1', '2024-06-01', 10, {
+				ServiceStartDate: '2024-06-01',
+				ServiceEndDate: '2024-06-30',
+				ProductName: 'Supporter Plus',
 			}),
-			{ product: 'SupporterPlus', trigger: 'Backdate-Product' },
-		);
-		const attributes =
-			sendEmail.mock.calls[0]?.[0].To.ContactAttributes.SubscriberAttributes;
-		expect(attributes).toMatchObject({ product_type: 'Supporter Plus' });
-		expect(attributes).not.toHaveProperty('cancellation_effective_date');
-		expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
+		];
+
+		const legacyPreview = await preview(undefined, false);
+		expect(legacyPreview.status).toBe(200);
+		expect(await legacyPreview.json()).toEqual({
+			type: 'scheduled',
+			accessEndDate: '2024-07-01',
+		});
+		expect((await preview(undefined, true)).status).toBe(500);
+		expect(
+			(await cancel({ reason: 'mma_other', applyDmccaRules: true })).status,
+		).toBe(500);
+		expect(
+			calls.every(
+				({ method, path }) => method === 'GET' || path === '/v1/action/query',
+			),
+		).toBe(true);
 	});
+
+	it.each([
+		{ variant: 'Annual', firstPayment: false, willRefund: true },
+		{ variant: 'OneYearStudent', firstPayment: false, willRefund: false },
+		{ variant: 'OneYearStudent', firstPayment: true, willRefund: true },
+	] as const)(
+		'previews S+ $variant cooling-off (first payment: $firstPayment, refund: $willRefund)',
+		async ({ variant, firstPayment, willRefund }) => {
+			billToCountry = 'United Kingdom';
+			subscription = supporterPlusPreviewSubscription({
+				lastPlanAddedDate: firstPayment ? null : '2023-06-01',
+				chargedThroughDate: '2025-06-01',
+			});
+			subscription.customerAcceptanceDate = new Date(
+				firstPayment ? '2024-06-10' : '2023-06-01',
+			);
+			const source = getIfDefined(
+				subscription.ratePlans.find(
+					({ productName }) => productName === 'Supporter Plus',
+				),
+				'Missing S+ plan',
+			);
+			const product = getIfDefined(
+				catalog.products.find(({ name }) => name === 'Supporter Plus'),
+				'Missing S+ product',
+			);
+			const ratePlan = getIfDefined(
+				product.productRatePlans.find(
+					({ id }) => id === productCatalog.SupporterPlus.ratePlans[variant].id,
+				),
+				'Missing catalogue rate plan',
+			);
+			const template = getIfDefined(
+				source.ratePlanCharges[0],
+				'Missing S+ charge',
+			);
+			subscription.ratePlans = [
+				{
+					...source,
+					productRatePlanId: ratePlan.id,
+					ratePlanName: ratePlan.name,
+					ratePlanCharges: ratePlan.productRatePlanCharges.map((charge) => ({
+						...template,
+						id: charge.id,
+						productRatePlanChargeId: charge.id,
+						name: charge.name,
+						billingPeriod: 'Annual',
+						chargedThroughDate: new Date('2025-06-01'),
+					})),
+				},
+			];
+			invoiceDatesById = { previous: '2023-06-01' };
+			subscriptionInvoiceItems = [
+				invoiceItem('previous', '2023-06-01', 10, {
+					ServiceStartDate: '2023-06-01',
+					ServiceEndDate: '2024-05-31',
+					ProductName: 'Supporter Plus',
+				}),
+				invoiceItem('invoice-1', '2024-06-01', 10, {
+					ServiceStartDate: '2024-06-01',
+					ServiceEndDate: '2025-05-31',
+					ProductName: 'Supporter Plus',
+				}),
+			];
+
+			const response = await preview(undefined, true);
+			expect(response.status).toBe(200);
+			expect(await response.json()).toEqual(
+				willRefund
+					? { type: 'immediate', willRefund: true }
+					: { type: 'scheduled', accessEndDate: '2025-06-01' },
+			);
+			expect(
+				calls.filter(({ path }) => path === '/v1/action/query'),
+			).toHaveLength(firstPayment ? 0 : 2);
+			expect(
+				calls.filter(({ path }) => path.startsWith('/v1/subscriptions/')),
+			).toHaveLength(1);
+		},
+	);
 
 	it.each([
 		{
@@ -1505,14 +1844,15 @@ describe('Cancellation API execute', () => {
 			invoiceQueries: 2,
 		},
 	] as const)(
-		'previews and executes digital cancellation for $scenario',
+		'preserves existing non-S+ digital cancellation for $scenario',
 		async ({ fixture, outcome, cancellationDate, invoiceQueries }) => {
 			subscription = digitalSubscription(fixture);
 			const product =
 				'productKey' in fixture ? fixture.productKey : 'DigitalSubscription';
 			paymentGateway = 'PayPal Express';
+			billToCountry = 'United Kingdom';
 
-			const prediction = await preview();
+			const prediction = await preview(undefined, false);
 			expect(prediction.status).toBe(200);
 			expect(await prediction.json()).toEqual(outcome);
 			expect(calls).toHaveLength(2 + invoiceQueries);

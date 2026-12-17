@@ -458,6 +458,30 @@ it('selects both paid periods removed by the order', async () => {
 	expect(getOrder).not.toHaveBeenCalled();
 });
 
+it.each(['2026-12-04', '2026-12-10'])(
+	'fails safely when a refund candidate also has an earlier positive charge ending on %s',
+	async (earlierEnd) => {
+		invoices(
+			[
+				item('renewal', olderPeriod, 10, 'Contributor', earlierEnd),
+				item('renewal', latestPeriod, 15),
+				item('credit', latestPeriod, -15),
+			],
+			[posted('renewal', latestPeriod, 0, 25)],
+		);
+		const error = await checkPaymentSettlement(client, refundInput).catch(
+			(error: unknown) => error,
+		);
+		expect(error).toBeInstanceOf(PermanentError);
+		expect(error).toHaveProperty(
+			'message',
+			'Invoice renewal has positive charges before and on or after 2026-12-05; cannot safely refund the whole invoice',
+		);
+		expect(disableInvoiceAutoPay).not.toHaveBeenCalled();
+		expect(getLatestInvoicePayment).not.toHaveBeenCalled();
+	},
+);
+
 it('leaves an out-of-window refund candidate out of settlement and refuses to refund an incomplete set', async () => {
 	invoices(
 		[

@@ -9,6 +9,7 @@ import {
 	partition,
 	partitionByType,
 	sortBy,
+	zip,
 } from '../arrayFunctions';
 
 test('sortBy should sort by the relevant field', () => {
@@ -50,6 +51,15 @@ test('minBy returns the first item with the lowest value', () => {
 
 test('minBy returns undefined for an empty array', () => {
 	expect(minBy([], () => 0)).toBeUndefined();
+});
+
+test('zip pairs elements by index and stops at the shorter input', () => {
+	expect(zip([1, 2, 3], ['a', 'b'])).toEqual([
+		[1, 'a'],
+		[2, 'b'],
+	]);
+	expect(zip([1], ['a', 'b'])).toEqual([[1, 'a']]);
+	expect(zip([], ['a'])).toEqual([]);
 });
 
 test('groupBy should group correctly', () => {

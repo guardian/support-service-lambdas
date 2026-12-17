@@ -22,6 +22,7 @@ export const billToContactSchema = z.object({
 	lastName: z.string(),
 	workEmail: z.string(),
 	zipCode: z.string().nullable(),
+	country: z.string().nullish(),
 });
 
 const validPaymentGateways = [
@@ -46,6 +47,7 @@ export const zuoraAccountSchema = z.object({
 	basicInfo: zuoraAccountBasicInfoSchema,
 	billingAndPayment: billingAndPaymentSchema,
 	billToContact: billToContactSchema,
+	soldToContact: z.object({ country: z.string().nullish() }).nullish(),
 	metrics: metricsSchema,
 });
 

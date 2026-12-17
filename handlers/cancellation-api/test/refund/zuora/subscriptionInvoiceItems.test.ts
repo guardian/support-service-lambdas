@@ -19,6 +19,7 @@ const record = (ChargeAmount: number, TaxAmount: number) => ({
 	InvoiceId: 'invoice-1',
 	ChargeDate: '2026-11-01T00:00:00.000Z',
 	ServiceStartDate: '2026-11-01',
+	ServiceEndDate: '2026-11-30',
 	ChargeAmount,
 	TaxAmount,
 });
@@ -33,7 +34,9 @@ describe('getSubscriptionInvoiceItems', () => {
 
 		await getSubscriptionInvoiceItems(zuoraClient, subscriptionNumber, today);
 
-		expect(jest.mocked(doQueryWithPageLimit).mock.calls[0]?.[1]).toContain(
+		const query = jest.mocked(doQueryWithPageLimit).mock.calls[0]?.[1];
+		expect(query).toContain('ChargeName, AppliedToInvoiceItemId');
+		expect(query).toContain(
 			"from InvoiceItem where SubscriptionNumber = 'A-S00123456' and ChargeDate >= '2025-11-01T00:00:00'",
 		);
 	});
@@ -56,13 +59,16 @@ describe('getSubscriptionInvoiceItems', () => {
 		);
 	});
 
-	it('rejects an invoice item without ServiceStartDate', async () => {
-		jest
-			.mocked(doQueryWithPageLimit)
-			.mockResolvedValue([{ ...record(10, 0), ServiceStartDate: undefined }]);
+	it.each(['ServiceStartDate', 'ServiceEndDate'] as const)(
+		'rejects an invoice item without %s',
+		async (field) => {
+			jest
+				.mocked(doQueryWithPageLimit)
+				.mockResolvedValue([{ ...record(10, 0), [field]: undefined }]);
 
-		await expect(
-			getSubscriptionInvoiceItems(zuoraClient, subscriptionNumber, today),
-		).rejects.toThrow('ServiceStartDate');
-	});
+			await expect(
+				getSubscriptionInvoiceItems(zuoraClient, subscriptionNumber, today),
+			).rejects.toThrow(field);
+		},
+	);
 });
