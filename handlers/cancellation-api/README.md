@@ -19,12 +19,11 @@ Already-cancelled subscriptions and recognised products
 that preview doesn't support return 400.
 
 Preview and execute support recurring Digital Plus and Guardian Ad-Lite on
-Zuora. The initial refund window uses `LastPlanAddedDate__c` and requires a current plan. An
-unbilled trial with no current plan cancels immediately without a refund.
-Legacy trials first bill on day 16 for Digital Plus and day 15 for Ad-Lite,
-after the 14-day window closes. If the date is missing, normal cancellation
-timing applies. Preview can decide
-unbilled trial and eligible cooling-off outcomes without fetching invoices.
+Zuora. With the flag omitted or `false`, the initial refund window uses
+`LastPlanAddedDate__c` and requires a current plan. If the date is missing,
+normal cancellation timing applies. With opt-in, eligible Digital Plus
+can still qualify from customer acceptance or billed events. An unbilled
+trial with no current plan cancels immediately without a refund.
 
 Preview and execute also support recurring Guardian Weekly Domestic and ROW,
 Home Delivery, National Delivery, Paper Voucher, and Subscription Card.
@@ -73,10 +72,12 @@ body. Send the same value to both endpoints. An explicit opt-in for an
 unsupported current product returns 400. With no current plan, cancellation
 is immediate without a refund, regardless of the flag.
 
-During rollout, `true` enables the additional S+ first-payment, offer-expiry,
-and annual-renewal rules for eligible subscriptions. Offer expiry and annual
-renewal look for positive plan charges before discounts or credits, so a
-fully discounted bill can count but a credit-only invoice cannot.
+During rollout, `true` enables the additional first-payment, offer-expiry,
+and annual-renewal rules for eligible Supporter Plus and Digital Plus
+subscriptions. The caller is responsible for the new-contract cutoff.
+Offer expiry and annual renewal look for positive plan charges before
+discounts or credits, so a fully discounted bill can count but a credit-only
+invoice cannot.
 
 Print does not support additional windows for discount expiry or annual renewal,
 so opting in still returns 400 for a current print plan.
