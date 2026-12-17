@@ -888,6 +888,7 @@ exports[`The IamPolicies stack matches the snapshot 2`] = `
     "gu:cdk:constructs": [
       "GuDeveloperPolicyExperimental",
       "GuDeveloperPolicyExperimental",
+      "GuDeveloperPolicyExperimental",
     ],
     "gu:cdk:version": "TEST",
   },
@@ -1070,6 +1071,33 @@ exports[`The IamPolicies stack matches the snapshot 2`] = `
                   ],
                 ],
               },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+      },
+      "Type": "AWS::IAM::ManagedPolicy",
+    },
+    "GuardianRulebookReadPolicyAA406A46": {
+      "Properties": {
+        "Description": "Guardian Rulebook aggregate reports (read only)",
+        "Path": "/developer-policy/guardian/support-service-lambdas/support/PROD/membership-guardian-rulebook-read/",
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "s3:GetObject",
+              "Effect": "Allow",
+              "Resource": "arn:aws:s3:::gu-guardian-rulebook/PROD/reports/*",
+            },
+            {
+              "Action": "s3:ListBucket",
+              "Condition": {
+                "StringLike": {
+                  "s3:prefix": "PROD/reports/*",
+                },
+              },
+              "Effect": "Allow",
+              "Resource": "arn:aws:s3:::gu-guardian-rulebook",
             },
           ],
           "Version": "2012-10-17",
