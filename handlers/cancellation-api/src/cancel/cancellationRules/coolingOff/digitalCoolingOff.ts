@@ -1,6 +1,7 @@
 import type { Dayjs } from 'dayjs';
 import { minBy } from '@modules/arrayFunctions';
 import { isWithinCoolingOff } from '@modules/cancellations/coolingOff';
+import { paidPeriodCancellationReason } from '../../paymentBasedCancellationTiming';
 import type { CancellationDecision } from '../cancellationCatalog';
 
 function isWithinCoolingOffWindow(windowStart: Dayjs, today: Dayjs) {
@@ -27,11 +28,19 @@ export function digitalCoolingOffDecision(
 ): Pick<CancellationDecision, 'customerOutcome' | 'zuoraTiming'> {
 	return effectiveDate === undefined
 		? {
-				customerOutcome: { type: 'scheduled' },
+				customerOutcome: {
+					type: 'scheduled',
+					reason: paidPeriodCancellationReason,
+				},
 				zuoraTiming: { type: 'paymentFailureSensitive' },
 			}
 		: {
-				customerOutcome: { type: 'immediate', willRefund: true },
+				customerOutcome: {
+					type: 'immediate',
+					willRefund: true,
+					reason:
+						'Your cancellation is within the cooling-off period, so a refund is planned.',
+				},
 				zuoraTiming: { type: 'backdate', effectiveDate },
 			};
 }

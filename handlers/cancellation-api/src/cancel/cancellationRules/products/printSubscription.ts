@@ -1,4 +1,5 @@
 import { ValidationError } from '@modules/errors';
+import { paidPeriodCancellationReason } from '../../paymentBasedCancellationTiming';
 import type { CancellationRule } from '../cancellationCatalog';
 
 const emailProductTypes = {
@@ -24,7 +25,10 @@ export const printSubscription: CancellationRule<
 	}
 	return {
 		emailProductType,
-		customerOutcome: { type: 'scheduled' },
+		customerOutcome: {
+			type: 'scheduled',
+			reason: paidPeriodCancellationReason,
+		},
 		zuoraTiming: { type: 'paymentFailureSensitive' },
 	};
 };

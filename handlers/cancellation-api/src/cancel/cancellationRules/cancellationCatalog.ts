@@ -21,16 +21,20 @@ type RuleInput<P extends ProductKey> = CancellationContext & {
 	today: Dayjs;
 };
 
+type CancellationExplanation = { reason: string };
+
 type ImmediateCancellation = { type: 'immediate'; willRefund: boolean };
 
-export type CancellationOutcome =
-	| ImmediateCancellation
-	| { type: 'scheduled'; accessEndDate: Dayjs };
+type ProposedCancellationOutcome = CancellationExplanation &
+	(ImmediateCancellation | { type: 'scheduled' });
+
+export type CancellationOutcome = CancellationExplanation &
+	(ImmediateCancellation | { type: 'scheduled'; accessEndDate: Dayjs });
 
 export type CancellationDecision = {
 	emailProductType: string;
 	requireReason?: false;
-	customerOutcome: ImmediateCancellation | { type: 'scheduled' };
+	customerOutcome: ProposedCancellationOutcome;
 	zuoraTiming:
 		| { type: 'cancelToday' }
 		| { type: 'backdate'; effectiveDate: Dayjs }
@@ -78,7 +82,12 @@ export function getCancellationDecision<P extends ProductKey>(
 ): CancellationDecision | Promise<CancellationDecision> {
 	if (plan === undefined) {
 		return {
-			customerOutcome: { type: 'immediate', willRefund: false },
+			customerOutcome: {
+				type: 'immediate',
+				willRefund: false,
+				reason:
+					'There is no current plan, so your cancellation takes effect today.',
+			},
 			zuoraTiming: { type: 'cancelToday' },
 			emailProductType: 'Subscription',
 			requireReason: false,

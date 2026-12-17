@@ -25,7 +25,12 @@ it('cancels an RC before its first charge takes effect', async () => {
 	const response = await rc.cancel();
 
 	expect(response.status).toBe(200);
-	expect(response.body).toEqual({ type: 'immediate', willRefund: false });
+	expect(response.body).toEqual({
+		type: 'immediate',
+		willRefund: false,
+		reason:
+			'There is no current plan to refund, so your cancellation takes effect today.',
+	});
 	const cancelled = await rc.getSubscription();
 	expect(cancelled.status).toBe('Cancelled');
 	expect(dayjs(cancelled.subscriptionEndDate).isSame(today, 'day')).toBe(true);

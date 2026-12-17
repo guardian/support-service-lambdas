@@ -17,7 +17,12 @@ it('backdates an RC in early payment failure and hands billing off to the workfl
 
 	const response = await rc.cancel();
 	expect(response.status).toBe(200);
-	expect(response.body).toEqual({ type: 'immediate', willRefund: false });
+	expect(response.body).toEqual({
+		type: 'immediate',
+		willRefund: false,
+		reason:
+			"A recent payment is still unpaid. Your cancellation takes effect today, and we won't retry that payment. No refund is planned.",
+	});
 	const cancelled = await rc.getSubscription();
 	expect(cancelled.status).toBe('Cancelled');
 	expect(dayjs(cancelled.subscriptionEndDate).format('YYYY-MM-DD')).toBe(
