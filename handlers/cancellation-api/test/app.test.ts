@@ -345,7 +345,7 @@ const printProductNames = {
 function printSubscriptionFixture(
 	productKey: keyof typeof printProductNames,
 	plan: { id: string },
-	{ serviceStart = '2024-06-01', chargedThrough = '2024-07-01' } = {},
+	{ serviceStart = '2024-05-26', chargedThrough = '2024-07-01' } = {},
 ) {
 	const product = getIfDefined(
 		catalog.products.find(({ name }) => name === printProductNames[productKey]),
@@ -367,8 +367,9 @@ function printSubscriptionFixture(
 	);
 	return zuoraSubscriptionSchema.parse({
 		...subscriptionJson,
+		contractEffectiveDate: '2024-04-01',
 		customerAcceptanceDate: serviceStart,
-		LastPlanAddedDate__c: '2024-06-09',
+		LastPlanAddedDate__c: '2024-04-01',
 		ratePlans: [
 			{
 				...template,
@@ -1709,26 +1710,29 @@ describe('Cancellation API execute', () => {
 			'Newspaper - Digital Voucher',
 		],
 	] as const)(
-		'uses paid-through timing without a cooling-off refund for %s',
+		'refunds %s on day 14 from customer acceptance without looking up invoices',
 		async (product, plan, emailProductType) => {
-			subscription = printSubscriptionFixture(product, plan);
+			subscription = printSubscriptionFixture(product, plan, {
+				serviceStart: '2024-05-27',
+			});
 			paymentGateway = 'PayPal Express';
-			const outcome = { type: 'scheduled', accessEndDate: '2024-07-01' };
+			const outcome = { type: 'immediate', willRefund: true };
 
 			const prediction = await preview();
 			expect(prediction.status).toBe(200);
 			expect(await prediction.json()).toEqual(outcome);
-			expect(calls).toHaveLength(4);
-			expect(
-				calls.every(
-					({ method, path }) => method === 'GET' || path === '/v1/action/query',
-				),
-			).toBe(true);
 			const result = await cancel();
 			expect(result.status).toBe(200);
 			expect(await result.json()).toEqual(outcome);
-			expectCancellationDate('2024-07-01');
-			expect(startRefundWorkflow).not.toHaveBeenCalled();
+			expectCancellationDate('2024-05-27');
+			expect(calls.some(({ path }) => path === '/v1/action/query')).toBe(false);
+			expect(startRefundWorkflow).toHaveBeenCalledWith(
+				expect.objectContaining({
+					cancellationEffectiveDate: '2024-05-27',
+					refundDue: true,
+				}),
+				{ product, trigger: 'Backdate-Product' },
+			);
 			expect(
 				sendEmail.mock.calls[0]?.[0].To.ContactAttributes.SubscriberAttributes,
 			).toMatchObject({
@@ -1737,6 +1741,69 @@ describe('Cancellation API execute', () => {
 			expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
 		},
 	);
+
+	it.each([
+		{
+			serviceStart: '2024-06-10',
+			outcome: { type: 'immediate', willRefund: true },
+			effectiveDate: '2024-06-10',
+		},
+		{
+			serviceStart: '2024-05-26',
+			outcome: { type: 'scheduled', accessEndDate: '2024-07-01' },
+			effectiveDate: '2024-07-01',
+		},
+	])(
+		'uses the print acceptance date $serviceStart with DMCCA opt-in off',
+		async ({ serviceStart, outcome, effectiveDate }) => {
+			subscription = printSubscriptionFixture(
+				'HomeDelivery',
+				productCatalog.HomeDelivery.ratePlans.Saturday,
+				{ serviceStart },
+			);
+			paymentGateway = 'PayPal Express';
+			const prediction = await preview(undefined, false);
+			expect(prediction.status).toBe(200);
+			expect(await prediction.json()).toEqual(outcome);
+			const result = await cancel({
+				reason: 'mma_other',
+				applyDmccaRules: false,
+			});
+			expect(result.status).toBe(200);
+			expect(await result.json()).toEqual(outcome);
+			expectCancellationDate(effectiveDate);
+			if (outcome.willRefund) {
+				expect(startRefundWorkflow).toHaveBeenCalledWith(
+					expect.objectContaining({
+						cancellationEffectiveDate: effectiveDate,
+						refundDue: true,
+					}),
+					{ product: 'HomeDelivery', trigger: 'Backdate-Product' },
+				);
+			} else {
+				expect(startRefundWorkflow).not.toHaveBeenCalled();
+			}
+		},
+	);
+
+	it('rejects opt-in to additional print DMCCA rules before any cancellation write', async () => {
+		subscription = printSubscriptionFixture(
+			'HomeDelivery',
+			productCatalog.HomeDelivery.ratePlans.Saturday,
+			{ serviceStart: '2024-06-10' },
+		);
+		const expected = {
+			message: 'DMCCA rules are not supported for HomeDelivery',
+		};
+		const prediction = await preview(undefined, true);
+		expect(prediction.status).toBe(400);
+		expect(await prediction.json()).toEqual(expected);
+		const result = await cancel({ reason: 'mma_other', applyDmccaRules: true });
+		expect(result.status).toBe(400);
+		expect(await result.json()).toEqual(expected);
+		expect(calls.every(({ method }) => method === 'GET')).toBe(true);
+		expect(startRefundWorkflow).not.toHaveBeenCalled();
+	});
 
 	it.each([
 		[

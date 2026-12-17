@@ -66,13 +66,15 @@ whether to start the workflow.
 | Interactive API explorer | `/explorer`                                                |
 
 Preview and execute accept an optional `applyDmccaRules` boolean in the JSON
-body. During rollout, send `true` to opt in only for products enabled in the
-cancellation catalogue. Send the same value to both endpoints. No products
-are enabled yet, so an explicit opt-in for a current product returns 400.
-If there's no current plan, cancellation is immediate without a refund,
-regardless of the flag.
-Omission or `false` preserves existing eligibility, and existing acquisition
-and switch rules are not gated.
+body. Send the same value to both endpoints. An explicit opt-in for an
+unsupported current product returns 400. With no current plan, cancellation
+is immediate without a refund, regardless of the flag.
+
+Initial cooling-off for supported recurring print subscriptions uses the
+customer acceptance date through day 14 inclusive, with the flag omitted or
+`false`. Print does not support additional windows for discount expiry or
+annual renewal, so opting in still returns 400 for a current print plan.
+Existing digital acquisition and switch rules are not gated.
 
 The explorer and OpenAPI contract are public. API Gateway validates API keys for
 operations; the app validates the request shape. When `x-identity-id` is supplied,

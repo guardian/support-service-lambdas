@@ -1,5 +1,13 @@
+import dayjs from 'dayjs';
+import utcPlugin from 'dayjs/plugin/utc';
 import { ValidationError } from '@modules/errors';
 import type { CancellationRule } from '../cancellationCatalog';
+import {
+	digitalCoolingOffDecision,
+	earliestCoolingOffBackdate,
+} from '../coolingOff/digitalCoolingOff';
+
+dayjs.extend(utcPlugin);
 
 const emailProductTypes = {
 	GuardianWeeklyDomestic: 'Guardian Weekly',
@@ -12,7 +20,7 @@ const emailProductTypes = {
 
 export const printSubscription: CancellationRule<
 	keyof typeof emailProductTypes
-> = ({ plan }) => {
+> = ({ plan, subscription, today }) => {
 	const emailProductType = emailProductTypes[plan.productKey];
 	if (plan.productRatePlanKey === 'Discount') {
 		throw new Error(`Cannot cancel a ${emailProductType} discount rate plan`);
@@ -24,7 +32,11 @@ export const printSubscription: CancellationRule<
 	}
 	return {
 		emailProductType,
-		customerOutcome: { type: 'scheduled' },
-		zuoraTiming: { type: 'paymentFailureSensitive' },
+		...digitalCoolingOffDecision(
+			earliestCoolingOffBackdate(
+				[dayjs.utc(subscription.customerAcceptanceDate)],
+				today,
+			),
+		),
 	};
 };
