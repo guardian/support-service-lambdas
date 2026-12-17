@@ -1,7 +1,7 @@
 import { ValidationError } from '@modules/errors';
 import type { CancellationRule } from '../cancellationCatalog';
 import {
-	digitalCoolingOffDecision,
+	coolingOffDecision,
 	earliestCoolingOffBackdate,
 } from '../coolingOff/digitalCoolingOff';
 
@@ -23,7 +23,7 @@ export const digitalPlus: CancellationRule<'DigitalSubscription'> = ({
 	}
 
 	return {
-		...digitalCoolingOffDecision(
+		...coolingOffDecision(
 			earliestCoolingOffBackdate([subscription.LastPlanAddedDate__c], today),
 		),
 		emailProductType: 'Digital Plus',

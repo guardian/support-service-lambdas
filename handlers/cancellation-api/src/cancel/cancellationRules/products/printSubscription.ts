@@ -3,7 +3,7 @@ import utcPlugin from 'dayjs/plugin/utc';
 import { ValidationError } from '@modules/errors';
 import type { CancellationRule } from '../cancellationCatalog';
 import {
-	digitalCoolingOffDecision,
+	coolingOffDecision,
 	earliestCoolingOffBackdate,
 } from '../coolingOff/digitalCoolingOff';
 
@@ -32,7 +32,7 @@ export const printSubscription: CancellationRule<
 	}
 	return {
 		emailProductType,
-		...digitalCoolingOffDecision(
+		...coolingOffDecision(
 			earliestCoolingOffBackdate(
 				[dayjs.utc(subscription.customerAcceptanceDate)],
 				today,

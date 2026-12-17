@@ -1,6 +1,6 @@
 import type { CancellationRule } from '../cancellationCatalog';
 import {
-	digitalCoolingOffDecision,
+	coolingOffDecision,
 	earliestCoolingOffBackdate,
 } from '../coolingOff/digitalCoolingOff';
 
@@ -14,7 +14,7 @@ export const supporterPlus: CancellationRule<'SupporterPlus'> = ({
 		throw new Error('Cannot cancel a Supporter Plus discount rate plan');
 	}
 	return {
-		...digitalCoolingOffDecision(
+		...coolingOffDecision(
 			earliestCoolingOffBackdate([subscription.LastPlanAddedDate__c], today),
 		),
 		emailProductType: 'Supporter Plus',
