@@ -24,7 +24,7 @@ export const supporterPlus: CancellationRule<'SupporterPlus'> = async ({
 	const emailProductType = 'Supporter Plus';
 	if (!applyDmccaRules || !dmccaApplies(account)) {
 		return {
-			...digitalCoolingOffDecision(
+			...coolingOffDecision(
 				earliestCoolingOffBackdate([subscription.LastPlanAddedDate__c], today),
 			),
 			emailProductType,
