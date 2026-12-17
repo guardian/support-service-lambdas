@@ -756,6 +756,7 @@ describe('Cancellation API execute', () => {
 	let invoiceDatesById: Record<string, string>;
 	let billToCountry: string | undefined;
 	let soldToCountry: string | undefined;
+	let accountCurrency: string;
 	let paymentGateway: typeof account.billingAndPayment.paymentGateway;
 	let unpaidInvoiceIds: string[];
 	let subscriptionInvoiceItems: Array<ReturnType<typeof invoiceItem>>;
@@ -816,6 +817,7 @@ describe('Cancellation API execute', () => {
 		invoiceDatesById = {};
 		billToCountry = undefined;
 		soldToCountry = undefined;
+		accountCurrency = accountJson.metrics.currency;
 		paymentGateway = account.billingAndPayment.paymentGateway;
 		for (const plan of subscription.ratePlans) {
 			for (const charge of plan.ratePlanCharges) {
@@ -902,6 +904,7 @@ describe('Cancellation API execute', () => {
 									...accountJson.soldToContact,
 									country: soldToCountry ?? accountJson.soldToContact.country,
 								},
+								metrics: { ...accountJson.metrics, currency: accountCurrency },
 								billingAndPayment: {
 									...accountJson.billingAndPayment,
 									paymentGateway,
@@ -1461,7 +1464,20 @@ describe('Cancellation API execute', () => {
 			applyDmccaRules: true,
 			willRefund: true,
 		},
-		{ billing: 'US', delivery: 'CA', applyDmccaRules: true, willRefund: false },
+		{
+			billing: 'US',
+			delivery: 'CA',
+			currency: 'EUR',
+			applyDmccaRules: true,
+			willRefund: false,
+		},
+		{
+			billing: 'US',
+			delivery: 'CA',
+			currency: 'GBP',
+			applyDmccaRules: true,
+			willRefund: true,
+		},
 		{
 			billing: 'United Kingdom',
 			delivery: 'US',
@@ -1479,12 +1495,14 @@ describe('Cancellation API execute', () => {
 		async ({
 			billing,
 			delivery,
+			currency = accountJson.metrics.currency,
 			applyDmccaRules,
 			willRefund,
 			offerEnded = true,
 		}) => {
 			billToCountry = billing;
 			soldToCountry = delivery;
+			accountCurrency = currency;
 			paymentGateway = 'PayPal Express';
 			subscription = supporterPlusPreviewSubscription({
 				lastPlanAddedDate: '2024-01-01',
