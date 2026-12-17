@@ -22,7 +22,7 @@ export function earliestCoolingOffBackdate(
 	);
 }
 
-export function digitalCoolingOffDecision(
+export function coolingOffDecision(
 	effectiveDate: Dayjs | undefined,
 ): Pick<CancellationDecision, 'customerOutcome' | 'zuoraTiming'> {
 	return effectiveDate === undefined
