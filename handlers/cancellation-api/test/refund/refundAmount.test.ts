@@ -12,6 +12,7 @@ const parseItems = ({ records }: { records: Array<{ ChargeDate: string }> }) =>
 	z.array(subscriptionInvoiceItemSchema).parse(
 		records.map((item) => ({
 			ServiceStartDate: item.ChargeDate.slice(0, 10),
+			ServiceEndDate: item.ChargeDate.slice(0, 10),
 			...item,
 		})),
 	);

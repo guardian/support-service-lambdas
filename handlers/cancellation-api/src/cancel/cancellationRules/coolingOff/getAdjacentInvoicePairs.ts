@@ -1,0 +1,117 @@
+import dayjs, { type Dayjs } from 'dayjs';
+import utcPlugin from 'dayjs/plugin/utc';
+import { groupByToMap, minBy, zip } from '@modules/arrayFunctions';
+import type { SubscriptionInvoiceItem } from '../../../refund/subscriptionInvoiceItem';
+import type { RecentInvoiceSummary } from '../../getRecentInvoiceSummary';
+
+dayjs.extend(utcPlugin);
+
+export type BilledCharge = {
+	start: Dayjs;
+	end: Dayjs;
+};
+
+export type InvoiceWithChargeDetails = {
+	serviceStart: Dayjs;
+	hasDiscount: boolean;
+	charges: BilledCharge[];
+};
+
+export type InvoicePair = {
+	current: InvoiceWithChargeDetails;
+	previous: InvoiceWithChargeDetails;
+};
+
+function isHolidayOrDeliveryCredit({ ChargeName }: SubscriptionInvoiceItem) {
+	return (
+		ChargeName === 'Holiday Credit' || ChargeName === 'Delivery-problem credit'
+	);
+}
+
+function isLinkedDiscount(
+	item: SubscriptionInvoiceItem,
+): item is SubscriptionInvoiceItem & { AppliedToInvoiceItemId: string } {
+	return (
+		item.AppliedToInvoiceItemId != null &&
+		item.ChargeAmount < 0 &&
+		!isHolidayOrDeliveryCredit(item)
+	);
+}
+
+function getDiscountedProducts(
+	items: SubscriptionInvoiceItem[],
+): ReadonlySet<string> {
+	const productsByItemId = new Map(
+		items.map(({ Id, ProductName }) => [Id, ProductName]),
+	);
+	const discountedProducts = items
+		.filter(isLinkedDiscount)
+		.map(({ Id, InvoiceId, AppliedToInvoiceItemId }) => {
+			const productName = productsByItemId.get(AppliedToInvoiceItemId);
+			if (!productName) {
+				throw new Error(
+					`Cannot resolve discount ${Id} to a product via ${AppliedToInvoiceItemId} on invoice ${InvoiceId}`,
+				);
+			}
+			return productName;
+		});
+	return new Set(discountedProducts);
+}
+
+function isBilledPlanCharge(
+	item: SubscriptionInvoiceItem,
+): item is SubscriptionInvoiceItem & { ProductName: string } {
+	return (
+		!!item.ProductName &&
+		item.ChargeAmount > 0 &&
+		item.AppliedToInvoiceItemId == null &&
+		item.ProductName !== 'Discounts' &&
+		!isHolidayOrDeliveryCredit(item)
+	);
+}
+
+function getProductBills(items: SubscriptionInvoiceItem[]) {
+	const chargesByProduct = groupByToMap(
+		items.filter(isBilledPlanCharge),
+		({ ProductName }) => ProductName,
+	);
+	const discountedProducts = getDiscountedProducts(items);
+	return [...chargesByProduct].map(([productName, productCharges]) => {
+		const charges = productCharges.map(
+			({ ServiceStartDate, ServiceEndDate }) => ({
+				start: dayjs.utc(ServiceStartDate),
+				end: dayjs.utc(ServiceEndDate),
+			}),
+		);
+		return {
+			productName,
+			serviceStart: minBy(charges, ({ start }) => start.valueOf())!.start,
+			hasDiscount: discountedProducts.has(productName),
+			charges,
+		};
+	});
+}
+
+export function getAdjacentInvoicePairs({
+	subscriptionInvoiceItems,
+	postedInvoices,
+}: RecentInvoiceSummary): InvoicePair[] {
+	const itemsByInvoice = groupByToMap(
+		subscriptionInvoiceItems,
+		(item) => item.InvoiceId,
+	);
+	// Keep oldest-first billing order when someone signs up and switches on the same day/switches twice
+	const bills = postedInvoices
+		.toReversed()
+		.flatMap(({ id }) => getProductBills(itemsByInvoice.get(id) ?? []));
+	const billsByProduct = groupByToMap(bills, ({ productName }) => productName);
+	return [...billsByProduct.values()].flatMap((productBills) => {
+		const ordered = productBills.toSorted((a, b) =>
+			a.serviceStart.diff(b.serviceStart),
+		);
+		return zip(ordered, ordered.slice(1)).map(([previous, current]) => ({
+			previous,
+			current,
+		}));
+	});
+}

@@ -140,6 +140,11 @@ export async function checkPaymentSettlement(
 		],
 		items,
 	);
+	// Validate the refund invoice set before changing AutoPay or waiting for settlement.
+	const refundInvoiceIds =
+		negativeInvoiceId === undefined
+			? undefined
+			: selectRefundInvoiceIds(dates.cancellationEffectiveDate, summary);
 	// Turn off AutoPay before fetching the payment, so after a Direct Debit fails to settle a payment run can't take a
 	// new one. Otherwise we could keep waiting on new payments indefinitely, or backdate the cancellation and zero the
 	// invoice while a new payment is in progress. Card payments are already settled by now, so it makes no difference.
@@ -188,12 +193,7 @@ export async function checkPaymentSettlement(
 				? 'Failed'
 				: 'Settled',
 		settlement,
-		...(negativeInvoiceId !== undefined && {
-			refundInvoiceIds: selectRefundInvoiceIds(
-				dates.cancellationEffectiveDate,
-				summary,
-			),
-		}),
+		...(refundInvoiceIds !== undefined && { refundInvoiceIds }),
 		...migrated,
 	};
 }

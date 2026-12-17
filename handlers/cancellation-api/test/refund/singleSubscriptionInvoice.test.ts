@@ -8,6 +8,7 @@ const item = (Id: string) =>
 		InvoiceId: 'inv1',
 		ChargeDate: '2026-11-20T10:00:00.000Z',
 		ServiceStartDate: '2026-11-20',
+		ServiceEndDate: '2026-12-19',
 		ChargeAmount: 100,
 		TaxAmount: 0,
 	});

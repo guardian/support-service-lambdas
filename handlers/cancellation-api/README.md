@@ -19,19 +19,21 @@ Already-cancelled subscriptions and recognised products
 that preview doesn't support return 400.
 
 Preview and execute support recurring Digital Plus and Guardian Ad-Lite on
-Zuora. The initial refund window uses `LastPlanAddedDate__c` and requires a current plan. An
-unbilled trial with no current plan cancels immediately without a refund.
-Legacy trials first bill on day 16 for Digital Plus and day 15 for Ad-Lite,
-after the 14-day window closes. If the date is missing, normal cancellation
-timing applies. Preview can decide
-unbilled trial and eligible cooling-off outcomes without fetching invoices.
+Zuora. With the flag omitted or `false`, the initial refund window uses
+`LastPlanAddedDate__c` and requires a current plan. If the date is missing,
+normal cancellation timing applies. With opt-in, eligible Digital Plus
+can still qualify from customer acceptance or billed events. An unbilled
+trial with no current plan cancels immediately without a refund.
 
 Preview and execute also support recurring Guardian Weekly Domestic and ROW,
 Home Delivery, National Delivery, Paper Voucher, and Subscription Card.
 Legacy Weekly zones and fixed-term gifts are not supported. Before
 fulfilment, an unbilled subscription with no current plan
-cancels immediately. Otherwise cancellation follows the paid-through date
-or the shared payment-failure backdate, without an automatic cash refund.
+cancels immediately without a refund. With a current plan, initial cooling-off
+from the customer acceptance date through day 14 inclusive means immediate
+cancellation with a refund, with `applyDmccaRules` omitted or `false`. Outside
+that window, cancellation follows the paid-through date or the shared
+payment-failure backdate without an automatic cash refund.
 Manage Frontend continues to handle Guardian Weekly credit escalation.
 **The API does not check for outstanding paper credits and can cancel even
 when they exist.** Keep those cases with Customer Service at frontend cutover.
@@ -70,13 +72,20 @@ whether to start the workflow.
 | Interactive API explorer | `/explorer`                                                |
 
 Preview and execute accept an optional `applyDmccaRules` boolean in the JSON
-body. During rollout, send `true` to opt in only for products enabled in the
-cancellation catalogue. Send the same value to both endpoints. No products
-are enabled yet, so an explicit opt-in for a current product returns 400.
-If there's no current plan, cancellation is immediate without a refund,
-regardless of the flag.
-Omission or `false` preserves existing eligibility, and existing acquisition
-and switch rules are not gated.
+body. Send the same value to both endpoints. An explicit opt-in for an
+unsupported current product returns 400. With no current plan, cancellation
+is immediate without a refund, regardless of the flag.
+
+During rollout, `true` enables the additional first-payment, offer-expiry,
+and annual-renewal rules for eligible Supporter Plus and Digital Plus
+subscriptions. The caller is responsible for the new-contract cutoff.
+Offer expiry and annual renewal look for positive plan charges before
+discounts or credits, so a fully discounted bill can count but a credit-only
+invoice cannot.
+
+Print does not support additional windows for discount expiry or annual renewal,
+so opting in still returns 400 for a current print plan.
+Existing digital acquisition and switch rules are not gated.
 
 The explorer and OpenAPI contract are public. API Gateway validates API keys for
 operations; the app validates the request shape. When `x-identity-id` is supplied,
@@ -150,10 +159,11 @@ the money after a subscription has been cancelled. After a confirmed RC,
 S+, D+, Ad-Lite or supported print order, execute starts it for a payment-failure
 backdate or if the latest
 posted positive invoice is less than 30 days old and the account's current
-gateway indicates Direct Debit. S+, D+ and Ad-Lite also start it when a cooling-off refund
-is due. If unpaid invoices aren't consecutive from the latest, the API
-returns an error before cancelling. The API does not look up payments to
-decide whether to start the workflow; the workflow checks actual settlement.
+gateway indicates Direct Debit. S+, D+, Ad-Lite and supported print products
+also start it when a cooling-off refund is due. If unpaid invoices aren't
+consecutive from the latest, the API returns an error before cancelling. The
+API does not look up payments to decide whether to start the workflow; the
+workflow checks actual settlement.
 
 The API constructs the state machine ARN from the stage and AWS caller
 account, resolved once on the first workflow start. Local integration tests
