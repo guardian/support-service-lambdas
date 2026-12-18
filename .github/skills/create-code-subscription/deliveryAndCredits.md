@@ -2,12 +2,12 @@
 
 A holiday credit comes from stopping an issue. A delivery-problem credit comes from reporting a
 problem on a delivery record. Check which path the product supports in Manage before setting up
-the fixture. Leave the credit pending; do not execute cancellation.
+the fixture. Leave the credit pending.
 
 ## Holiday stop
 
 - Use the [deployed CODE holiday-stop API](../../../handlers/holiday-stop-api/README.md) to create
-  the stop. If `SF_Subscription__c.Product_Name__c` is blank or suspected to be blank, verify the
+  the stop. If `SF_Subscription__c.Product_Name__c` is blank or suspected to be blank (500 errors when creating holiday stops), verify the
   correct name in CODE Zuora. With approval, fill in the missing field on the CODE fixture record.
   If Salesforce access is unavailable, give the user a direct link to the CODE Salesforce
   subscription record and the exact value to enter under **Product Name** (e.g. `Newspaper Voucher`).
@@ -27,4 +27,4 @@ the fixture. Leave the credit pending; do not execute cancellation.
   if the credit will be processed.
 - **Manage escalation:** Read back the pending credit through the CODE API with the same Identity.
   The read-only `/cancel?effectiveCancellationDate=...` lookup should include it at Manage's
-  cutoff and exclude it after the invoice date. Don't preview or execute cancellation.
+  cutoff and exclude it after the invoice date

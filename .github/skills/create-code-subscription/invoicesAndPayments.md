@@ -1,7 +1,6 @@
 # Invoices and payments for CODE subscription fixtures
 
-Use a fresh Zuora billing account for any fixture that needs invoices, payments or an AutoPay
-change. The invoice-generation helper bills the account, not a single subscription.
+The invoice-generation helper bills the whole account, not a single subscription.
 
 - **Preflight:** Derive invoice and service dates from the live charge trigger, bill cycle,
   advance/arrears timing and term boundaries. Check open accounting periods and needed renewals.
@@ -13,11 +12,11 @@ change. The invoice-generation helper bills the account, not a single subscripti
   explicitly: use external entries when only paid balances matter, or Stripe sandbox payments
   when the payment history itself matters. Disclose when payment dates differ from invoice dates.
 
-| Goal | Method | Verify |
-| --- | --- | --- |
-| Paid history without debits | [`type: External`](https://developer.zuora.com/v1-api-reference/api/payments/post_createpayment) with enabled `paymentMethodType` and no electronic method or gateway ID. | Processed payment applied to the posted invoice with zero balance. |
+| Goal                                       | Method                                                                                                                                                                                                                                                   | Verify                                                                                                                            |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Paid history without debits                | [`type: External`](https://developer.zuora.com/v1-api-reference/api/payments/post_createpayment) with enabled `paymentMethodType` and no electronic method or gateway ID.                                                                                | Processed payment applied to the posted invoice with zero balance.                                                                |
 | Successful card payments, then one decline | **Prefer Stripe** for payment-failure fixtures. Use [test card or token](https://docs.stripe.com/testing) `4242 4242 4242 4242` / `pm_card_visa` for successes, then `4000 0000 0000 0341` / `pm_card_chargeCustomerFail` for a decline after attaching. | Make one attempt on the latest open invoice. Check the Stripe decline, Zuora electronic payment in `Error`, and amount still due. |
-| Direct Debit settlement failure | Use the matching [GoCardless sandbox simulator](https://docs.gocardless.com/docs/api-reference/scenario-simulator) (`payment_failed` requires an eligible payment and active Bacs mandate) or an approved CODE Zuora reconciliation path. | `FailedToSettle` and an outstanding invoice. `Processed / Submitted` isn't failure, even if the invoice shows zero balance. |
+| Direct Debit settlement failure            | Use the matching [GoCardless sandbox simulator](https://docs.gocardless.com/docs/api-reference/scenario-simulator) (`payment_failed` requires an eligible payment and active Bacs mandate) or an approved CODE Zuora reconciliation path.                | `FailedToSettle` and an outstanding invoice. `Processed / Submitted` isn't failure, even if the invoice shows zero balance.       |
 
 - **Stripe setup:** Verify the sandbox and checkout gateway as described in
   [working-in-code](../working-in-code/SKILL.md). Attach the card through CODE card update or the

@@ -5,9 +5,8 @@ description: Use when asked to create or copy any subscription in CODE or Zuora 
 
 # Create a CODE subscription
 
-**CODE only, including reads.** Never fall back to PROD, even for catalogue or source lookups.
-Load the [working-in-code skill](../working-in-code/SKILL.md) before making service calls. If it
-cannot be invoked, read its `SKILL.md` directly.
+**CODE only, including reads.**
+Load the [working-in-code skill](../working-in-code/SKILL.md) before making service calls.
 
 Keep the approved sign-in email and use obviously synthetic data for generated contact details
 (e.g. first name `Test`, last name `VoucherWithHolidayStops`). Use `N1 9GU` when a UK postcode is
