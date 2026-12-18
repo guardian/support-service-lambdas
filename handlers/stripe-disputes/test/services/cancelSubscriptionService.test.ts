@@ -2,6 +2,7 @@ import { sendEmail } from '@modules/email/email';
 import type { Logger } from '@modules/logger/logger';
 import { stageFromEnvironment } from '@modules/stage';
 import { getAccount } from '@modules/zuora/account';
+import { accountNumberSchema } from '@modules/zuora/identifiers';
 import { cancelSubscriptionWithOrder } from '@modules/zuora/orders/cancelSubscription';
 import type { ZuoraSubscription } from '@modules/zuora/types';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
@@ -39,7 +40,7 @@ describe('cancelSubscriptionService', () => {
 		id: 'sub_123',
 		subscriptionNumber,
 		status,
-		accountNumber: 'ACC-12345',
+		accountNumber: accountNumberSchema.parse('ACC-12345'),
 		contractEffectiveDate: new Date('2023-01-01'),
 		serviceActivationDate: new Date('2023-01-01'),
 		customerAcceptanceDate: new Date('2023-01-01'),
