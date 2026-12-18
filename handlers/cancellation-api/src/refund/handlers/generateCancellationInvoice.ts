@@ -1,31 +1,35 @@
 import dayjs from 'dayjs';
-import { z } from 'zod';
 import { logger } from '@modules/logger/logger';
 import { stageFromEnvironment } from '@modules/stage';
-import { subscriptionNumberSchema } from '@modules/zuora/identifiers';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
+import { refundWorkflowInputSchema } from '../refundWorkflowInput';
 import { generateAndPostNegativeInvoice } from '../zuora/negativeInvoice';
 import { parseStepInput } from './stepInput';
 
-const generateCancellationInvoiceInputSchema = z.object({
-	subscriptionNumber: subscriptionNumberSchema,
-	cancellationBillingDate: z.iso.date(),
+const generateCancellationInvoiceInputSchema = refundWorkflowInputSchema.pick({
+	subscriptionNumber: true,
+	cancellationBillingDate: true,
+	cancellationEffectiveDate: true,
 });
 
 export const handler = async (
 	event: unknown,
-): Promise<{ negativeInvoiceId: string }> => {
+): Promise<{ negativeInvoiceId: string } | { refundDue: false }> => {
 	logger.resetContext();
-	const { subscriptionNumber, cancellationBillingDate } = parseStepInput(
-		generateCancellationInvoiceInputSchema,
-		event,
-	);
+	const {
+		subscriptionNumber,
+		cancellationBillingDate,
+		cancellationEffectiveDate,
+	} = parseStepInput(generateCancellationInvoiceInputSchema, event);
 	logger.mutableAddContext(subscriptionNumber);
 	const zuoraClient = await ZuoraClient.create(stageFromEnvironment());
-	const negativeInvoiceId = await generateAndPostNegativeInvoice(zuoraClient, {
+	const result = await generateAndPostNegativeInvoice(zuoraClient, {
 		subscriptionNumber,
 		targetDate: dayjs(cancellationBillingDate),
 		today: dayjs(),
+		cancellationEffectiveDate,
 	});
-	return { negativeInvoiceId };
+	return result.type === 'credit'
+		? { negativeInvoiceId: result.invoiceId }
+		: { refundDue: false };
 };

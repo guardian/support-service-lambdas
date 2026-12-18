@@ -117,12 +117,13 @@ export async function backdateCancellation(
 		zuoraClient,
 		subscriptionNumber,
 	);
+	const cancellationDate = subscriptionEndDate
+		? dayjs(subscriptionEndDate)
+		: undefined;
 	const plan = planBackdate({
 		cancellationOrderExists,
 		subscriptionStatus: status,
-		cancellationDate: subscriptionEndDate
-			? dayjs(subscriptionEndDate)
-			: undefined,
+		cancellationDate,
 		unpaidPeriodStart,
 	});
 	logger.log('Backdate plan', {
@@ -169,13 +170,22 @@ export async function backdateCancellation(
 	}
 	// runs even if no backdating was needed: if GenerateCancellationInvoice already
 	// created the credit invoice, there is nothing left to bill and it is reused
-	const creditInvoiceId = await generateAndPostNegativeInvoice(zuoraClient, {
+	const result = await generateAndPostNegativeInvoice(zuoraClient, {
 		subscriptionNumber,
 		targetDate: unpaidPeriodStart,
 		today,
+		cancellationEffectiveDate:
+			plan.action === 'none' && cancellationDate !== undefined
+				? cancellationDate.format('YYYY-MM-DD')
+				: effectiveDate,
 	});
+	if (result.type === 'nothingToRefund') {
+		throw new PermanentError(
+			`No cancellation credit found for unpaid invoices ${invoiceIds.join(', ')}`,
+		);
+	}
 	return {
 		backdated: plan.backdated,
-		creditInvoiceId,
+		creditInvoiceId: result.invoiceId,
 	};
 }

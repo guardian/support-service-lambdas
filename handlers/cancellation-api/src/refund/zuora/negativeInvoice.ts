@@ -1,10 +1,14 @@
-import type { Dayjs } from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { z } from 'zod';
+import { maxBy } from '@modules/arrayFunctions';
 import { logger } from '@modules/logger/logger';
 import type { SubscriptionNumber } from '@modules/zuora/identifiers';
 import { getSubscription } from '@modules/zuora/subscription';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
-import { getCancellationInvoiceId } from '../latestInvoice';
+import { fromPence } from '../money';
+import { PermanentError } from '../permanentError';
+import { groupByInvoice, invoiceTotalPence } from '../refundAmount';
+import type { SubscriptionInvoiceItem } from '../subscriptionInvoiceItem';
 import {
 	generateInvoice,
 	getInvoiceStatus,
@@ -13,9 +17,21 @@ import {
 import { assertInvoicesOnlyForSubscription } from './singleSubscriptionInvoices';
 import { getSubscriptionInvoiceItems } from './subscriptionInvoiceItems';
 
+type GenerateInvoiceInput = {
+	subscriptionNumber: SubscriptionNumber;
+	targetDate: Dayjs;
+	today: Dayjs;
+	cancellationEffectiveDate: string;
+};
+
+type GenerateInvoiceResult =
+	| { type: 'credit'; invoiceId: string }
+	| { type: 'nothingToRefund' };
+
 /**
- * Cancellations don't run billing, so this generates and posts the negative (or £0) invoice for a cancellation effective
- * on or before targetDate. A re-run has nothing left to bill, so in both cases it is the subscription's latest invoice.
+ * Cancellation orders don't run billing, so this generates and posts the negative (or £0)
+ * cancellation invoice. If billing generates nothing, reuse an existing credit on retry or report
+ * nothing to refund if no billed service is affected.
  */
 export async function generateAndPostNegativeInvoice(
 	zuoraClient: ZuoraClient,
@@ -23,12 +39,9 @@ export async function generateAndPostNegativeInvoice(
 		subscriptionNumber,
 		targetDate,
 		today,
-	}: {
-		subscriptionNumber: SubscriptionNumber;
-		targetDate: Dayjs;
-		today: Dayjs;
-	},
-): Promise<string> {
+		cancellationEffectiveDate,
+	}: GenerateInvoiceInput,
+): Promise<GenerateInvoiceResult> {
 	const { accountId } = await getSubscription(
 		zuoraClient,
 		subscriptionNumber,
@@ -45,31 +58,21 @@ export async function generateAndPostNegativeInvoice(
 		subscriptionNumber,
 		today,
 	);
-	if (
-		generatedInvoiceId !== undefined &&
-		!subscriptionInvoiceItems.some(
-			({ InvoiceId }) => InvoiceId === generatedInvoiceId,
-		)
-	) {
-		// This can be retried, a re-run finds nothing to bill and picks up the invoice once it's visible
-		throw new Error(
-			`Generated invoice ${generatedInvoiceId} isn't in the subscription's invoice items yet`,
-		);
+	const negativeInvoiceId = selectCancellationCredit(
+		subscriptionInvoiceItems,
+		generatedInvoiceId,
+		targetDate,
+		cancellationEffectiveDate,
+	);
+	if (negativeInvoiceId === undefined) {
+		logger.log('Nothing to bill and no affected billed service to refund');
+		return { type: 'nothingToRefund' };
 	}
-	const negativeInvoiceId = getCancellationInvoiceId(subscriptionInvoiceItems);
 	logger.log(
 		generatedInvoiceId === undefined
 			? `Nothing to bill, using the latest invoice ${negativeInvoiceId}`
 			: `Generated negative invoice ${generatedInvoiceId}`,
 	);
-	if (
-		generatedInvoiceId !== undefined &&
-		generatedInvoiceId !== negativeInvoiceId
-	) {
-		throw new Error(
-			`Generated invoice ${generatedInvoiceId} is not the latest invoice ${negativeInvoiceId}`,
-		);
-	}
 	if ((await getInvoiceStatus(zuoraClient, negativeInvoiceId)) === 'Draft') {
 		// Invoices are generated for the whole account, so this one may include another subscription's charges. Leave it
 		// unposted so those charges don't become collectible
@@ -80,5 +83,63 @@ export async function generateAndPostNegativeInvoice(
 		);
 		await postInvoice(zuoraClient, negativeInvoiceId);
 	}
-	return negativeInvoiceId;
+	return { type: 'credit', invoiceId: negativeInvoiceId };
+}
+
+function selectCancellationCredit(
+	items: SubscriptionInvoiceItem[],
+	generatedInvoiceId: string | undefined,
+	billingDate: Dayjs,
+	effectiveDate: string,
+): string | undefined {
+	if (
+		generatedInvoiceId !== undefined &&
+		!items.some(({ InvoiceId }) => InvoiceId === generatedInvoiceId)
+	) {
+		// This can be retried, a re-run finds nothing to bill and picks up the invoice once it's visible
+		throw new Error(
+			`Generated invoice ${generatedInvoiceId} isn't in the subscription's invoice items yet`,
+		);
+	}
+	const latest = maxBy(groupByInvoice(items), ({ chargeDate }) => chargeDate);
+	if (latest !== undefined) {
+		const total = invoiceTotalPence(latest);
+		if (generatedInvoiceId !== undefined) {
+			if (total > 0) {
+				throw new PermanentError(
+					`Latest invoice ${latest.invoiceId} is not a cancellation credit, its total is ${fromPence(total)}`,
+				);
+			}
+			if (generatedInvoiceId !== latest.invoiceId) {
+				throw new Error(
+					`Generated invoice ${generatedInvoiceId} is not the latest invoice ${latest.invoiceId}`,
+				);
+			}
+			return latest.invoiceId;
+		}
+
+		// make sure we didn't pick up an unrelated invoice by checking it has charges for the correct period
+		if (
+			total <= 0 &&
+			!dayjs(latest.chargeDate).isBefore(billingDate, 'day') &&
+			latest.items.some(
+				({ ServiceStartDate, ServiceEndDate }) =>
+					ServiceStartDate <= ServiceEndDate && ServiceEndDate >= effectiveDate,
+			)
+		) {
+			return latest.invoiceId;
+		}
+	}
+	if (
+		items.some(
+			({ ChargeAmount, TaxAmount, ServiceStartDate, ServiceEndDate }) =>
+				(ChargeAmount > 0 || TaxAmount > 0) &&
+				(ServiceEndDate >= effectiveDate || ServiceEndDate < ServiceStartDate),
+		)
+	) {
+		throw new PermanentError(
+			`No cancellation credit found for billed service on or after ${effectiveDate}`,
+		);
+	}
+	return undefined;
 }

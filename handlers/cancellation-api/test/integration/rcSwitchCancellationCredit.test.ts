@@ -77,7 +77,11 @@ it('selects the net switch invoice rather than the gross cancellation credit in 
 			subscriptionNumber,
 			targetDate: today,
 			today,
+			cancellationEffectiveDate: date,
 		});
+		if (credit.type !== 'credit') {
+			throw new Error('Expected a cancellation credit');
+		}
 		const summary = await getRecentInvoiceSummary(
 			client,
 			subscriptionNumber,
@@ -89,7 +93,7 @@ it('selects the net switch invoice rather than the gross cancellation credit in 
 		);
 		expect(upgrade.id).not.toBe(fixture.invoice.id);
 		expect(selectRefundInvoiceIds(date, summary)).toEqual([upgrade.id]);
-		const negative = await fixture.getInvoice(credit);
+		const negative = await fixture.getInvoice(credit.invoiceId);
 		expect(-negative.amount).toBeGreaterThan(upgrade.amount);
 		logger.log(
 			`Selected net switch invoice ${upgrade.amount}, not gross cancellation credit ${-negative.amount}`,

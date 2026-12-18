@@ -122,6 +122,52 @@ beforeEach(() => {
 		.mockImplementation((_, id) => Promise.resolve(payment(`${id}-payment`)));
 });
 
+it.each([false, true])(
+	'settles without refund candidates or a credit (earlier paid invoice present: %s)',
+	async (hasEarlierInvoice) => {
+		invoices(
+			hasEarlierInvoice ? [item('older', olderPeriod, 12)] : [],
+			hasEarlierInvoice ? [posted('older', olderPeriod, 0)] : [],
+		);
+		await expect(checkPaymentSettlement(client, input)).resolves.toEqual({
+			status: 'Settled',
+			settlement: hasEarlierInvoice
+				? [expect.objectContaining({ id: 'older', status: 'Settled' })]
+				: [],
+		});
+	},
+);
+
+it('still waits on an earlier Direct Debit without a credit, then uses the failed period', async () => {
+	invoices([item('older', olderPeriod, 12)], [posted('older', olderPeriod, 0)]);
+	jest.mocked(getLatestInvoicePayment).mockResolvedValueOnce(
+		payment('dd', {
+			paymentMethodType: 'BankTransfer',
+			gatewayState: 'Submitted',
+		}),
+	);
+	await expect(checkPaymentSettlement(client, input)).resolves.toEqual({
+		status: 'Pending',
+		settlement: null,
+	});
+	invoices(
+		[item('older', olderPeriod, 12)],
+		[posted('older', olderPeriod, 12)],
+	);
+	jest.mocked(getLatestInvoicePayment).mockResolvedValueOnce(
+		payment('dd', {
+			paymentMethodType: 'BankTransfer',
+			gatewayState: 'FailedToSettle',
+		}),
+	);
+	const result = await planObservedFailure();
+	expect(result).toMatchObject({
+		status: 'Failed',
+		failure: { effectiveDate: olderPeriod, invoiceIds: ['older'] },
+	});
+	expect(result).not.toHaveProperty('refundInvoiceIds');
+});
+
 it.each([
 	{
 		status: 'Processed',
