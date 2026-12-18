@@ -2,6 +2,7 @@ import dayjs from 'dayjs';
 import { logger } from '@modules/logger/logger';
 import { getIfDefined } from '@modules/nullAndUndefined';
 import { generateProductCatalog } from '@modules/product-catalog/generateProductCatalog';
+import { accountNumberSchema } from '@modules/zuora/identifiers';
 import { zuoraSubscriptionSchema } from '@modules/zuora/types';
 import { zuoraCatalogSchema } from '@modules/zuora-catalog/zuoraCatalogSchema';
 import alreadySwitchedJson from '../../../handlers/product-switch-api/test/fixtures/already-switched-subscription.json';
@@ -137,7 +138,7 @@ describe('getSinglePlanFlattenedSubscriptionOrThrow', () => {
 			subscriptionStartDate: new Date('2024-01-01'),
 			termEndDate: new Date('2024-01-01'),
 			subscriptionNumber: 'A-S00000001',
-			accountNumber: 'A00000001',
+			accountNumber: accountNumberSchema.parse('A00000001'),
 			status: 'Active',
 			termStartDate: new Date('2024-01-01'),
 			ratePlans: [],

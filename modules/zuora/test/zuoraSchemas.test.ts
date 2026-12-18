@@ -20,6 +20,15 @@ test('both discounts and normal charges can be read', () => {
 	);
 });
 
+test('rejects malformed account numbers in subscriptions returned by Zuora', () => {
+	expect(() =>
+		zuoraSubscriptionSchema.parse({
+			...subscriptionJson,
+			accountNumber: 'A 123',
+		}),
+	).toThrow(/accountNumber/);
+});
+
 test('ZuoraSubscriptionsFromAccountResponse schema is correct', () => {
 	const result = zuoraSubscriptionsFromAccountSchema.parse(
 		subscriptionsFromAccountJson,

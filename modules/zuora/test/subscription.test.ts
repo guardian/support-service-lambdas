@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import { ZuoraError } from '@modules/zuora/errors/zuoraError';
+import { accountNumberSchema } from '@modules/zuora/identifiers';
 import {
 	cancelSubscription,
 	getSubscription,
@@ -169,7 +170,7 @@ describe('subscription', () => {
 		it('should get subscription by subscription number', async () => {
 			const mockSubscription: ZuoraSubscription = {
 				id: 'abc123',
-				accountNumber: 'ACC-67890',
+				accountNumber: accountNumberSchema.parse('ACC-67890'),
 				status: 'Active',
 				termStartDate: new Date('2025-01-01'),
 				termEndDate: new Date('2026-01-01'),
@@ -208,7 +209,7 @@ describe('subscription', () => {
 			const mockSubscriptions: ZuoraSubscription[] = [
 				{
 					id: 'abc123',
-					accountNumber: 'ACC-67890',
+					accountNumber: accountNumberSchema.parse('ACC-67890'),
 					status: 'Active',
 					termStartDate: new Date('2025-01-01'),
 					termEndDate: new Date('2026-01-01'),
@@ -223,7 +224,7 @@ describe('subscription', () => {
 				},
 				{
 					id: 'def456',
-					accountNumber: 'ACC-67890',
+					accountNumber: accountNumberSchema.parse('ACC-67890'),
 					status: 'Active',
 					termStartDate: new Date('2025-01-01'),
 					termEndDate: new Date('2026-01-01'),
@@ -325,7 +326,7 @@ describe('subscription', () => {
 				subscriptions: [
 					{
 						id: '8ad0887183a3024f0183a899d0434b41',
-						accountNumber: 'A00422866',
+						accountNumber: accountNumberSchema.parse('A00422866'),
 						subscriptionNumber: 'A-S00430438',
 						contractEffectiveDate: new Date('2022-10-01'),
 						serviceActivationDate: new Date('2022-10-01'),

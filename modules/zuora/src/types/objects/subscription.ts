@@ -6,6 +6,7 @@ import {
 	productRatePlanChargeIdSchema,
 	productRatePlanIdSchema,
 } from '@modules/zuora-catalog/zuoraCatalogSchema';
+import { accountNumberSchema } from '../../identifiers';
 
 const billingPeriodAlignmentValues = [
 	'AlignToCharge',
@@ -16,7 +17,7 @@ export type BillingPeriodAlignment =
 	(typeof billingPeriodAlignmentValues)[number];
 export const zuoraSubscriptionSchema = z.object({
 	id: z.string(),
-	accountNumber: z.string(),
+	accountNumber: accountNumberSchema,
 	subscriptionNumber: z.string(),
 	status: z.enum(['Active', 'Cancelled']),
 	contractEffectiveDate: z.coerce.date(),

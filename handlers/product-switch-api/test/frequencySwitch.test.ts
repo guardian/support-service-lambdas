@@ -4,6 +4,7 @@
  */
 import dayjs from 'dayjs';
 import type { CurrencyCode } from '@modules/internationalisation/currency';
+import { accountNumberSchema } from '@modules/zuora/identifiers';
 import type {
 	RatePlanCharge,
 	ZuoraAccount,
@@ -159,7 +160,7 @@ function makeSubscriptionWithSingleCharge(
 
 	return {
 		id: 'sub-id-123',
-		accountNumber: 'ACC123',
+		accountNumber: accountNumberSchema.parse('ACC123'),
 		subscriptionNumber: 'A-SUB123',
 		status: 'Active',
 		contractEffectiveDate: now.subtract(1, 'month').toDate(),
@@ -222,7 +223,7 @@ describe('selectCandidateSubscriptionCharge', () => {
 		const now = dayjs();
 		const subscription: ZuoraSubscription = {
 			id: 'sub-id-123',
-			accountNumber: 'ACC123',
+			accountNumber: accountNumberSchema.parse('ACC123'),
 			subscriptionNumber: 'A-SUB123',
 			status: 'Active',
 			contractEffectiveDate: now.subtract(1, 'month').toDate(),
