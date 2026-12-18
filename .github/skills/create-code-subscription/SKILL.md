@@ -6,9 +6,11 @@ description: Use when asked to create or copy any subscription in CODE or Zuora 
 # Create a CODE subscription
 
 **CODE only, including reads.** Verify the Zuora tenant and any Salesforce sandbox. Never fall back to
-PROD, even for catalogue or source lookups. Use test contact, delivery and payment data. Published
-test cards and tokens and non-secret CODE fixture IDs may be shared. Keep API
-keys, passwords and session or OAuth tokens out of chat, shell history and recipes, even in CODE.
+PROD, even for catalogue or source lookups. Keep the approved sign-in email and use obviously
+synthetic data for generated contact details (e.g. first name `Test`, last name
+`VoucherWithHolidayStops`). Use `N1 9GU` when a UK postcode is required, and use test delivery and
+payment data. Published test cards and tokens and non-secret CODE fixture IDs may be shared. Keep
+API keys, passwords and session or OAuth tokens out of chat, shell history and recipes, even in CODE.
 
 ## Workflow
 
@@ -32,7 +34,9 @@ keys, passwords and session or OAuth tokens out of chat, shell history and recip
    Offer follow-up CODE API testing, such as reading delivery records or testing cancellation;
    any follow-up write needs separate approval. Leave the fixture active by default. If a step
    fails, stop and report what exists. Read back an uncertain write before retrying; don't
-   automatically start over, cancel, refund or clean up.
+   automatically start over, cancel, refund or clean up. For a Lambda HTTP 500, report the request
+   ID if available, the UTC timestamp, and a direct link to the affected CODE CloudWatch log group
+   (e.g. [holiday-stop-api-CODE](https://eu-west-1.console.aws.amazon.com/cloudwatch/home?region=eu-west-1#logsV2:log-groups/log-group/$252Faws$252Flambda$252Fholiday-stop-api-CODE)).
 
 ## Product and Salesforce contact
 
@@ -44,25 +48,36 @@ keys, passwords and session or OAuth tokens out of chat, shell history and recip
   several match and a specific source matters.
 - **Billing account:** When copying a subscription, create a fresh Zuora billing account and
   subscription by default. Reuse the source billing account only if the user explicitly asks for it.
-- **Start with current paths:** Check the [live CODE catalogue](https://product-catalog.code.dev-guardianapis.com/product-catalog.json)
-  and [support-workers creation step](https://github.com/guardian/support-frontend/blob/HEAD/support-workers/src/typescript/lambdas/createZuoraSubscriptionTSLambda.ts).
-  Use the [Orders helper](../../../modules/zuora/src/createSubscription/createSubscription.ts)
+- **Find the rate plan:** Use the requested plan from the
+  [CODE storefront catalogue](https://product-catalog.code.dev-guardianapis.com/product-catalog.json)
+  regardless of `active`. Only if the product or rate plan is missing, use the
+  [CODE catalogue snapshot](../../../modules/zuora-catalog/test/fixtures/catalog-code.json) or look
+  it up directly in CODE Zuora. In either case, verify the selected plan's charges, price and
+  effective dates in live CODE Zuora.
+- **Start with current creation paths:** Check the
+  [support-workers creation step](https://github.com/guardian/support-frontend/blob/HEAD/support-workers/src/typescript/lambdas/createZuoraSubscriptionTSLambda.ts).
+  Prefer the [Orders helper](../../../modules/zuora/src/createSubscription/createSubscription.ts)
   and check its [purchase schema](../../../modules/product-catalog/src/productPurchaseSchema.ts)
-  and [date mapping](../../../modules/zuora/src/createSubscription/subscriptionDates.ts). Not every
-  route accepts backdated dates or billing controls.
+  and [date mapping](../../../modules/zuora/src/createSubscription/subscriptionDates.ts). If calling
+  Zuora directly, check the docs for that endpoint rather than reusing fields across Accounts and
+  Orders. Not every route accepts backdated dates or billing controls.
 - **If the standard path doesn't support the plan:** Check
   [new-product-api](../../../handlers/new-product-api/README.md), the customer-support path.
-  A retired storefront product can still have an effective Zuora plan; verify its charges, price
-  and effective dates in live CODE. Only investigate older support-workers revisions or the
-  archived [membership-frontend](https://github.com/guardian/membership-frontend) if current
-  paths can't produce a working fixture.
+  Only investigate older support-workers revisions or the archived
+  [membership-frontend](https://github.com/guardian/membership-frontend) if current paths can't
+  produce a working fixture.
 
 ## Access checks
 
-- **Zuora:** Use the local `membership` profile in `eu-west-1`. Verify access to
-  `CODE/Zuora-OAuth/SupportServiceLambdas` without displaying it, then verify the tenant with a
-  read-only request. For expired credentials or denied access, follow
+- **Zuora:** Use the local `membership` profile in `eu-west-1` and
+  [`ZuoraClient.create('CODE')`](../../../modules/zuora/src/zuoraClient.ts) where practical.
+  Otherwise follow its [credential loader](../../../modules/zuora/src/auth/oAuthCredentials.ts)
+  and [CODE endpoint selection](../../../modules/zuora/src/utils/common.ts). Verify the tenant
+  with a read-only request without displaying credentials. For expired credentials or denied
+  access, follow
   [CODE credential access](../code-credential-access/SKILL.md).
+- **Membership account APIs:** Send `x-identity-id` with the verified fixture Identity on every
+  request to a CODE membership account API Gateway Lambda.
 - **Salesforce:** Avoid paths that need salesforce access if possible.  When direct access is needed, verify the named connection resolves to the
   matching CODE sandbox (`Organization.IsSandbox`) and check the permissions for the intended
   writes. In a browserless devcontainer, guide the user through host browser login and interactive
@@ -120,8 +135,9 @@ list through an approved CODE read path if available.
 | Successful card payments, then one decline | **Prefer Stripe** for payment-failure fixtures. Use [test card or token](https://docs.stripe.com/testing) `4242 4242 4242 4242` / `pm_card_visa` for successes, then `4000 0000 0000 0341` / `pm_card_chargeCustomerFail` for a decline after attaching. | Make one attempt on the latest open invoice. Check the Stripe decline, Zuora electronic payment in `Error`, and amount still due. |
 | Direct Debit settlement failure | Use the matching [GoCardless sandbox simulator](https://docs.gocardless.com/docs/api-reference/scenario-simulator) (`payment_failed` requires an eligible payment and active Bacs mandate) or an approved CODE Zuora reconciliation path. | `FailedToSettle` and an outstanding invoice. `Processed / Submitted` isn't failure, even if the invoice shows zero balance. |
 
-- **Stripe setup:** Verify the matching sandbox and CODE gateway. Attach the card through CODE
-  card update or [support-workers Stripe customer setup](https://github.com/guardian/support-frontend/blob/HEAD/support-workers/src/typescript/services/stripe.ts).
+- **Stripe setup:** Follow the [support-workers Stripe config and gateway mapping](https://github.com/guardian/support-frontend/blob/HEAD/support-workers/src/typescript/services/stripe.ts)
+  for the checkout being tested, verify test mode, and attach the card through CODE card update
+  or the support-workers Stripe customer setup.
   Zuora CCRT uses the attached `pm_…` as `tokenId` and `cus_…` as `secondTokenId`.
   Changing the default method won't change an existing payment.
 - **Direct Debit permissions:** Before submitting, verify the simulator/reconciliation path and
@@ -131,7 +147,24 @@ list through an approved CODE read path if available.
   or record a failed attempt. If a write is rejected, read back the invoice and payment rather
   than sending another payment or substituting a status-only update.
 
-## Delivery and problem credit
+## Holiday and delivery-problem credits
+
+A holiday credit comes from stopping an issue. A delivery-problem credit comes from reporting a
+problem on a delivery record. Check which path the product supports in Manage before setting up
+the fixture.
+
+### Holiday stop
+
+- Use the [deployed CODE holiday-stop API](../../../handlers/holiday-stop-api/README.md) to create
+  the stop. If `SF_Subscription__c.Product_Name__c` is blank or suspected to be blank, verify the
+  correct name in CODE Zuora. With approval, fill in the missing field on the CODE fixture record.
+  If Salesforce access is unavailable, give the user a direct link to the CODE Salesforce
+  subscription record and the exact value to enter under **Product Name** (e.g. `Newspaper Voucher`).
+  This is a fixture workaround, not a catalogue sync repair.
+- After creation, use the read-only cancellation lookup with the intended cancellation date and
+  verify the credit is outstanding. A successful write alone does not verify the credit.
+
+### Delivery problem
 
 - **Preflight:** Check the CODE Salesforce sandbox, contact and delivery write access. For credit,
   verify the [deployed CODE delivery API](../../../handlers/delivery-records-api/README.md)
