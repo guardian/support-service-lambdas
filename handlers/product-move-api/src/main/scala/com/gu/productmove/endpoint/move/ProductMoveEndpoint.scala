@@ -167,7 +167,6 @@ object ProductMoveEndpoint {
     )
     val creds = AwsCredentialsLive.impl
     (for {
-      sttpClient <- SttpClientLive.impl
       subscriptionUpdate <- ZIO
         .service[SubscriptionUpdate] // TODO convert the rest of the custom layers into normal params
       zuoraGet <- ZIO.service[ZuoraGet]
@@ -195,11 +194,9 @@ object ProductMoveEndpoint {
           dynamo,
         ),
         new ToRecurringContributionImpl(
-          new SubscriptionUpdateLive(
-            new ZuoraGetLive(ZuoraClientLive.impl(SecretsLive.impl(creds, stage), sttpClient).get),
-          ),
+          subscriptionUpdate,
           TermRenewalLive(zuoraGet),
-          SQSLive.impl(stage, creds).get,
+          sqs,
           stage,
         ),
         getSubscription,
