@@ -8,11 +8,13 @@ import { generateAndPostNegativeInvoice } from '../zuora/negativeInvoice';
 const generateCancellationInvoiceInputSchema = refundWorkflowInputSchema.pick({
 	subscriptionNumber: true,
 	cancellationBillingDate: true,
+	cancellationEffectiveDate: true,
 });
 
-const generateCancellationInvoiceOutputSchema = z.object({
-	negativeInvoiceId: z.string(),
-});
+const generateCancellationInvoiceOutputSchema = z.union([
+	z.object({ negativeInvoiceId: z.string() }),
+	z.object({ refundDue: z.literal(false) }),
+]);
 
 export const handler = createRefundStepHandler(
 	generateCancellationInvoiceInputSchema,
@@ -25,12 +27,16 @@ async function generateCancellationInvoice(
 	{
 		subscriptionNumber,
 		cancellationBillingDate,
+		cancellationEffectiveDate,
 	}: z.output<typeof generateCancellationInvoiceInputSchema>,
-) {
-	const negativeInvoiceId = await generateAndPostNegativeInvoice(zuoraClient, {
+): Promise<z.output<typeof generateCancellationInvoiceOutputSchema>> {
+	const result = await generateAndPostNegativeInvoice(zuoraClient, {
 		subscriptionNumber,
 		targetDate: cancellationBillingDate,
 		today: dayjs(),
+		cancellationEffectiveDate,
 	});
-	return { negativeInvoiceId };
+	return result.type === 'credit'
+		? { negativeInvoiceId: result.invoiceId }
+		: { refundDue: false };
 }
