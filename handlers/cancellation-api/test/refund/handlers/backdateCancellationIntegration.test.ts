@@ -121,7 +121,7 @@ const expectCancelledOnWithReasons = async (
 	);
 	expect(cancellation).toMatchObject({
 		status: 'Cancelled',
-		subscriptionEndDate: sub.today.format('YYYY-MM-DD'),
+		subscriptionEndDate: sub.today.utc(true).startOf('day'),
 		...cancellationReasons,
 	});
 };

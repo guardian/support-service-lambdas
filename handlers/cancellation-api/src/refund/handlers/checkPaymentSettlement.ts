@@ -99,9 +99,7 @@ async function migrateLegacySettlementState(
 		);
 	}
 	return {
-		cancellationEffectiveDate: cancellationEffectiveDate
-			.utc(true)
-			.startOf('day'),
+		cancellationEffectiveDate,
 		// Clear the stale ID while keeping the old graph's $exists(paymentId) choice working.
 		paymentId: null,
 	};

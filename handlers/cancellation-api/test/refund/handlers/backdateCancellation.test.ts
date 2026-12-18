@@ -59,7 +59,7 @@ describe('backdateCancellation', () => {
 		jest.mocked(orderExists).mockResolvedValue(true);
 		jest.mocked(getSubscriptionCancellation).mockResolvedValue({
 			status: 'Cancelled',
-			subscriptionEndDate: '2026-11-01',
+			subscriptionEndDate: dayjs('2026-11-01'),
 		});
 
 		expect(await backdateCancellation(zuoraClient, input, today)).toEqual({
@@ -88,11 +88,11 @@ describe('backdateCancellation', () => {
 			.mocked(getSubscriptionCancellation)
 			.mockResolvedValueOnce({
 				status: 'Cancelled',
-				subscriptionEndDate: '2026-11-12',
+				subscriptionEndDate: dayjs('2026-11-12'),
 			})
 			.mockResolvedValueOnce({
 				status: 'Cancelled',
-				subscriptionEndDate: '2026-10-05',
+				subscriptionEndDate: dayjs('2026-10-05'),
 			});
 		jest.mocked(getSubscriptionInvoiceItems).mockResolvedValue(
 			['older', 'unpaid', 'latest'].map((InvoiceId) =>
@@ -168,7 +168,7 @@ describe('backdateCancellation', () => {
 				.mockResolvedValueOnce(stillExists);
 			jest.mocked(getSubscriptionCancellation).mockResolvedValue({
 				status: 'Cancelled',
-				subscriptionEndDate: '2026-11-01',
+				subscriptionEndDate: dayjs('2026-11-01'),
 			});
 			const deletionError = new ZuoraError(
 				'Order deletion failed',
@@ -192,9 +192,10 @@ describe('backdateCancellation', () => {
 
 	it('only re-cancels on a re-run after the order was deleted', async () => {
 		jest.mocked(orderExists).mockResolvedValue(false);
-		jest
-			.mocked(getSubscriptionCancellation)
-			.mockResolvedValue({ status: 'Active' });
+		jest.mocked(getSubscriptionCancellation).mockResolvedValue({
+			status: 'Active',
+			subscriptionEndDate: dayjs('2027-10-01'),
+		});
 
 		expect(await backdateCancellation(zuoraClient, input, today)).toEqual({
 			backdated: true,
@@ -208,7 +209,7 @@ describe('backdateCancellation', () => {
 		jest.mocked(orderExists).mockResolvedValue(true);
 		jest.mocked(getSubscriptionCancellation).mockResolvedValue({
 			status: 'Cancelled',
-			subscriptionEndDate: '2026-09-25',
+			subscriptionEndDate: dayjs('2026-09-25'),
 		});
 
 		expect(await backdateCancellation(zuoraClient, input, today)).toEqual({

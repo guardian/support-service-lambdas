@@ -1,3 +1,4 @@
+import console from 'node:console';
 import dayjs from 'dayjs';
 import { disableInvoiceAutoPay, getInvoiceItems } from '@modules/zuora/invoice';
 import { getOrder } from '@modules/zuora/orders/getOrder';
@@ -121,6 +122,52 @@ beforeEach(() => {
 	jest
 		.mocked(getLatestInvoicePayment)
 		.mockImplementation((_, id) => Promise.resolve(payment(`${id}-payment`)));
+});
+
+it.each([false, true])(
+	'settles without refund candidates or a credit (earlier paid invoice present: %s)',
+	async (hasEarlierInvoice) => {
+		invoices(
+			hasEarlierInvoice ? [item('older', olderPeriod, 12)] : [],
+			hasEarlierInvoice ? [posted('older', olderPeriod, 0)] : [],
+		);
+		await expect(checkPaymentSettlement(client, input)).resolves.toEqual({
+			status: 'Settled',
+			settlement: hasEarlierInvoice
+				? [expect.objectContaining({ id: 'older', status: 'Settled' })]
+				: [],
+		});
+	},
+);
+
+it('still waits on an earlier Direct Debit without a credit, then uses the failed period', async () => {
+	invoices([item('older', olderPeriod, 12)], [posted('older', olderPeriod, 0)]);
+	jest.mocked(getLatestInvoicePayment).mockResolvedValueOnce(
+		payment('dd', {
+			paymentMethodType: 'BankTransfer',
+			gatewayState: 'Submitted',
+		}),
+	);
+	await expect(checkPaymentSettlement(client, input)).resolves.toEqual({
+		status: 'Pending',
+		settlement: null,
+	});
+	invoices(
+		[item('older', olderPeriod, 12)],
+		[posted('older', olderPeriod, 12)],
+	);
+	jest.mocked(getLatestInvoicePayment).mockResolvedValueOnce(
+		payment('dd', {
+			paymentMethodType: 'BankTransfer',
+			gatewayState: 'FailedToSettle',
+		}),
+	);
+	const result = await planObservedFailure();
+	expect(result).toMatchObject({
+		status: 'Failed',
+		failure: { unpaidPeriodStart: dayjs(olderPeriod), invoiceIds: ['older'] },
+	});
+	expect(result).not.toHaveProperty('refundInvoiceIds');
 });
 
 it.each([
@@ -424,6 +471,7 @@ it('selects refund invoices when a credit is present without needing refundDue o
 		STAGE: 'CODE',
 	});
 	const create = jest.spyOn(ZuoraClient, 'create').mockResolvedValue(client);
+	const logs = jest.spyOn(console, 'log').mockImplementation(() => undefined);
 	try {
 		const output = await handler({
 			subscriptionNumber: input.subscriptionNumber,
@@ -445,8 +493,19 @@ it('selects refund invoices when a credit is present without needing refundDue o
 				},
 			],
 		});
+		expect(logs).toHaveBeenCalledWith(
+			expect.stringMatching(
+				/TRACE checkPaymentSettlement ENTRY ARGS[\s\S]*cancellationEffectiveDate: "2026-12-05"/,
+			),
+		);
+		expect(logs).toHaveBeenCalledWith(
+			expect.stringMatching(
+				/A-S123 .*TRACE checkPaymentSettlement EXIT[\s\S]*serviceStart: "2026-12-05"/,
+			),
+		);
 		expect(getOrder).not.toHaveBeenCalled();
 	} finally {
+		logs.mockRestore();
 		create.mockRestore();
 		env.restore();
 	}

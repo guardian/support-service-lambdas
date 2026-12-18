@@ -119,9 +119,7 @@ export async function backdateCancellation(
 	const plan = planBackdate({
 		cancellationOrderExists,
 		subscriptionStatus: status,
-		cancellationDate: subscriptionEndDate
-			? dayjs(subscriptionEndDate)
-			: undefined,
+		cancellationDate: subscriptionEndDate,
 		unpaidPeriodStart,
 	});
 	logger.log('Backdate plan', {
