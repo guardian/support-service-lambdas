@@ -9,21 +9,15 @@ import { z } from 'zod';
  * `zuoraIdSchema` (fixed-format 32-char lowercase hex), which this otherwise
  * follows the same factory pattern as.
  */
-const numberRegex = /^[A-Za-z0-9-]+$/;
+const zuoraNumberSchema = z
+	.string()
+	.regex(/^[A-Za-z0-9-]+$/, 'must be alphanumeric, optionally with hyphens');
 
-export type SubscriptionNumber = string & {
-	readonly __brand: 'SubscriptionNumber';
-};
-export type OrderNumber = string & { readonly __brand: 'OrderNumber' };
-export type AccountNumber = string & { readonly __brand: 'AccountNumber' };
+export const subscriptionNumberSchema =
+	zuoraNumberSchema.brand<'SubscriptionNumber'>();
+export const orderNumberSchema = zuoraNumberSchema.brand<'OrderNumber'>();
+export const accountNumberSchema = zuoraNumberSchema.brand<'AccountNumber'>();
 
-const zuoraNumberSchema = <T extends string & { readonly __brand: string }>() =>
-	z
-		.string()
-		.regex(numberRegex, 'must be alphanumeric, optionally with hyphens')
-		// eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- need to refine during deserialisation
-		.transform((val: string) => val as T);
-
-export const subscriptionNumberSchema = zuoraNumberSchema<SubscriptionNumber>();
-export const orderNumberSchema = zuoraNumberSchema<OrderNumber>();
-export const accountNumberSchema = zuoraNumberSchema<AccountNumber>();
+export type SubscriptionNumber = z.infer<typeof subscriptionNumberSchema>;
+export type OrderNumber = z.infer<typeof orderNumberSchema>;
+export type AccountNumber = z.infer<typeof accountNumberSchema>;
