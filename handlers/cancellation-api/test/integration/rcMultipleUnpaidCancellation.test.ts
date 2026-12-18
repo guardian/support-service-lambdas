@@ -87,7 +87,7 @@ it('locally backdates and reconciles two consecutive unpaid invoices in Zuora CO
 		await expect(
 			getSubscriptionCancellation(client, input.subscriptionNumber),
 		).resolves.toMatchObject({
-			subscriptionEndDate: startDate.format('YYYY-MM-DD'),
+			subscriptionEndDate: startDate.utc(true).startOf('day'),
 		});
 		expect(await backdateFailedPayments(client, backdate, today)).toEqual(
 			result,

@@ -51,7 +51,10 @@ const sendEmail = jest.fn<Promise<unknown>, [EmailMessageWithUserId]>(() =>
 const publishCancellationEvent = jest.fn(() => Promise.resolve(undefined));
 const startRefundWorkflow = jest.fn<
 	Promise<void>,
-	Parameters<StartRefundWorkflow>
+	[
+		ReturnType<typeof refundWorkflowInputSchema.encode>,
+		Parameters<StartRefundWorkflow>[1],
+	]
 >(() => Promise.resolve());
 const app = createSrApi(
 	api,
@@ -60,7 +63,8 @@ const app = createSrApi(
 		subscriptionParser,
 		now,
 		sendEmail,
-		startRefundWorkflow,
+		startRefundWorkflow: (input, context) =>
+			startRefundWorkflow(refundWorkflowInputSchema.encode(input), context),
 		subscriptionEvents: { publishCancellationEvent },
 	},
 	'CODE',
@@ -94,14 +98,19 @@ it.each([
 				$metadata: {},
 			}),
 		);
-		const input = refundWorkflowInputSchema.parse({
+		const wireInput = {
 			subscriptionNumber: 'A-S12345678',
 			accountNumber: 'A00000001',
 			cancellationOrderNumber: 'O-123',
 			cancellationBillingDate: '2024-06-10',
 			cancellationEffectiveDate: '2024-06-01',
 			refundDue: false,
-		});
+		};
+		const decoded = refundWorkflowInputSchema.decode(wireInput);
+		const input = {
+			...decoded,
+			cancellationBillingDate: decoded.cancellationBillingDate.hour(13),
+		};
 		const getAccountId = jest.fn(() => Promise.resolve('123456789012'));
 		const startWorkflow = createRefundWorkflowStarter(
 			stage,
@@ -126,7 +135,7 @@ it.each([
 			/^GuardianWeeklyRestOfWorld-Backdate-PaymentFailure-[A-Za-z0-9_-]{20}$/,
 		);
 		expect(command?.input.name?.length).toBeLessThanOrEqual(80);
-		expect(command?.input.input).toBe(JSON.stringify(input));
+		expect(command?.input.input).toBe(JSON.stringify(wireInput));
 	},
 );
 

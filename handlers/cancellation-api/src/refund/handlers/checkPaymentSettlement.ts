@@ -1,27 +1,28 @@
-import dayjs from 'dayjs';
 import { z } from 'zod';
 import { logger } from '@modules/logger/logger';
-import { stageFromEnvironment } from '@modules/stage';
 import { disableInvoiceAutoPay } from '@modules/zuora/invoice';
 import { getOrder } from '@modules/zuora/orders/getOrder';
-import { ZuoraClient } from '@modules/zuora/zuoraClient';
+import { dateOnlyCodec } from '@modules/zuora/utils/dateOnlyCodec';
+import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { getRecentInvoiceSummary } from '../../cancel/getRecentInvoiceSummary';
 import { isInSettlementWindow } from '../consecutiveFailures';
 import { hasPositiveInvoiceAmount } from '../money';
 import {
 	getPaymentSettlementStatus,
-	type PaymentSettlementStatus,
+	paymentSettlementStatusSchema,
 } from '../paymentSettlement';
 import { PermanentError } from '../permanentError';
 import {
+	refundInvoiceIdsSchema,
 	selectRefundInvoiceIds,
 	serviceStart,
 	type SettlementSnapshot,
+	settlementSnapshotSchema,
 } from '../reconciliationPlan';
+import { createRefundStepHandler } from '../refundStepHandler';
 import { refundWorkflowInputSchema } from '../refundWorkflowInput';
 import { getLatestInvoicePayment } from '../zuora/invoicePayment';
 import { assertInvoicesOnlyForSubscription } from '../zuora/singleSubscriptionInvoices';
-import { parseStepInput } from './stepInput';
 
 const checkPaymentSettlementInputSchema = refundWorkflowInputSchema
 	.pick({
@@ -52,25 +53,23 @@ const settlementInputSchema = z.union([
 
 type CheckPaymentSettlementInput = z.infer<typeof settlementInputSchema>;
 
-export type CheckPaymentSettlementOutput = {
-	status: PaymentSettlementStatus;
-	cancellationEffectiveDate?: string;
-	settlement: SettlementSnapshot | null;
-	refundInvoiceIds?: string[];
-	paymentId?: null;
-};
+const checkPaymentSettlementOutputSchema = z.object({
+	status: paymentSettlementStatusSchema,
+	cancellationEffectiveDate: dateOnlyCodec.optional(),
+	settlement: settlementSnapshotSchema.nullable(),
+	refundInvoiceIds: refundInvoiceIdsSchema.optional(),
+	paymentId: z.null().optional(),
+});
 
-export const handler = async (
-	event: unknown,
-): Promise<CheckPaymentSettlementOutput> => {
-	logger.resetContext();
-	const input = parseStepInput(settlementInputSchema, event);
-	logger.mutableAddContext(input.subscriptionNumber);
-	return checkPaymentSettlement(
-		await ZuoraClient.create(stageFromEnvironment()),
-		input,
-	);
-};
+type CheckPaymentSettlementOutput = z.output<
+	typeof checkPaymentSettlementOutputSchema
+>;
+
+export const handler = createRefundStepHandler(
+	settlementInputSchema,
+	checkPaymentSettlementOutputSchema,
+	checkPaymentSettlement,
+);
 
 // existing executions may be in "wait 24h" state
 // so migrate the old state to the new state when they wake up
@@ -93,13 +92,12 @@ async function migrateLegacySettlementState(
 				? []
 				: [cancelSubscription.cancellationEffectiveDate],
 		);
-	const [date] = dates;
-	if (dates.length !== 1 || !date?.isValid()) {
+	const [cancellationEffectiveDate] = dates;
+	if (dates.length !== 1 || !cancellationEffectiveDate?.isValid()) {
 		throw new PermanentError(
 			`No unique cancellation date on order ${input.cancellationOrderNumber}`,
 		);
 	}
-	const cancellationEffectiveDate = date.format('YYYY-MM-DD');
 	return {
 		cancellationEffectiveDate,
 		// Clear the stale ID while keeping the old graph's $exists(paymentId) choice working.
@@ -118,7 +116,7 @@ export async function checkPaymentSettlement(
 			? await migrateLegacySettlementState(client, input)
 			: { cancellationEffectiveDate: input.cancellationEffectiveDate };
 	const migrated = 'paymentId' in dates ? dates : {};
-	const requestedOn = dayjs(cancellationBillingDate);
+	const requestedOn = cancellationBillingDate;
 	const summary = await getRecentInvoiceSummary(
 		client,
 		subscriptionNumber,

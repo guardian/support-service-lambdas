@@ -11,7 +11,9 @@ const generateResponseSchema = z.tuple([
 		z.object({ Success: z.literal(true), Id: z.string() }),
 		z.object({
 			Success: z.literal(false),
-			Errors: z.array(z.object({ Code: z.string(), Message: z.string() })),
+			Errors: z
+				.array(z.object({ Code: z.string(), Message: z.string() }))
+				.min(1),
 		}),
 	]),
 ]);

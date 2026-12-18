@@ -1,13 +1,13 @@
-import dayjs from 'dayjs';
 import { z } from 'zod';
 import { doQueryWithPageLimit, zoqlString } from '@modules/zuora/query';
+import { dateOnlyCodec } from '@modules/zuora/utils/dateOnlyCodec';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 
 const invoiceBalanceRecordSchema = z.object({
 	Id: z.string(),
 	Amount: z.number(),
 	Balance: z.number(),
-	InvoiceDate: z.iso.date().transform((date) => dayjs(date)),
+	InvoiceDate: dateOnlyCodec,
 });
 
 /**

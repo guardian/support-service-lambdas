@@ -30,7 +30,7 @@ const input = {
 	accountNumber: 'A00123456',
 	cancellationOrderNumber: 'O-00123456',
 	invoiceIds: ['unpaid'],
-	effectiveDate: '2026-10-01',
+	unpaidPeriodStart: dayjs('2026-10-01'),
 };
 const today = dayjs('2026-11-19');
 
@@ -59,7 +59,7 @@ describe('backdateCancellation', () => {
 		jest.mocked(orderExists).mockResolvedValue(true);
 		jest.mocked(getSubscriptionCancellation).mockResolvedValue({
 			status: 'Cancelled',
-			subscriptionEndDate: '2026-11-01',
+			subscriptionEndDate: dayjs('2026-11-01'),
 		});
 
 		expect(await backdateCancellation(zuoraClient, input, today)).toEqual({
@@ -88,11 +88,11 @@ describe('backdateCancellation', () => {
 			.mocked(getSubscriptionCancellation)
 			.mockResolvedValueOnce({
 				status: 'Cancelled',
-				subscriptionEndDate: '2026-11-12',
+				subscriptionEndDate: dayjs('2026-11-12'),
 			})
 			.mockResolvedValueOnce({
 				status: 'Cancelled',
-				subscriptionEndDate: '2026-10-05',
+				subscriptionEndDate: dayjs('2026-10-05'),
 			});
 		jest.mocked(getSubscriptionInvoiceItems).mockResolvedValue(
 			['older', 'unpaid', 'latest'].map((InvoiceId) =>
@@ -112,21 +112,21 @@ describe('backdateCancellation', () => {
 			settlement: [
 				{
 					id: 'latest',
-					serviceStart: '2026-11-05',
+					serviceStart: dayjs('2026-11-05'),
 					status: 'Failed',
 					amount: 12,
 					balance: 12,
 				},
 				{
 					id: 'unpaid',
-					serviceStart: '2026-10-05',
+					serviceStart: dayjs('2026-10-05'),
 					status: 'Failed',
 					amount: 12,
 					balance: 12,
 				},
 				{
 					id: 'older',
-					serviceStart: '2026-09-05',
+					serviceStart: dayjs('2026-09-05'),
 					status: 'Settled',
 					amount: 12,
 					balance: 0,
@@ -168,7 +168,7 @@ describe('backdateCancellation', () => {
 				.mockResolvedValueOnce(stillExists);
 			jest.mocked(getSubscriptionCancellation).mockResolvedValue({
 				status: 'Cancelled',
-				subscriptionEndDate: '2026-11-01',
+				subscriptionEndDate: dayjs('2026-11-01'),
 			});
 			const deletionError = new ZuoraError(
 				'Order deletion failed',
@@ -192,9 +192,10 @@ describe('backdateCancellation', () => {
 
 	it('only re-cancels on a re-run after the order was deleted', async () => {
 		jest.mocked(orderExists).mockResolvedValue(false);
-		jest
-			.mocked(getSubscriptionCancellation)
-			.mockResolvedValue({ status: 'Active' });
+		jest.mocked(getSubscriptionCancellation).mockResolvedValue({
+			status: 'Active',
+			subscriptionEndDate: dayjs('2027-10-01'),
+		});
 
 		expect(await backdateCancellation(zuoraClient, input, today)).toEqual({
 			backdated: true,
@@ -208,7 +209,7 @@ describe('backdateCancellation', () => {
 		jest.mocked(orderExists).mockResolvedValue(true);
 		jest.mocked(getSubscriptionCancellation).mockResolvedValue({
 			status: 'Cancelled',
-			subscriptionEndDate: '2026-09-25',
+			subscriptionEndDate: dayjs('2026-09-25'),
 		});
 
 		expect(await backdateCancellation(zuoraClient, input, today)).toEqual({

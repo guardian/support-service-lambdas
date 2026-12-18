@@ -30,7 +30,7 @@ function invoiceSummary(bills: Bill[]): RecentInvoiceSummary {
 			0,
 		),
 		balance: bill.balance ?? 0,
-		invoiceDate: dayjs(bill.invoiceDate ?? bill.start),
+		invoiceDate: dayjs.utc(bill.invoiceDate ?? bill.start),
 	}));
 	return {
 		subscriptionInvoiceItems: bills.flatMap((bill, index) =>
@@ -79,11 +79,11 @@ function coolingOffDate(
 	const evidence = getAdjacentInvoicePairs(invoiceSummary(bills));
 	return earliestCoolingOffBackdate(
 		[
-			existingDate ? dayjs(existingDate) : undefined,
+			existingDate ? dayjs.utc(existingDate) : undefined,
 			...getAnnualRenewalDates(evidence),
 			...getDiscountExpiryDates(evidence),
 		],
-		dayjs(today),
+		dayjs.utc(today),
 	)?.format('YYYY-MM-DD');
 }
 
