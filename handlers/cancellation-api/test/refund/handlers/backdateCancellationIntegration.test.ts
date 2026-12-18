@@ -106,7 +106,7 @@ const backdate = (zuoraClient: ZuoraClient, sub: TestSubscription) =>
 		{
 			...sub,
 			invoiceIds: [sub.unpaidInvoiceId],
-			effectiveDate: sub.today.format('YYYY-MM-DD'),
+			unpaidPeriodStart: sub.today.startOf('day'),
 		},
 		dayjs(),
 	);

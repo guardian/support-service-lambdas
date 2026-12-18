@@ -28,14 +28,15 @@ jest.mock('../../../src/refund/zuora/subscriptionInvoiceItems');
 jest.mock('../../../src/refund/zuora/unpaidInvoices');
 
 const client = {} as ZuoraClient;
-const input = refundWorkflowInputSchema.parse({
+const workflowEvent = {
 	subscriptionNumber: 'A-S123',
 	accountNumber: 'A001',
 	cancellationOrderNumber: 'O-123',
 	cancellationBillingDate: '2026-12-08',
 	cancellationEffectiveDate: '2026-12-05',
 	refundDue: false,
-});
+};
+const input = refundWorkflowInputSchema.parse(workflowEvent);
 const olderPeriod = '2026-11-05';
 const latestPeriod = '2026-12-05';
 const item = (
@@ -105,7 +106,7 @@ function order(effectiveDate: string) {
 						{
 							type: 'CancelSubscription',
 							cancelSubscription: {
-								cancellationEffectiveDate: dayjs(effectiveDate),
+								cancellationEffectiveDate: dayjs.utc(effectiveDate),
 							},
 						},
 					],
@@ -211,7 +212,7 @@ it('uses the oldest consecutive failed period and ignores cleared invoices outsi
 	expect(result).toMatchObject({
 		status: 'Failed',
 		failure: {
-			effectiveDate: olderPeriod,
+			unpaidPeriodStart: dayjs(olderPeriod),
 			invoiceIds: ['latest', 'older'],
 		},
 	});
@@ -242,7 +243,7 @@ it('does not treat a later invoice cleared without payment as a successful payme
 	await expect(planObservedFailure()).resolves.toMatchObject({
 		status: 'Failed',
 		failure: {
-			effectiveDate: olderPeriod,
+			unpaidPeriodStart: dayjs(olderPeriod),
 			invoiceIds: ['older'],
 		},
 	});
@@ -270,7 +271,7 @@ it('clears a stale payment ID when a sleeping legacy execution wakes', async () 
 	try {
 		await expect(
 			handler({
-				...input,
+				...workflowEvent,
 				cancellationEffectiveDate: undefined,
 				status: 'Pending',
 				invoiceId: 'latest',
@@ -304,6 +305,11 @@ it('checks ownership before disabling AutoPay anywhere in the window', async () 
 });
 
 const refundInput = { ...input, refundDue: true, negativeInvoiceId: 'credit' };
+const refundEvent = {
+	...workflowEvent,
+	refundDue: true,
+	negativeInvoiceId: 'credit',
+};
 
 it('blocks settlement on a positive shared invoice even if this subscription nets to zero', async () => {
 	invoices(
@@ -326,7 +332,7 @@ it('blocks settlement on a positive shared invoice even if this subscription net
 async function planObservedRefund(cancellationEffectiveDate = latestPeriod) {
 	const result = await checkPaymentSettlement(client, {
 		...refundInput,
-		cancellationEffectiveDate,
+		cancellationEffectiveDate: dayjs(cancellationEffectiveDate),
 	});
 	if (result.settlement === null || result.refundInvoiceIds === undefined) {
 		throw new Error('Expected terminal refund settlement');
@@ -334,7 +340,7 @@ async function planObservedRefund(cancellationEffectiveDate = latestPeriod) {
 	return {
 		...result,
 		reconciliationPlan: planSettledRefund(
-			cancellationEffectiveDate,
+			dayjs(cancellationEffectiveDate),
 			result.refundInvoiceIds,
 			result.settlement,
 		),
@@ -361,27 +367,29 @@ it('keeps migrated refund waiters on the refund path even if a payment fails aft
 				gatewayState: 'FailedToSettle',
 			}),
 		);
-	const first = await checkPaymentSettlement(client, {
-		...refundInput,
-		cancellationEffectiveDate: undefined,
-		status: 'Pending',
-	});
-	expect(first).toMatchObject({
-		status: 'Pending',
-		cancellationEffectiveDate: latestPeriod,
-		paymentId: null,
-	});
-	expect(first).not.toHaveProperty('refundInvoiceIds');
 	const env = jest.replaceProperty(process, 'env', {
 		...process.env,
 		STAGE: 'CODE',
 	});
 	const create = jest.spyOn(ZuoraClient, 'create').mockResolvedValue(client);
 	try {
-		const next = await handler({ ...refundInput, ...first });
+		const first = await handler({
+			...refundEvent,
+			cancellationEffectiveDate: undefined,
+			status: 'Pending',
+		});
+		expect(first).toEqual({
+			status: 'Pending',
+			cancellationEffectiveDate: latestPeriod,
+			paymentId: null,
+			settlement: null,
+		});
+		const next = await handler({ ...refundEvent, ...first });
 		expect(next).toMatchObject({
 			status: 'Settled',
-			settlement: [{ id: 'latest', status: 'Failed' }],
+			settlement: [
+				{ id: 'latest', status: 'Failed', serviceStart: latestPeriod },
+			],
 			refundInvoiceIds: ['latest'],
 		});
 		expect(next).not.toHaveProperty('cancellationEffectiveDate');
@@ -393,11 +401,17 @@ it('keeps migrated refund waiters on the refund path even if a payment fails aft
 });
 
 it('rejects a missing effective date outside a pending legacy execution', async () => {
-	await expect(
-		handler({ ...input, cancellationEffectiveDate: undefined }),
-	).rejects.toBeInstanceOf(PermanentError);
-	expect(getOrder).not.toHaveBeenCalled();
-	expect(disableInvoiceAutoPay).not.toHaveBeenCalled();
+	const create = jest.spyOn(ZuoraClient, 'create').mockResolvedValue(client);
+	try {
+		await expect(
+			handler({ ...workflowEvent, cancellationEffectiveDate: undefined }),
+		).rejects.toBeInstanceOf(PermanentError);
+		expect(create).not.toHaveBeenCalled();
+		expect(getOrder).not.toHaveBeenCalled();
+		expect(disableInvoiceAutoPay).not.toHaveBeenCalled();
+	} finally {
+		create.mockRestore();
+	}
 });
 
 it('selects refund invoices when a credit is present without needing refundDue or an order number', async () => {
@@ -411,16 +425,25 @@ it('selects refund invoices when a credit is present without needing refundDue o
 	});
 	const create = jest.spyOn(ZuoraClient, 'create').mockResolvedValue(client);
 	try {
-		await expect(
-			handler({
-				subscriptionNumber: input.subscriptionNumber,
-				cancellationBillingDate: input.cancellationBillingDate,
-				cancellationEffectiveDate: latestPeriod,
-				negativeInvoiceId: 'credit',
-			}),
-		).resolves.toMatchObject({
+		const output = await handler({
+			subscriptionNumber: input.subscriptionNumber,
+			cancellationBillingDate: workflowEvent.cancellationBillingDate,
+			cancellationEffectiveDate: latestPeriod,
+			negativeInvoiceId: 'credit',
+		});
+		expect(JSON.parse(JSON.stringify(output))).toEqual({
 			status: 'Settled',
 			refundInvoiceIds: ['latest'],
+			settlement: [
+				{
+					id: 'latest',
+					amount: 12,
+					balance: 0,
+					status: 'Settled',
+					serviceStart: latestPeriod,
+					payment: { id: 'latest-payment', amount: 12 },
+				},
+			],
 		});
 		expect(getOrder).not.toHaveBeenCalled();
 	} finally {
@@ -563,7 +586,7 @@ it('checks for a pending earlier debit on a zero-value refund and stops if it fa
 	expect(result).toMatchObject({ status: 'Failed', refundInvoiceIds: [] });
 	expect(() =>
 		planSettledRefund(
-			event.cancellationEffectiveDate,
+			input.cancellationEffectiveDate,
 			result.refundInvoiceIds ?? [],
 			result.settlement ?? [],
 		),

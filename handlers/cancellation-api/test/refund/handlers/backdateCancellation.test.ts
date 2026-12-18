@@ -30,7 +30,7 @@ const input = {
 	accountNumber: 'A00123456',
 	cancellationOrderNumber: 'O-00123456',
 	invoiceIds: ['unpaid'],
-	effectiveDate: '2026-10-01',
+	unpaidPeriodStart: dayjs('2026-10-01'),
 };
 const today = dayjs('2026-11-19');
 
@@ -112,21 +112,21 @@ describe('backdateCancellation', () => {
 			settlement: [
 				{
 					id: 'latest',
-					serviceStart: '2026-11-05',
+					serviceStart: dayjs('2026-11-05'),
 					status: 'Failed',
 					amount: 12,
 					balance: 12,
 				},
 				{
 					id: 'unpaid',
-					serviceStart: '2026-10-05',
+					serviceStart: dayjs('2026-10-05'),
 					status: 'Failed',
 					amount: 12,
 					balance: 12,
 				},
 				{
 					id: 'older',
-					serviceStart: '2026-09-05',
+					serviceStart: dayjs('2026-09-05'),
 					status: 'Settled',
 					amount: 12,
 					balance: 0,

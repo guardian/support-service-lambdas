@@ -1,3 +1,4 @@
+import dayjs from 'dayjs';
 import { refundWorkflowInputSchema } from '../../src/refund/refundWorkflowInput';
 
 const validInput = {
@@ -10,8 +11,14 @@ const validInput = {
 };
 
 describe('refundWorkflowInputSchema', () => {
-	it('parses a valid input', () => {
-		expect(refundWorkflowInputSchema.parse(validInput)).toEqual(validInput);
+	it('decodes the dates and encodes the original date-only payload', () => {
+		const input = refundWorkflowInputSchema.decode(validInput);
+		expect(input).toEqual({
+			...validInput,
+			cancellationBillingDate: dayjs.utc('2026-11-16'),
+			cancellationEffectiveDate: dayjs.utc('2026-11-10'),
+		});
+		expect(refundWorkflowInputSchema.encode(input)).toEqual(validInput);
 	});
 
 	it('rejects a cancellationBillingDate that is not an ISO date', () => {
@@ -34,7 +41,9 @@ describe('refundWorkflowInputSchema', () => {
 
 	it('ignores unknown fields, so newer cancellation Lambdas can add optional fields', () => {
 		expect(
-			refundWorkflowInputSchema.parse({ ...validInput, newField: 'x' }),
+			refundWorkflowInputSchema.encode(
+				refundWorkflowInputSchema.parse({ ...validInput, newField: 'x' }),
+			),
 		).toEqual(validInput);
 	});
 });

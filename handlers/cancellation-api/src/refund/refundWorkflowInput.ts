@@ -4,6 +4,7 @@ import {
 	orderNumberSchema,
 	subscriptionNumberSchema,
 } from '@modules/zuora/identifiers';
+import { dateOnlyCodec } from '@modules/zuora/utils/dateOnlyCodec';
 
 /**
  * Input to the refund workflow, built by the cancellation Lambda when it starts an execution.
@@ -15,8 +16,8 @@ export const refundWorkflowInputSchema = z.object({
 	accountNumber: accountNumberSchema,
 	cancellationOrderNumber: orderNumberSchema,
 	// the date the cancellation was made (not its effective date), used as the billing TargetDate
-	cancellationBillingDate: z.iso.date(),
-	cancellationEffectiveDate: z.iso.date(),
+	cancellationBillingDate: dateOnlyCodec,
+	cancellationEffectiveDate: dateOnlyCodec,
 	// decided by the cancellation Lambda: if true, generate the cancellation invoice and refund,
 	// otherwise go straight to the payment settlement check
 	refundDue: z.boolean(),

@@ -87,7 +87,7 @@ export async function backdateCancellation(
 		accountNumber,
 		cancellationOrderNumber,
 		invoiceIds,
-		effectiveDate,
+		unpaidPeriodStart,
 	}: BackdateCancellationInput,
 	today: dayjs.Dayjs,
 ): Promise<BackdateCancellationOutput> {
@@ -108,7 +108,6 @@ export async function backdateCancellation(
 			`Subscription ${subscriptionNumber} has other unpaid invoices ${earlierUnpaidInvoiceIds.join(', ')}, as well as ${invoiceIds.join(', ')}`,
 		);
 	}
-	const unpaidPeriodStart = dayjs(effectiveDate);
 	const cancellationOrderExists = await orderExists(
 		zuoraClient,
 		cancellationOrderNumber,

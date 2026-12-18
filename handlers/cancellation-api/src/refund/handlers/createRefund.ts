@@ -5,6 +5,7 @@ import {
 	orderNumberSchema,
 	subscriptionNumberSchema,
 } from '@modules/zuora/identifiers';
+import { dateOnlyCodec } from '@modules/zuora/utils/dateOnlyCodec';
 import { ZuoraClient } from '@modules/zuora/zuoraClient';
 import { PermanentError } from '../permanentError';
 import {
@@ -33,7 +34,7 @@ export type CreateRefundOutput = {
 const createRefundInputSchema = z.object({
 	subscriptionNumber: subscriptionNumberSchema,
 	cancellationOrderNumber: orderNumberSchema,
-	cancellationEffectiveDate: z.iso.date(),
+	cancellationEffectiveDate: dateOnlyCodec,
 	refundInvoiceIds: refundInvoiceIdsSchema,
 	settlement: settlementSnapshotSchema,
 });
