@@ -1,6 +1,6 @@
-import dayjs from 'dayjs';
 import { z } from 'zod';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
+import { dateOnlyCodec } from '../utils/dateOnlyCodec';
 
 // https://developer.zuora.com/v1-api-reference/api/orders/get_order
 // Only the fields this module needs are modelled here.
@@ -8,7 +8,7 @@ const orderActionSchema = z.object({
 	type: z.string(),
 	cancelSubscription: z
 		.object({
-			cancellationEffectiveDate: z.string().transform((arg) => dayjs(arg)),
+			cancellationEffectiveDate: dateOnlyCodec,
 		})
 		.optional(),
 });

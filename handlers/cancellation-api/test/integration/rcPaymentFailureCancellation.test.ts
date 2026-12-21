@@ -28,11 +28,15 @@ it('backdates an RC in early payment failure and hands billing off to the workfl
 		expect(context.startRefundWorkflow).toHaveBeenCalledWith(
 			expect.objectContaining({
 				subscriptionNumber: rc.subscriptionNumber,
-				cancellationBillingDate: today.format('YYYY-MM-DD'),
 				refundDue: false,
 			}),
 			{ product: 'Contribution', trigger: 'Backdate-PaymentFailure' },
 		);
+		expect(
+			context.startRefundWorkflow.mock.calls[0]?.[0].cancellationBillingDate.format(
+				'YYYY-MM-DD',
+			),
+		).toBe(today.format('YYYY-MM-DD'));
 		expect((await rc.getInvoice()).balance).toBe(rc.invoice.balance);
 		expect(await rc.getInvoiceIds()).toEqual(invoiceIdsBefore);
 		return;

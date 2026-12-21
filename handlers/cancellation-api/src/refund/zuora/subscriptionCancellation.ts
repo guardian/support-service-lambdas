@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import type { SubscriptionNumber } from '@modules/zuora/identifiers';
 import { getSubscription } from '@modules/zuora/subscription';
+import { dateOnlyCodec } from '@modules/zuora/utils/dateOnlyCodec';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 
 const subscriptionCancellationSchema = z.object({
 	status: z.string(),
 	// the cancellation date when the subscription is Cancelled
-	subscriptionEndDate: z.string().nullable().optional(),
+	subscriptionEndDate: dateOnlyCodec,
 	UserCancellationReason__c: z.string().nullable().optional(),
 	CancellationReason__c: z.string().nullable().optional(),
 });

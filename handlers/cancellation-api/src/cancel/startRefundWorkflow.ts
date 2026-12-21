@@ -5,7 +5,6 @@ import {
 	type StartExecutionCommandOutput,
 } from '@aws-sdk/client-sfn';
 import { GetCallerIdentityCommand, STSClient } from '@aws-sdk/client-sts';
-import type { z } from 'zod';
 import { awsConfig } from '@modules/aws/config';
 import { Lazy } from '@modules/lazy';
 import { logger } from '@modules/logger/logger';
@@ -13,7 +12,10 @@ import { wrapAwsClient } from '@modules/logger/wrapAwsClient';
 import { getIfDefined } from '@modules/nullAndUndefined';
 import type { ProductKey } from '@modules/product-catalog/productCatalog';
 import type { Stage } from '@modules/stage';
-import { refundWorkflowInputSchema } from '../refund/refundWorkflowInput';
+import {
+	type RefundWorkflowInput,
+	refundWorkflowInputSchema,
+} from '../refund/refundWorkflowInput';
 
 export type WorkflowTrigger =
 	| 'Backdate-Product'
@@ -21,7 +23,7 @@ export type WorkflowTrigger =
 	| 'Check-DirectDebit';
 
 export type StartRefundWorkflow = (
-	input: z.input<typeof refundWorkflowInputSchema>,
+	input: RefundWorkflowInput,
 	context: { product: ProductKey; trigger: WorkflowTrigger },
 ) => Promise<void>;
 
@@ -48,7 +50,7 @@ export function createRefundWorkflowStarter(
 			new StartExecutionCommand({
 				stateMachineArn: await stateMachineArn.get(),
 				name: `${product}-${trigger}-${randomBytes(15).toString('base64url')}`,
-				input: JSON.stringify(refundWorkflowInputSchema.parse(input)),
+				input: JSON.stringify(refundWorkflowInputSchema.encode(input)),
 			}),
 		);
 		logger.log('Started refund workflow', { executionArn, product, trigger });

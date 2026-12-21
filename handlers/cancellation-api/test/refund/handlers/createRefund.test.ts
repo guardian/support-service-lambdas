@@ -5,7 +5,6 @@ import {
 	handler,
 } from '../../../src/refund/handlers/createRefund';
 import { PermanentError } from '../../../src/refund/permanentError';
-import { refundWorkflowInputSchema } from '../../../src/refund/refundWorkflowInput';
 import {
 	getPaymentInvoiceIds,
 	getPaymentRefundAmount,
@@ -127,14 +126,14 @@ describe('createRefund', () => {
 
 it('resumes a batch without reissuing the completed refund and returns only the invoices to balance', async () => {
 	jest.resetAllMocks();
-	const state = refundWorkflowInputSchema.parse({
+	const state = {
 		subscriptionNumber: 'A-S00123456',
 		accountNumber: 'A001',
 		cancellationOrderNumber: 'O-00123456',
 		cancellationBillingDate: '2026-12-08',
 		cancellationEffectiveDate: '2026-12-01',
 		refundDue: true,
-	});
+	};
 	jest
 		.mocked(getPaymentInvoiceIds)
 		.mockImplementation((_, id) =>

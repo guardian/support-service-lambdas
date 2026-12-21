@@ -88,7 +88,7 @@ it('selects the net switch invoice rather than the gross cancellation credit in 
 			'No upgrade invoice',
 		);
 		expect(upgrade.id).not.toBe(fixture.invoice.id);
-		expect(selectRefundInvoiceIds(date, summary)).toEqual([upgrade.id]);
+		expect(selectRefundInvoiceIds(today, summary)).toEqual([upgrade.id]);
 		const negative = await fixture.getInvoice(credit);
 		expect(-negative.amount).toBeGreaterThan(upgrade.amount);
 		logger.log(

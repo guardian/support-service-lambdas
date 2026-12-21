@@ -3,12 +3,10 @@ import { z } from 'zod';
 import type { SubscriptionNumber } from '@modules/zuora/identifiers';
 import { doQueryWithPageLimit, zoql } from '@modules/zuora/query';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
+import { penceSchema } from '../money';
 import type { SubscriptionInvoiceItem } from '../subscriptionInvoiceItem';
 import { subscriptionInvoiceItemSchema } from '../subscriptionInvoiceItem';
 
-// The toPence function in subscriptionInvoiceItemSchema throws a PermanentError on a fraction of a penny.
-// However if this occurs within the zuoraClient it will be wrapped in a standard retryable error
-// which we don't want, so parse it with a looser schema initially and then the stricter schema afterwards.
 const invoiceItemQueryRecordSchema = subscriptionInvoiceItemSchema.extend({
 	ChargeAmount: z.number(),
 	TaxAmount: z.number(),
@@ -35,5 +33,9 @@ export async function getSubscriptionInvoiceItems(
 		invoiceItemQueryRecordSchema,
 		1,
 	);
-	return records.map((record) => subscriptionInvoiceItemSchema.parse(record));
+	return records.map(({ ChargeAmount, TaxAmount, ...item }) => ({
+		...item,
+		ChargeAmount: penceSchema.decode(ChargeAmount),
+		TaxAmount: penceSchema.decode(TaxAmount),
+	}));
 }

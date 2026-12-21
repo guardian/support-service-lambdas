@@ -1,10 +1,7 @@
-import dayjs, { type Dayjs } from 'dayjs';
-import utcPlugin from 'dayjs/plugin/utc';
+import type { Dayjs } from 'dayjs';
 import { groupByToMap, minBy, zip } from '@modules/arrayFunctions';
 import type { SubscriptionInvoiceItem } from '../../../refund/subscriptionInvoiceItem';
 import type { RecentInvoiceSummary } from '../../getRecentInvoiceSummary';
-
-dayjs.extend(utcPlugin);
 
 export type BilledCharge = {
 	start: Dayjs;
@@ -79,8 +76,8 @@ function getProductBills(items: SubscriptionInvoiceItem[]) {
 	return [...chargesByProduct].map(([productName, productCharges]) => {
 		const charges = productCharges.map(
 			({ ServiceStartDate, ServiceEndDate }) => ({
-				start: dayjs.utc(ServiceStartDate),
-				end: dayjs.utc(ServiceEndDate),
+				start: ServiceStartDate,
+				end: ServiceEndDate,
 			}),
 		);
 		return {

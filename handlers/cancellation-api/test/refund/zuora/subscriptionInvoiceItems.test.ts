@@ -24,6 +24,14 @@ const record = (ChargeAmount: number, TaxAmount: number) => ({
 	TaxAmount,
 });
 
+function mockRecords(...records: unknown[]) {
+	jest
+		.mocked(doQueryWithPageLimit)
+		.mockImplementation((_client, _query, schema) =>
+			Promise.resolve(records.map((record) => schema.parse(record))),
+		);
+}
+
 describe('getSubscriptionInvoiceItems', () => {
 	beforeEach(() => {
 		jest.resetAllMocks();
@@ -41,16 +49,22 @@ describe('getSubscriptionInvoiceItems', () => {
 		);
 	});
 
-	it('returns the amounts in pence', async () => {
-		jest.mocked(doQueryWithPageLimit).mockResolvedValue([record(10.99, 2.2)]);
+	it('returns amounts in pence and parses service dates without changing the charge timestamp', async () => {
+		mockRecords(record(10.99, 2.2));
 
 		expect(
 			await getSubscriptionInvoiceItems(zuoraClient, subscriptionNumber, today),
-		).toEqual([{ ...record(1099, 220) }]);
+		).toEqual([
+			{
+				...record(1099, 220),
+				ServiceStartDate: dayjs.utc('2026-11-01'),
+				ServiceEndDate: dayjs.utc('2026-11-30'),
+			},
+		]);
 	});
 
 	it('fails permanently on a fraction of a penny', async () => {
-		jest.mocked(doQueryWithPageLimit).mockResolvedValue([record(0.001, 0)]);
+		mockRecords(record(0.001, 0));
 
 		await expect(
 			getSubscriptionInvoiceItems(zuoraClient, subscriptionNumber, today),
@@ -62,9 +76,7 @@ describe('getSubscriptionInvoiceItems', () => {
 	it.each(['ServiceStartDate', 'ServiceEndDate'] as const)(
 		'rejects an invoice item without %s',
 		async (field) => {
-			jest
-				.mocked(doQueryWithPageLimit)
-				.mockResolvedValue([{ ...record(10, 0), [field]: undefined }]);
+			mockRecords({ ...record(10, 0), [field]: undefined });
 
 			await expect(
 				getSubscriptionInvoiceItems(zuoraClient, subscriptionNumber, today),

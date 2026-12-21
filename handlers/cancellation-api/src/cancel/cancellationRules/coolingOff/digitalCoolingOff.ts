@@ -1,4 +1,5 @@
 import dayjs, { type Dayjs } from 'dayjs';
+import utcPlugin from 'dayjs/plugin/utc';
 import { minBy } from '@modules/arrayFunctions';
 import { isWithinCoolingOff } from '@modules/cancellations/coolingOff';
 import type { Lazy } from '@modules/lazy';
@@ -10,6 +11,8 @@ import { dmccaApplies } from '../dmccaApplies';
 import { getAdjacentInvoicePairs } from './getAdjacentInvoicePairs';
 import { getAnnualRenewalDates } from './getAnnualRenewalDates';
 import { getDiscountExpiryDates } from './getDiscountExpiryDates';
+
+dayjs.extend(utcPlugin);
 
 function isWithinCoolingOffWindow(windowStart: Dayjs, today: Dayjs) {
 	return (

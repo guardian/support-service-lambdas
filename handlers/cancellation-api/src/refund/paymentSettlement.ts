@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { isDirectDebitPaymentMethod } from '@modules/zuora/paymentMethodFromGateway';
 import { PermanentError } from './permanentError';
 /**
@@ -8,7 +9,15 @@ import { PermanentError } from './permanentError';
  * settled or failed. Card payments are settled once Processed.
  */
 
-export type PaymentSettlementStatus = 'Settled' | 'Pending' | 'Failed';
+export const paymentSettlementStatusSchema = z.enum([
+	'Settled',
+	'Pending',
+	'Failed',
+]);
+
+export type PaymentSettlementStatus = z.infer<
+	typeof paymentSettlementStatusSchema
+>;
 
 export type SettlementPayment = {
 	status: string;

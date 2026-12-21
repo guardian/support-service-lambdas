@@ -1,13 +1,18 @@
+import type { Dayjs } from 'dayjs';
 import { z } from 'zod';
+import { minBy } from '@modules/arrayFunctions';
+import { zuoraDateFormat } from '@modules/zuora/utils';
+import { dateOnlyCodec } from '@modules/zuora/utils/dateOnlyCodec';
 import { consecutiveFailures } from './consecutiveFailures';
 import { hasPositiveInvoiceAmount, toPence } from './money';
+import { paymentSettlementStatusSchema } from './paymentSettlement';
 import { PermanentError } from './permanentError';
 import type { SubscriptionInvoiceItem } from './subscriptionInvoiceItem';
 
 export const refundInvoiceIdsSchema = z.array(z.string());
 
 export function selectRefundInvoiceIds(
-	effectiveDate: string,
+	effectiveDate: Dayjs,
 	{
 		postedInvoices,
 		subscriptionInvoiceItems,
@@ -22,16 +27,18 @@ export function selectRefundInvoiceIds(
 			const charges = positiveInvoiceCharges(subscriptionInvoiceItems, id);
 			if (
 				!charges.some(
-					({ ServiceStartDate }) => ServiceStartDate >= effectiveDate,
+					({ ServiceStartDate }) => !ServiceStartDate.isBefore(effectiveDate),
 				)
 			) {
 				return false;
 			}
 			if (
-				charges.some(({ ServiceStartDate }) => ServiceStartDate < effectiveDate)
+				charges.some(({ ServiceStartDate }) =>
+					ServiceStartDate.isBefore(effectiveDate),
+				)
 			) {
 				throw new PermanentError(
-					`Invoice ${id} has positive charges before and on or after ${effectiveDate}; cannot safely refund the whole invoice`,
+					`Invoice ${id} has positive charges before and on or after ${zuoraDateFormat(effectiveDate)}; cannot safely refund the whole invoice`,
 				);
 			}
 			return true;
@@ -55,8 +62,8 @@ export const settlementSnapshotSchema = z.array(
 		id: z.string(),
 		amount: z.number(),
 		balance: z.number(),
-		serviceStart: z.iso.date(),
-		status: z.enum(['Settled', 'Failed']),
+		serviceStart: dateOnlyCodec,
+		status: paymentSettlementStatusSchema.exclude(['Pending']),
 		payment: z.object({ id: z.string(), amount: z.number() }).optional(),
 	}),
 );
@@ -64,14 +71,14 @@ export const settlementSnapshotSchema = z.array(
 export type SettlementSnapshot = z.infer<typeof settlementSnapshotSchema>;
 
 export function planSettledRefund(
-	effectiveDate: string,
+	effectiveDate: Dayjs,
 	refundInvoiceIds: string[],
 	invoices: SettlementSnapshot,
 ): ReconciliationPlan {
 	if (
 		invoices.some(
 			({ status, serviceStart }) =>
-				status === 'Failed' && serviceStart < effectiveDate,
+				status === 'Failed' && serviceStart.isBefore(effectiveDate),
 		)
 	) {
 		throw new PermanentError(
@@ -79,7 +86,7 @@ export function planSettledRefund(
 		);
 	}
 	const affected = invoices.filter(
-		({ serviceStart }) => serviceStart >= effectiveDate,
+		({ serviceStart }) => !serviceStart.isBefore(effectiveDate),
 	);
 	if (
 		affected.length !== refundInvoiceIds.length ||
@@ -121,15 +128,15 @@ export function selectFailedPeriods(invoices: SettlementSnapshot) {
 			'Cannot determine a safe backdate: a later invoice was paid',
 		);
 	}
-	const effectiveDate = failed
-		.map(({ serviceStart }) => serviceStart)
-		.toSorted()[0];
-	if (effectiveDate === undefined) {
+	const earliestPeriod = minBy(failed, ({ serviceStart }) =>
+		serviceStart.valueOf(),
+	);
+	if (earliestPeriod === undefined) {
 		throw new PermanentError('Missing unpaid invoices for backdate');
 	}
 	assertFullyUnpaid(failed);
 	return {
-		effectiveDate,
+		unpaidPeriodStart: earliestPeriod.serviceStart,
 		invoiceIds: failed.map(({ id }) => id),
 	};
 }
@@ -147,10 +154,11 @@ function assertFullyUnpaid(
 export function serviceStart(
 	invoiceItems: SubscriptionInvoiceItem[],
 	invoiceId: string,
-): string {
-	return positiveInvoiceCharges(invoiceItems, invoiceId)
-		.map(({ ServiceStartDate }) => ServiceStartDate)
-		.sort()[0]!;
+): Dayjs {
+	return minBy(
+		positiveInvoiceCharges(invoiceItems, invoiceId),
+		({ ServiceStartDate }) => ServiceStartDate.valueOf(),
+	)!.ServiceStartDate;
 }
 
 function positiveInvoiceCharges(

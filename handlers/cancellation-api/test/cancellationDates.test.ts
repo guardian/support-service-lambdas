@@ -82,10 +82,9 @@ it.each([true, false])(
 		];
 		const post = jest
 			.spyOn(client, 'post')
-			.mockResolvedValueOnce({
-				done: true,
-				records: items,
-			})
+			.mockImplementationOnce((_path, _body, schema) =>
+				Promise.resolve(schema.parse({ done: true, records: items })),
+			)
 			.mockResolvedValueOnce({
 				done: true,
 				records: hasPostedInvoices
@@ -133,6 +132,8 @@ it.each([true, false])(
 			subscriptionInvoiceItems: items.map((item) => ({
 				...item,
 				ChargeAmount: item.ChargeAmount * 100,
+				ServiceStartDate: dayjs.utc(item.ServiceStartDate),
+				ServiceEndDate: dayjs.utc(item.ServiceEndDate),
 			})),
 			postedInvoices: hasPostedInvoices
 				? [
@@ -175,7 +176,9 @@ it('ignores zero-value and credit invoices when deciding payment failure and sel
 		],
 	};
 	expect(findUnpaidInvoiceId(summary, today)).toBe('unpaid');
-	expect(selectRefundInvoiceIds('2026-12-01', summary)).toEqual(['unpaid']);
+	expect(selectRefundInvoiceIds(dayjs('2026-12-01'), summary)).toEqual([
+		'unpaid',
+	]);
 });
 
 describe('Supporter Plus cancellation rule', () => {

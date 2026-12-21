@@ -18,7 +18,6 @@ import { cancelSubscription } from '@modules/zuora/orders/cancelSubscription';
 import type { AccountPaymentGateway } from '@modules/zuora/paymentMethodFromGateway';
 import { updateSubscription } from '@modules/zuora/subscription';
 import type { RatePlanCharge } from '@modules/zuora/types';
-import { zuoraDateFormat } from '@modules/zuora/utils';
 import type { ZuoraClient } from '@modules/zuora/zuoraClient';
 import type { CancellationServices } from '..';
 import { disableCancellationAutoPay } from '../cancellationAutoPay';
@@ -111,8 +110,8 @@ export async function cancelHandler(
 								subscriptionNumber,
 								accountNumber: subscription.accountNumber,
 								cancellationOrderNumber: orderNumber,
-								cancellationBillingDate: zuoraDateFormat(today),
-								cancellationEffectiveDate: zuoraDateFormat(effectiveDate),
+								cancellationBillingDate: today,
+								cancellationEffectiveDate: effectiveDate,
 								refundDue:
 									customerOutcome.type === 'immediate' &&
 									customerOutcome.willRefund,

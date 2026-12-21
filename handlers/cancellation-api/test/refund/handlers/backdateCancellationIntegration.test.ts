@@ -106,7 +106,7 @@ const backdate = (zuoraClient: ZuoraClient, sub: TestSubscription) =>
 		{
 			...sub,
 			invoiceIds: [sub.unpaidInvoiceId],
-			effectiveDate: sub.today.format('YYYY-MM-DD'),
+			unpaidPeriodStart: sub.today.startOf('day'),
 		},
 		dayjs(),
 	);
@@ -121,7 +121,7 @@ const expectCancelledOnWithReasons = async (
 	);
 	expect(cancellation).toMatchObject({
 		status: 'Cancelled',
-		subscriptionEndDate: sub.today.format('YYYY-MM-DD'),
+		subscriptionEndDate: sub.today.utc(true).startOf('day'),
 		...cancellationReasons,
 	});
 };
