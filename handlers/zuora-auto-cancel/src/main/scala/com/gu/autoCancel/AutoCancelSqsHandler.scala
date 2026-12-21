@@ -19,12 +19,13 @@ import play.api.libs.json.{Json, Reads}
 
 import java.time.LocalDate
 import scala.jdk.CollectionConverters._
-import scala.util.{Failure, Try}
+import scala.util.{Failure, Success, Try}
 
 /** Represents the message format from ApiGatewayToSqs */
 case class ApiGatewayToSqsMessage(
-    queryStringParameters: Map[String, String],
+    queryStringParameters: Option[Map[String, String]],
     body: String,
+    authenticatedByApiGateway: Option[Boolean],
 )
 
 object ApiGatewayToSqsMessage {
@@ -34,8 +35,7 @@ object ApiGatewayToSqsMessage {
 /** Processes auto-cancel requests from SQS. Triggered by an EventSourceMapping with maxConcurrency: 5 to avoid Zuora
   * rate limits.
   *
-  * Messages come from ApiGatewayToSqs which wraps the HTTP request in a JSON envelope with queryStringParameters
-  * (including apiToken) and body (the AutoCancelCallout JSON).
+  * Messages received during the cutover can also carry a legacy query token that still needs to be checked.
   */
 class AutoCancelSqsHandler(
     trustedConfig: => TrustedApiConfig,
@@ -59,8 +59,8 @@ class AutoCancelSqsHandler(
 
     val results = records.map(record =>
       for {
-        (callout, apiToken) <- parseRecord(record)
-        result <- Try(processCallout(callout, apiToken, requests))
+        callout <- parseRecord(record)
+        result <- Try(processCallout(callout, requests))
         _ <- result.toTry(())
       } yield (),
     )
@@ -74,25 +74,38 @@ class AutoCancelSqsHandler(
     logger.info(s"Successfully processed ${records.size} message(s)")
   }
 
-  private def parseRecord(record: SQSEvent.SQSMessage): Try[(AutoCancelCallout, String)] = {
-    val messageId = record.getMessageId
-    val rawBody = record.getBody
-    logger.info(s"$messageId: Message body: $rawBody")
-
+  private def parseRecord(record: SQSEvent.SQSMessage): Try[AutoCancelCallout] = {
+    logger.info(s"Processing auto-cancel message ${record.getMessageId}")
     for {
-      originalApiGatewayEvent <- Try(Json.parse(rawBody).as[ApiGatewayToSqsMessage])
-      apiToken <- originalApiGatewayEvent.queryStringParameters
-        .get("apiToken")
-        .toRight(new RuntimeException("no apiToken header, untrusted content"))
-        .toTry
-      httpRequestBody = originalApiGatewayEvent.body
-      zuoraCalloutRecord <- Try(Json.parse(httpRequestBody).as[AutoCancelCallout])
+      message <- Try(Json.parse(record.getBody).as[ApiGatewayToSqsMessage])
+      _ <- authenticate(message)
+      callout <- Try(Json.parse(message.body).as[AutoCancelCallout])
       _ = logger.info(
-        s"Processing auto-cancel for account: ${zuoraCalloutRecord.accountId}, invoice: ${zuoraCalloutRecord.invoiceId}",
+        s"Auto-cancel message ${record.getMessageId} for account ${callout.accountId}, invoice ${callout.invoiceId}",
       )
-    } yield (zuoraCalloutRecord, apiToken)
-
+    } yield callout
   }
+
+  private def authenticate(message: ApiGatewayToSqsMessage): Try[Unit] =
+    message.authenticatedByApiGateway match {
+      case Some(true) =>
+        logger.info("Authenticated auto-cancel message via API Gateway")
+        Success(())
+      case Some(false) => Failure(new RuntimeException("API Gateway did not authenticate the auto-cancel message"))
+      case None =>
+        for {
+          token <- message.queryStringParameters
+            .flatMap(_.get("apiToken"))
+            .filter(_.nonEmpty)
+            .toRight(new RuntimeException("Missing legacy auto-cancel token"))
+            .toTry
+          _ <- Auth
+            .credentialsAreValid(trustedApiConfig, Auth.RequestAuth(Some(token)))
+            .toApiGatewayContinueProcessing(unauthorized)
+            .withLogging("authentication")
+            .toTry(())
+        } yield ()
+    }
 
   def this() = this(
     LoadConfigModule(RawEffects.stage, GetFromS3.fetchString).load[TrustedApiConfig].fold(throw _, identity),
@@ -114,12 +127,11 @@ class AutoCancelSqsHandler(
 
   private def processCallout(
       callout: AutoCancelCallout,
-      apiToken: String,
       authenticatedRequests: => ApiGatewayOp[Requests],
   ): ApiGatewayOp[Unit] = {
     val processingDate = dateProvider.today
     for {
-      autoCancelRequests <- check(callout, apiToken, processingDate, authenticatedRequests)
+      autoCancelRequests <- check(callout, processingDate, authenticatedRequests)
       requests <- authenticatedRequests
       cancellations <- AutoCancel(requests)(autoCancelRequests, callout.invoiceId, processingDate)
         .toApiGatewayOp("AutoCancel failed")
@@ -132,15 +144,10 @@ class AutoCancelSqsHandler(
 
   private def check(
       callout: AutoCancelCallout,
-      apiToken: String,
       processingDate: LocalDate,
       authenticatedRequests: => ApiGatewayOp[Requests],
   ): ApiGatewayOp[List[AutoCancel.AutoCancelRequest]] =
     for {
-      _ <- Auth
-        .credentialsAreValid(trustedApiConfig, Auth.RequestAuth(Some(apiToken)))
-        .toApiGatewayContinueProcessing(unauthorized)
-        .withLogging("authentication")
       _ <- AutoCancelInputFilter(callout).withLogging("filter on auto pay")
       requests <- authenticatedRequests
       autoCancelRequests <- AutoCancelDataCollectionFilter(requests)(callout, processingDate).withLogging(

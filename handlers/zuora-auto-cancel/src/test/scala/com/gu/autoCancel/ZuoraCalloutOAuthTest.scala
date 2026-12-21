@@ -238,17 +238,23 @@ class ZuoraCalloutOAuthTest extends AnyFlatSpec with Matchers with EitherValues 
       apiToken: String = "test-token",
       count: Int,
   ): SQSEvent = {
+    val message = Json.obj(
+      "pathParameters" -> Json.obj(),
+      "headers" -> Json.obj("Content-Type" -> "application/json"),
+      "queryStringParameters" -> Json.obj("apiToken" -> apiToken),
+      "body" -> Json.stringify(Json.toJson(value)(Json.writes[AutoCancelCallout])),
+      "httpMethod" -> "POST",
+      "path" -> "/",
+      "mappingSource" -> "SrCDK",
+    )
+    sqsEvent(Json.stringify(message), count)
+  }
+
+  private def sqsEvent(body: String, count: Int = 1): SQSEvent = {
     val records = (1 to count).map { index =>
       val record = new SQSEvent.SQSMessage()
       record.setMessageId(s"message-$index")
-      record.setBody(
-        Json.stringify(
-          Json.obj(
-            "queryStringParameters" -> Json.obj("apiToken" -> apiToken),
-            "body" -> Json.stringify(Json.toJson(value)(Json.writes[AutoCancelCallout])),
-          ),
-        ),
-      )
+      record.setBody(body)
       record
     }
     val sqsEvent = new SQSEvent()
@@ -340,6 +346,70 @@ class ZuoraCalloutOAuthTest extends AnyFlatSpec with Matchers with EitherValues 
     api.tokenRequests shouldBe 0
     api.tokenProviderBuilds shouldBe 0
     api.apiRequests shouldBe empty
+  }
+
+  it should "process an authenticated gateway callout without loading the legacy token configuration" in {
+    val api = new Api
+    val message = Json.obj(
+      "authenticatedByApiGateway" -> true,
+      "body" -> Json.stringify(Json.toJson(callout)(Json.writes[AutoCancelCallout])),
+    )
+
+    api.handler.handleRequest(sqsEvent(Json.stringify(message)), context)
+
+    api.trustedConfigLoads shouldBe 0
+    api.emails should have size 1
+    api.publishedEvents should have size 1
+  }
+
+  List(
+    "without credentials" -> Json.obj(),
+    "with an empty legacy token" -> Json.obj("queryStringParameters" -> Json.obj("apiToken" -> "")),
+  ).foreach { case (description, envelope) =>
+    it should s"reject a callout envelope $description" in {
+      val api = new Api
+      val message = envelope ++ Json.obj("body" -> Json.stringify(Json.toJson(callout)(Json.writes[AutoCancelCallout])))
+
+      val error = intercept[RuntimeException] {
+        api.handler.handleRequest(sqsEvent(Json.stringify(message)), context)
+      }
+
+      error.getMessage should include("Missing legacy auto-cancel token")
+      api.trustedConfigLoads shouldBe 0
+      api.tokenRequests shouldBe 0
+      api.apiRequests shouldBe empty
+      api.emails shouldBe empty
+    }
+  }
+
+  it should "reject a negative gateway authentication marker even with a legacy token" in {
+    val api = new Api
+    val message = Json.obj(
+      "authenticatedByApiGateway" -> false,
+      "queryStringParameters" -> Json.obj("apiToken" -> "test-token"),
+      "body" -> Json.stringify(Json.toJson(callout)(Json.writes[AutoCancelCallout])),
+    )
+
+    val error = intercept[RuntimeException] {
+      api.handler.handleRequest(sqsEvent(Json.stringify(message)), context)
+    }
+
+    error.getMessage should include("API Gateway did not authenticate the auto-cancel message")
+    api.trustedConfigLoads shouldBe 0
+    api.apiRequests shouldBe empty
+  }
+
+  it should "accept an AutoPay-disabled gateway callout without contacting Zuora" in {
+    val api = new Api
+    val calloutBody = Json.toJson(callout.copy(autoPay = "false"))(Json.writes[AutoCancelCallout])
+    val message = Json.obj("authenticatedByApiGateway" -> true, "body" -> Json.stringify(calloutBody))
+
+    api.handler.handleRequest(sqsEvent(Json.stringify(message)), context)
+
+    api.trustedConfigLoads shouldBe 0
+    api.tokenRequests shouldBe 0
+    api.apiRequests shouldBe empty
+    api.emails shouldBe empty
   }
 
   it should "leave the client unevaluated for rejected records and initialise it once for a later valid record in the batch" in {

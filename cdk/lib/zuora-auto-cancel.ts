@@ -71,6 +71,7 @@ export class ZuoraAutoCancel extends SrStack {
 		new ApiGatewayToSqs(this, 'ApiGatewayToSqs', {
 			queue: lambda.inputQueue,
 			monitoring: { errorImpact },
+			apiKeyCallout: { path: '/callout', legacyRootQueryToken: 'apiToken' },
 		});
 	}
 }
