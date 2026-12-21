@@ -37,7 +37,9 @@ const today = dayjs('2026-11-19');
 describe('backdateCancellation', () => {
 	beforeEach(() => {
 		jest.resetAllMocks();
-		jest.mocked(generateAndPostNegativeInvoice).mockResolvedValue('credit');
+		jest
+			.mocked(generateAndPostNegativeInvoice)
+			.mockResolvedValue({ type: 'credit', invoiceId: 'credit' });
 		jest.mocked(getSubscriptionInvoiceItems).mockResolvedValue([]);
 		jest.mocked(getUnpaidInvoiceIds).mockResolvedValue([]);
 	});
@@ -222,6 +224,28 @@ describe('backdateCancellation', () => {
 			subscriptionNumber: 'A-S00123456',
 			targetDate: dayjs('2026-10-01'),
 			today,
+			cancellationEffectiveDate: dayjs('2026-09-25'),
+		});
+	});
+
+	it('requires a credit for the unpaid invoice even when generation reports nothing to refund', async () => {
+		jest.mocked(orderExists).mockResolvedValue(false);
+		jest.mocked(getSubscriptionCancellation).mockResolvedValue({
+			status: 'Cancelled',
+			subscriptionEndDate: dayjs('2026-10-01'),
+		});
+		jest
+			.mocked(generateAndPostNegativeInvoice)
+			.mockResolvedValue({ type: 'nothingToRefund' });
+
+		await expect(
+			backdateCancellation(zuoraClient, input, today),
+		).rejects.toThrow('No cancellation credit found for unpaid invoices');
+		expect(generateAndPostNegativeInvoice).toHaveBeenCalledWith(zuoraClient, {
+			subscriptionNumber: input.subscriptionNumber,
+			targetDate: input.unpaidPeriodStart,
+			today,
+			cancellationEffectiveDate: input.unpaidPeriodStart,
 		});
 	});
 });
