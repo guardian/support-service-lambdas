@@ -20,6 +20,8 @@ export type SrSqsLambdaProps = SrLambdaProps & {
 	 * do we want to disable standard SrCDK alarm or override any properties?
 	 */
 	monitoring: SrMonitoring;
+	/** Only the input queue can designate this queue as its dead-letter queue. */
+	dedicatedDeadLetterQueue?: boolean;
 	/**
 	 * The number of times a message can be unsuccessfully dequeued before being moved to the dead-letter queue.
 	 */
@@ -65,6 +67,11 @@ export class SrSqsLambda extends SrLambda implements Construct {
 
 		super(scope, id, finalProps);
 
+		const queueName = getNameWithStage(
+			scope,
+			props.queueNameSuffix ?? props.nameSuffix,
+			'queue',
+		);
 		const dlqName =
 			props.legacyQueueIds?.dlqNameOverride ??
 			getNameWithStage(scope, props.queueNameSuffix ?? props.nameSuffix, 'dlq');
@@ -74,14 +81,21 @@ export class SrSqsLambda extends SrLambda implements Construct {
 			{
 				queueName: dlqName,
 				retentionPeriod: Duration.days(14),
+				...(props.dedicatedDeadLetterQueue && {
+					redriveAllowPolicy: {
+						sourceQueues: [
+							// Use the queue name to avoid a dependency cycle with the DLQ.
+							Queue.fromQueueArn(
+								this,
+								'DeadLetterSource',
+								scope.formatArn({ service: 'sqs', resource: queueName }),
+							),
+						],
+					},
+				}),
 			},
 		);
 
-		const queueName = getNameWithStage(
-			scope,
-			props.queueNameSuffix ?? props.nameSuffix,
-			'queue',
-		);
 		this.inputQueue = new Queue(scope, props.legacyQueueIds?.queue ?? 'Queue', {
 			queueName,
 			deadLetterQueue: {

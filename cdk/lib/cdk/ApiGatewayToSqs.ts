@@ -7,6 +7,7 @@ import {
 import {
 	AnyPrincipal,
 	Effect,
+	type IRole,
 	PolicyStatement,
 	Role,
 	ServicePrincipal,
@@ -30,7 +31,11 @@ type ApiGatewayToSqsProps = {
 	 * of it here or add a public facing fastly enabled domain.
 	 */
 	srRestDomainProps?: SrRestDomainProps;
-	apiKeyCallout?: { path: string; legacyRootQueryToken?: string };
+	apiKeyCallout?: {
+		path: string;
+		legacyRootQueryToken?: string;
+		redriveRole: IRole;
+	};
 };
 
 function iterateParam(targetName: string, sourceName: string) {
@@ -129,7 +134,7 @@ export class ApiGatewayToSqs extends Construct {
 			'Action=SendMessage&MessageBody=$util.urlEncode($json)',
 		].join('\n');
 		if (apiKeyCallout) {
-			// Only the integration can send directly. Preserve SQS-managed DLQ redrive.
+			const { path, legacyRootQueryToken, redriveRole } = apiKeyCallout;
 			props.queue.addToResourcePolicy(
 				new PolicyStatement({
 					effect: Effect.DENY,
@@ -137,14 +142,26 @@ export class ApiGatewayToSqs extends Construct {
 					actions: ['sqs:SendMessage'],
 					resources: [props.queue.queueArn],
 					conditions: {
-						ArnNotEquals: { 'aws:PrincipalArn': apiRole.roleArn },
+						ArnNotEquals: {
+							'aws:PrincipalArn': [apiRole.roleArn, redriveRole.roleArn],
+						},
+					},
+				}),
+			);
+			props.queue.addToResourcePolicy(
+				new PolicyStatement({
+					effect: Effect.DENY,
+					principals: [new AnyPrincipal()],
+					actions: ['sqs:SendMessage'],
+					resources: [props.queue.queueArn],
+					conditions: {
+						ArnEquals: { 'aws:PrincipalArn': redriveRole.roleArn },
 						StringNotEqualsIfExists: {
 							'aws:CalledViaLast': 'sqs.amazonaws.com',
 						},
 					},
 				}),
 			);
-			const { path, legacyRootQueryToken } = apiKeyCallout;
 			if (!path.startsWith('/') || path === '/') {
 				throw new Error(
 					'The API key callout path must start with / and cannot be the root path',

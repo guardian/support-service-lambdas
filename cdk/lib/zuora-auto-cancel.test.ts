@@ -77,6 +77,46 @@ describe('The zuora-auto-cancel stack', () => {
 			const queue = template.getResourceId('AWS::SQS::Queue', {
 				Properties: { QueueName: `zuora-auto-cancel-queue-${stage}` },
 			});
+			const sourceQueueArns = new Capture();
+			const deadLetterQueue = template.getResourceId('AWS::SQS::Queue', {
+				Properties: {
+					QueueName: `zuora-auto-cancel-dlq-${stage}`,
+					RedriveAllowPolicy: {
+						redrivePermission: 'byQueue',
+						sourceQueueArns,
+					},
+				},
+			});
+			expect(sourceQueueArns.asArray()).toHaveLength(1);
+			expect(JSON.stringify(sourceQueueArns.asArray()[0])).toContain(
+				`:zuora-auto-cancel-queue-${stage}`,
+			);
+			const redriveRole = template.getResourceId('AWS::IAM::Role', {
+				Properties: { RoleName: `zuora-auto-cancel-redrive-${stage}` },
+			});
+			const redriveRoleArn = { 'Fn::GetAtt': [redriveRole, 'Arn'] };
+			const queueArn = { 'Fn::GetAtt': [queue, 'Arn'] };
+			const deadLetterQueueArn = { 'Fn::GetAtt': [deadLetterQueue, 'Arn'] };
+			template.hasResourceProperties('AWS::IAM::Policy', {
+				Roles: [{ Ref: redriveRole }],
+				PolicyDocument: {
+					Statement: Match.exact([
+						{
+							Action: [
+								'sqs:StartMessageMoveTask',
+								'sqs:ListMessageMoveTasks',
+								'sqs:CancelMessageMoveTask',
+								'sqs:ReceiveMessage',
+								'sqs:DeleteMessage',
+								'sqs:GetQueueAttributes',
+							],
+							Effect: 'Allow',
+							Resource: deadLetterQueueArn,
+						},
+						{ Action: 'sqs:SendMessage', Effect: 'Allow', Resource: queueArn },
+					]),
+				},
+			});
 			template.hasResourceProperties('AWS::SQS::QueuePolicy', {
 				Queues: [{ Ref: queue }],
 				PolicyDocument: {
@@ -85,12 +125,50 @@ describe('The zuora-auto-cancel stack', () => {
 							Action: 'sqs:SendMessage',
 							Effect: 'Deny',
 							Principal: { AWS: '*' },
-							Resource: { 'Fn::GetAtt': [queue, 'Arn'] },
+							Resource: queueArn,
 							Condition: {
-								ArnNotEquals: { 'aws:PrincipalArn': credentials.asObject() },
+								ArnNotEquals: {
+									'aws:PrincipalArn': [credentials.asObject(), redriveRoleArn],
+								},
+							},
+						},
+						{
+							Action: 'sqs:SendMessage',
+							Effect: 'Deny',
+							Principal: { AWS: '*' },
+							Resource: queueArn,
+							Condition: {
+								ArnEquals: { 'aws:PrincipalArn': redriveRoleArn },
 								StringNotEqualsIfExists: {
 									'aws:CalledViaLast': 'sqs.amazonaws.com',
 								},
+							},
+						},
+					],
+				},
+			});
+			template.hasResourceProperties('AWS::SQS::QueuePolicy', {
+				Queues: [{ Ref: deadLetterQueue }],
+				PolicyDocument: {
+					Statement: [
+						{
+							Action: 'sqs:SendMessage',
+							Effect: 'Deny',
+							Principal: { AWS: '*' },
+							Resource: deadLetterQueueArn,
+							Condition: {
+								StringNotEqualsIfExists: {
+									'aws:PrincipalServiceName': 'sqs.amazonaws.com',
+								},
+							},
+						},
+						{
+							Action: ['sqs:StartMessageMoveTask', 'sqs:CancelMessageMoveTask'],
+							Effect: 'Deny',
+							Principal: { AWS: '*' },
+							Resource: deadLetterQueueArn,
+							Condition: {
+								ArnNotEquals: { 'aws:PrincipalArn': redriveRoleArn },
 							},
 						},
 					],
