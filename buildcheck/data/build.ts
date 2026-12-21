@@ -1138,6 +1138,27 @@ const emailReminders: HandlerDefinition = {
 	],
 };
 
+const guardianRulebook: HandlerDefinition = {
+	name: 'guardian-rulebook',
+	dependencies: {
+		...dep['@aws-sdk/client-cloudwatch'],
+		...dep['@aws-sdk/client-s3'],
+		...dep.zod,
+	},
+	devDependencies: {
+		...devDeps.tsx,
+	},
+	extraScripts: {
+		'generate-sql': 'tsx src/generateSql.ts',
+	},
+	moduleDependencies: [
+		moduleAws,
+		moduleBigquery,
+		moduleLogger,
+		moduleProductCatalog,
+	],
+};
+
 // MARKER new-lambda: buildcheck-const
 
 export const build: BuildDefinition = {
@@ -1182,6 +1203,7 @@ export const build: BuildDefinition = {
 		cancellationApi,
 		slotSpend,
 		emailReminders,
+		guardianRulebook,
 		// MARKER new-lambda: buildcheck-reference
 	],
 
