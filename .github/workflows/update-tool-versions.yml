@@ -55,6 +55,7 @@ jobs:
           bash .github/scripts/publishToolVersions.test.sh
 
       - name: Select latest matching tool versions
+        shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -90,3 +91,11 @@ jobs:
             fi
             cat "$RUNNER_TEMP/toolchainVersions.md"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  notify-failure:
+    needs: update
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    permissions: {}
+    uses: ./.github/workflows/notify-sr-devs.yml
+    secrets:
+      SR_DEVS_WEBHOOK_URL: ${{ secrets.SR_DEVS_WEBHOOK_URL }}

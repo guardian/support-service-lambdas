@@ -79,7 +79,7 @@ An obsolete PR is closed when its target branch already has the selected version
 ## How to rotate the token
 
 This isn't a proper bot (yet), it currently uses a personal access token. The original token expires
-after one year, then the workflow will start failing silently.
+after one year. A scheduled run that fails because of the expired token sends a Google Chat alert.
 
 The `TOOLCHAIN_UPDATE_TOKEN` Actions secret holds the token scoped to this repository
 with **Contents: Read and write** and **Pull requests: Read and write**.
@@ -99,13 +99,13 @@ Check **Actions > Update tool versions** for a recent successful weekly run. Its
 no updates, an existing update branch, newly pushed updates, and a closed obsolete PR. No new PR alone
 does not mean the updater has stopped working.
 
-**There is no team alert or watchdog configured.** Failures appear as red workflow runs; personal
-notifications depend on GitHub settings. If scheduled runs stop altogether, there may be no failed
-run to notice. Someone must check the run history periodically.
+Failed scheduled runs send the SR Devs Google Chat space a link to the failed run. Manual runs don't
+send alerts. Both dependency updaters share the `SR_DEVS_WEBHOOK_URL` Actions secret; see the
+[setup and testing instructions](updateBuildcheckDependencies.md#google-chat-failure-alerts).
+There is no watchdog for missed runs: if the schedule stops firing, check the run history.
 
 ## Future work
 
 - Use a proper bot rather than a time limited access token.
-- notifications on failures
 - Work out if global pnpm registration and Corepack
   provisioning are still needed.
