@@ -19,7 +19,7 @@
   "NOTICE1": "MANAGED FILE: to push changes see buildcheck/README.md - template: buildcheck/data/templates/handler/package.json.ts",
   "NOTICE2": "all dependencies are defined in buildcheck/data/build.ts",
   "dependencies": {
-    "@aws-sdk/client-dynamodb": "3.1187.0",
+    "@aws-sdk/client-dynamodb": "3.1189.0",
     "zod": "4.6.7",
     "dayjs": "1.11.23",
     "aws": "workspace:*",
@@ -27,9 +27,9 @@
     "supporter-product-data": "workspace:*"
   },
   "devDependencies": {
-    "@types/aws-lambda": "8.10.164",
+    "@types/aws-lambda": "8.10.165",
     "csv-parse": "5.6.0",
-    "tsx": "4.23.15",
+    "tsx": "4.23.16",
     "tsconfig-paths": "4.2.0"
   }
 }

@@ -28,7 +28,7 @@
     "zuora": "workspace:*"
   },
   "devDependencies": {
-    "@types/aws-lambda": "8.10.164",
+    "@types/aws-lambda": "8.10.165",
     "@types/aws-sdk": "^2.7.4"
   }
 }

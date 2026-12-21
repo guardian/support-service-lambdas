@@ -4,15 +4,15 @@ import {
 	withVersion,
 } from '../src/util/dependencyMapper';
 
-const awsClientVersion = '3.1187.0';
+const awsClientVersion = '3.1189.0';
 
 // these are predefined existing or recommended dependencies for use in your lambdas
 export const dep = separateDepRecords({
 	// base libraries for general use
 	dayjs: '1.11.23',
 	nanoid: '3.3.20',
-	hono: '4.13.24',
-	'@hono/aws-lambda': '1.0.2',
+	hono: '4.13.27',
+	'@hono/aws-lambda': '1.0.3',
 	'@hono/zod-openapi': '1.6.4',
 	// parsers
 	zod: '4.6.7',
@@ -26,7 +26,7 @@ export const dep = separateDepRecords({
 	'@google-cloud/bigquery': '7.9.4',
 	stripe: '18.5.0',
 	'@aws-sdk/util-dynamodb': '3.996.10',
-	'@aws-sdk/credential-provider-node': '3.972.101',
+	'@aws-sdk/credential-provider-node': '3.972.102',
 	...awsClients([
 		'client-api-gateway',
 		'client-cloudformation',
@@ -52,10 +52,10 @@ export const dep = separateDepRecords({
 export const devDeps = separateDepRecords({
 	// types
 	'@types/stripe': '8.0.417',
-	'@types/aws-lambda': '8.10.164',
+	'@types/aws-lambda': '8.10.165',
 	'@smithy/types': '4.21.0',
 	// dev - for running locally
-	tsx: '4.23.15',
+	tsx: '4.23.16',
 	'@hono/node-server': '2.1.11',
 	'tsconfig-paths': '4.2.0',
 	// for testing/mocking
@@ -64,7 +64,7 @@ export const devDeps = separateDepRecords({
 	'fetch-mock': '11.1.5',
 	// linting
 	'eslint-plugin-sort-keys-fix': '1.1.2',
-	'@redocly/cli': '2.89.0',
+	'@redocly/cli': '2.91.0',
 });
 
 // do not use, migrate away

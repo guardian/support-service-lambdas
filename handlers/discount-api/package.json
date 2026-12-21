@@ -26,6 +26,6 @@
     "zuora-catalog": "workspace:*"
   },
   "devDependencies": {
-    "@types/aws-lambda": "8.10.164"
+    "@types/aws-lambda": "8.10.165"
   }
 }
