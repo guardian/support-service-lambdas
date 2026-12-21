@@ -27,7 +27,7 @@
     "internationalisation": "workspace:*"
   },
   "devDependencies": {
-    "@types/aws-lambda": "8.10.164",
-    "@redocly/cli": "2.89.0"
+    "@types/aws-lambda": "8.10.165",
+    "@redocly/cli": "2.91.0"
   }
 }

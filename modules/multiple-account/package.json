@@ -17,7 +17,7 @@
     "supporter-product-data": "workspace:*"
   },
   "devDependencies": {
-    "@aws-sdk/client-dynamodb": "3.1187.0",
+    "@aws-sdk/client-dynamodb": "3.1189.0",
     "@aws-sdk/util-dynamodb": "3.996.10",
     "dayjs": "1.11.23",
     "zod": "4.6.7"

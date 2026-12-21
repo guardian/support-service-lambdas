@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "dayjs": "1.11.23",
-    "tsx": "4.23.15",
+    "tsx": "4.23.16",
     "tsconfig-paths": "4.2.0"
   }
 }
