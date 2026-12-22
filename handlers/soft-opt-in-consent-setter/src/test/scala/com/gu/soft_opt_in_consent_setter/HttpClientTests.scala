@@ -1,10 +1,12 @@
 package com.gu.soft_opt_in_consent_setter
 
+import com.gu.salesforce.{SFAuthConfig, SalesforceClientCredentials}
+import com.gu.soft_opt_in_consent_setter.models.SalesforceCredentials
 import com.sun.net.httpserver.HttpServer
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
-import java.net.InetSocketAddress
+import java.net.{InetSocketAddress, URLDecoder}
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicReference
 
@@ -69,13 +71,13 @@ class HttpClientTests extends AnyFlatSpec with Matchers {
     } finally server.stop(0)
   }
 
-  "HttpClient.postForm" should "send form-encoded data" in {
+  "SalesforceConnector" should "send the form fields required by each authentication flow" in {
     val receivedMethod = new AtomicReference[String]()
     val receivedBody = new AtomicReference[String]()
     val receivedContentType = new AtomicReference[String]()
     val server = HttpServer.create(new InetSocketAddress("localhost", 0), 0)
     server.createContext(
-      "/token",
+      "/services/oauth2/token",
       exchange => {
         receivedMethod.set(exchange.getRequestMethod)
         receivedBody.set(new String(exchange.getRequestBody.readAllBytes(), StandardCharsets.UTF_8))
@@ -89,15 +91,39 @@ class HttpClientTests extends AnyFlatSpec with Matchers {
     server.start()
 
     try {
-      val response = HttpClient.postForm(
-        s"http://localhost:${server.getAddress.getPort}/token",
-        Seq("grant_type" -> "password", "username" -> "user@example.com"),
+      val authUrl = s"http://localhost:${server.getAddress.getPort}"
+      val clientCredentials = SalesforceCredentials.ClientCredentials(
+        SalesforceClientCredentials(authUrl, "test-client", "test-secret"),
       )
+      val legacyCredentials = SalesforceCredentials.UsernamePassword(
+        SFAuthConfig(authUrl, "test-client", "test-secret", "user@example.com", "test-password", "test-token"),
+      )
+      def sentFields = receivedBody
+        .get()
+        .split("&")
+        .map { entry =>
+          val pair = entry.split("=", 2)
+          pair(0) -> URLDecoder.decode(pair(1), StandardCharsets.UTF_8)
+        }
+        .toMap
 
-      response shouldBe Right(HttpResponse("{}", 200))
+      SalesforceConnector.sendAuthReq(clientCredentials) shouldBe Right(HttpResponse("{}", 200))
       receivedMethod.get() shouldBe "POST"
-      receivedBody.get() shouldBe "grant_type=password&username=user%40example.com"
+      sentFields shouldBe Map(
+        "grant_type" -> "client_credentials",
+        "client_id" -> "test-client",
+        "client_secret" -> "test-secret",
+      )
       receivedContentType.get() should startWith("application/x-www-form-urlencoded")
+
+      SalesforceConnector.sendAuthReq(legacyCredentials) shouldBe Right(HttpResponse("{}", 200))
+      sentFields shouldBe Map(
+        "grant_type" -> "password",
+        "client_id" -> "test-client",
+        "client_secret" -> "test-secret",
+        "username" -> "user@example.com",
+        "password" -> "test-passwordtest-token",
+      )
     } finally server.stop(0)
   }
 }

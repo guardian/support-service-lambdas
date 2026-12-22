@@ -70,6 +70,25 @@ export class SoftOptInConsentSetter extends GuStack {
 		});
 
 		// Shared Policies
+		const legacyCodeSalesforceApp =
+			'CODE/Salesforce/ConnectedApp/AwsConnectorSandbox-jaCgRl';
+		const legacyCodeSalesforceUser =
+			'CODE/Salesforce/User/SoftOptInConsentSetterAPIUser-KjHQBG';
+		// CloudFormation updates the roles before Riff-Raff replaces the Lambda JAR.
+		const salesforceSecrets =
+			this.stage === 'CODE'
+				? [
+						legacyCodeSalesforceApp,
+						legacyCodeSalesforceUser,
+						'CODE/Salesforce/ConnectedApp/SoftOptInConsentSetter-??????',
+					]
+				: [
+						legacyCodeSalesforceApp,
+						'PROD/Salesforce/ConnectedApp/TouchpointUpdate-lolLqP',
+						legacyCodeSalesforceUser,
+						'PROD/Salesforce/User/SoftOptInConsentSetterAPIUser-EonJb0',
+					];
+
 		const sharedPolicies: PolicyStatement[] = [
 			new PolicyStatement({
 				actions: ['cloudwatch:PutMetricData'],
@@ -96,10 +115,7 @@ export class SoftOptInConsentSetter extends GuStack {
 					'secretsmanager:GetSecretValue',
 				],
 				resources: [
-					'CODE/Salesforce/ConnectedApp/AwsConnectorSandbox-jaCgRl',
-					'PROD/Salesforce/ConnectedApp/TouchpointUpdate-lolLqP',
-					'CODE/Salesforce/User/SoftOptInConsentSetterAPIUser-KjHQBG',
-					'PROD/Salesforce/User/SoftOptInConsentSetterAPIUser-EonJb0',
+					...salesforceSecrets,
 					'CODE/Identity/SoftOptInConsentAPI-n7Elrb',
 					'PROD/Identity/SoftOptInConsentAPI-sJJo2s',
 					'CODE/MobilePurchasesAPI/User/GetSubscriptions-iCUzGN',

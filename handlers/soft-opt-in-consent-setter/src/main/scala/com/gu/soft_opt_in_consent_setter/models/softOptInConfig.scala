@@ -1,9 +1,7 @@
 package com.gu.soft_opt_in_consent_setter.models
 
-import com.gu.salesforce.SFAuthConfig
-
 case class SoftOptInConfig(
-    sfConfig: SFAuthConfig,
+    sfConfig: SalesforceCredentials,
     sfApiVersion: String,
     identityConfig: IdentityConfig,
     mpapiConfig: MpapiConfig,
@@ -20,20 +18,12 @@ object SoftOptInConfig {
     (for {
       stage <- maybeStage.toRight("stage is missing")
       secrets <- Secrets(stage)
-      salesforceConnectedAppSecrets <- secrets.getSalesforceConnectedAppSecrets
-      salesforceUserSecrets <- secrets.getSalesforceUserSecrets
+      salesforceCredentials <- SalesforceCredentials.load(stage, secrets)
       identitySoftOptInConsentAPISecrets <- secrets.getIdentitySoftOptInConsentAPISecrets
       mobilePurchasesAPIUserGetSubscriptionsSecrets <- secrets.getMobilePurchasesAPIUserGetSubscriptionsSecrets
       sfApiVersion <- maybeSfApiVersion.toRight("sfApiVersion is missing")
     } yield SoftOptInConfig(
-      SFAuthConfig(
-        salesforceConnectedAppSecrets.authUrl,
-        salesforceConnectedAppSecrets.clientId,
-        salesforceConnectedAppSecrets.clientSecret,
-        salesforceUserSecrets.sfUsername,
-        salesforceUserSecrets.sfPassword,
-        salesforceUserSecrets.sfToken,
-      ),
+      salesforceCredentials,
       sfApiVersion,
       IdentityConfig(
         identitySoftOptInConsentAPISecrets.identityUrl,

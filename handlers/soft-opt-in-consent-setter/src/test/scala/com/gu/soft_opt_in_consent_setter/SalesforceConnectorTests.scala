@@ -37,7 +37,7 @@ class SalesforceConnectorTests extends AnyFlatSpec with should.Matchers with Eit
 
     result.isLeft shouldBe true
     result.left.value shouldBe a[SoftOptInError]
-    result.left.value.getMessage shouldBe "SalesforceConnector: Could not decode SfAuthDetails: ParsingFailure: expected json value got 'unexpe...' (line 1, column 1). String to decode: unexpected body"
+    result.left.value.getMessage shouldBe "SalesforceConnector: Could not decode Salesforce authentication response (HTTP 200)"
   }
 
   // handleQueryResp success cases

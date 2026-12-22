@@ -1,9 +1,10 @@
 package com.gu.soft_opt_in_consent_setter
 
-import com.gu.salesforce.{SFAuthConfig, SalesforceAuth}
+import com.gu.salesforce.SalesforceAuth
 import com.gu.soft_opt_in_consent_setter.models.{
   SFAssociatedSubRecord,
   SFAssociatedSubResponse,
+  SalesforceCredentials,
   SFCompositeResponse,
   SFResponse,
   SFSubRecordResponse,
@@ -110,37 +111,47 @@ class SalesforceConnector(sfAuthDetails: SalesforceAuth, sfApiVersion: String) e
 }
 
 object SalesforceConnector {
-  def apply(sfConfig: SFAuthConfig, sfApiVersion: String): Either[SoftOptInError, SalesforceConnector] = {
+  def apply(sfConfig: SalesforceCredentials, sfApiVersion: String): Either[SoftOptInError, SalesforceConnector] = {
     auth(sfConfig)
       .map(new SalesforceConnector(_, sfApiVersion))
   }
 
-  def auth(sfConfig: SFAuthConfig): Either[SoftOptInError, SalesforceAuth] = {
+  def auth(sfConfig: SalesforceCredentials): Either[SoftOptInError, SalesforceAuth] = {
     handleAuthResp(
       sendAuthReq(sfConfig),
     )
   }
 
-  def sendAuthReq(sfConfig: SFAuthConfig): Either[Throwable, HttpResponse] =
-    HttpClient.postForm(
-      s"${sfConfig.url}/services/oauth2/token",
-      Seq(
-        "grant_type" -> "password",
-        "client_id" -> sfConfig.client_id,
-        "client_secret" -> sfConfig.client_secret,
-        "username" -> sfConfig.username,
-        "password" -> s"${sfConfig.password}${sfConfig.token}",
-      ),
-    )
+  private[soft_opt_in_consent_setter] def sendAuthReq(
+      credentials: SalesforceCredentials,
+  ): Either[Throwable, HttpResponse] = {
+    val (authUrl, form) = credentials match {
+      case SalesforceCredentials.ClientCredentials(config) =>
+        config.authUrl -> Seq(
+          "grant_type" -> "client_credentials",
+          "client_id" -> config.clientId,
+          "client_secret" -> config.clientSecret,
+        )
+      case SalesforceCredentials.UsernamePassword(config) =>
+        config.url -> Seq(
+          "grant_type" -> "password",
+          "client_id" -> config.client_id,
+          "client_secret" -> config.client_secret,
+          "username" -> config.username,
+          "password" -> s"${config.password}${config.token}",
+        )
+    }
+    HttpClient.postForm(s"${authUrl.stripSuffix("/")}/services/oauth2/token", form)
+  }
 
   def handleAuthResp(response: Either[Throwable, HttpResponse]): Either[SoftOptInError, SalesforceAuth] = {
     response.left
       .map(i => SoftOptInError(s"SalesforceConnector: Salesforce authentication failed: $i", i))
       .flatMap { result =>
         decode[SalesforceAuth](result.body)(deriveDecoder[SalesforceAuth]).left
-          .map(i =>
+          .map(_ =>
             SoftOptInError(
-              s"SalesforceConnector: Could not decode SfAuthDetails: $i. String to decode: ${result.body}",
+              s"SalesforceConnector: Could not decode Salesforce authentication response (HTTP ${result.code})",
             ),
           )
       }
