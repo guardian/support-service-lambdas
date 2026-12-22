@@ -1,6 +1,13 @@
 import type { App } from 'aws-cdk-lib';
 import { Duration } from 'aws-cdk-lib';
-import { Policy, PolicyStatement } from 'aws-cdk-lib/aws-iam';
+import {
+	AccountPrincipal,
+	AnyPrincipal,
+	Effect,
+	Policy,
+	PolicyStatement,
+	Role,
+} from 'aws-cdk-lib/aws-iam';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { ApiGatewayToSqs } from './cdk/ApiGatewayToSqs';
 import {
@@ -20,6 +27,7 @@ export class ZuoraAutoCancel extends SrStack {
 
 		const lambda = new SrSqsLambda(this, 'Lambda', {
 			monitoring: { errorImpact },
+			dedicatedDeadLetterQueue: true,
 			maxReceiveCount: 3,
 			visibilityTimeout: Duration.minutes(6), // Must be > Lambda timeout
 			maxConcurrency: 5, // Rate-limit concurrent Zuora API calls to avoid 429 errors
@@ -67,10 +75,60 @@ export class ZuoraAutoCancel extends SrStack {
 			}),
 		);
 
+		const deadLetterQueue = lambda.inputDeadLetterQueue;
+		const redriveRole = new Role(this, 'RedriveRole', {
+			roleName: `${this.app}-redrive-${this.stage}`,
+			assumedBy: new AccountPrincipal(this.account),
+		});
+		redriveRole.addToPolicy(
+			new PolicyStatement({
+				actions: [
+					'sqs:StartMessageMoveTask',
+					'sqs:ListMessageMoveTasks',
+					'sqs:CancelMessageMoveTask',
+					'sqs:ReceiveMessage',
+					'sqs:DeleteMessage',
+					'sqs:GetQueueAttributes',
+				],
+				resources: [deadLetterQueue.queueArn],
+			}),
+		);
+		redriveRole.addToPolicy(
+			new PolicyStatement({
+				actions: ['sqs:SendMessage'],
+				resources: [lambda.inputQueue.queueArn],
+			}),
+		);
+		deadLetterQueue.addToResourcePolicy(
+			new PolicyStatement({
+				effect: Effect.DENY,
+				principals: [new AnyPrincipal()],
+				actions: ['sqs:SendMessage'],
+				resources: [deadLetterQueue.queueArn],
+				conditions: {
+					StringNotEqualsIfExists: {
+						'aws:PrincipalServiceName': 'sqs.amazonaws.com',
+					},
+				},
+			}),
+		);
+		deadLetterQueue.addToResourcePolicy(
+			new PolicyStatement({
+				effect: Effect.DENY,
+				principals: [new AnyPrincipal()],
+				actions: ['sqs:StartMessageMoveTask', 'sqs:CancelMessageMoveTask'],
+				resources: [deadLetterQueue.queueArn],
+				conditions: {
+					ArnNotEquals: { 'aws:PrincipalArn': redriveRole.roleArn },
+				},
+			}),
+		);
+
 		// API Gateway -> SQS integration (replaces the AutoCancelQueueWriter lambda)
 		new ApiGatewayToSqs(this, 'ApiGatewayToSqs', {
 			queue: lambda.inputQueue,
 			monitoring: { errorImpact },
+			apiKeyCallout: { redriveRole },
 		});
 	}
 }

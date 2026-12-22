@@ -1,5 +1,17 @@
-import { AwsIntegration, RestApi } from 'aws-cdk-lib/aws-apigateway';
-import { Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
+import {
+	ApiKeySourceType,
+	AwsIntegration,
+	PassthroughBehavior,
+	RestApi,
+} from 'aws-cdk-lib/aws-apigateway';
+import {
+	AnyPrincipal,
+	Effect,
+	type IRole,
+	PolicyStatement,
+	Role,
+	ServicePrincipal,
+} from 'aws-cdk-lib/aws-iam';
 import type { Queue } from 'aws-cdk-lib/aws-sqs';
 import { Construct } from 'constructs';
 import { SrApiGateway5xxAlarm } from './SrApiGateway5xxAlarm';
@@ -19,6 +31,7 @@ type ApiGatewayToSqsProps = {
 	 * of it here or add a public facing fastly enabled domain.
 	 */
 	srRestDomainProps?: SrRestDomainProps;
+	apiKeyCallout?: { redriveRole: IRole };
 };
 
 function iterateParam(targetName: string, sourceName: string) {
@@ -48,56 +61,52 @@ export class ApiGatewayToSqs extends Construct {
 	constructor(scope: SrStack, id: string, props: ApiGatewayToSqsProps) {
 		super(scope, id);
 
+		const { apiKeyCallout } = props;
 		const apiRole = new Role(this, 'Role', {
 			assumedBy: new ServicePrincipal('apigateway.amazonaws.com'),
 		});
 		props.queue.grantSendMessages(apiRole);
 
-		const sendMessageIntegration = new AwsIntegration({
-			service: 'sqs',
-			path: `${scope.account}/${props.queue.queueName}`,
-			integrationHttpMethod: 'POST',
-			options: {
-				credentialsRole: apiRole,
-				requestParameters: {
-					'integration.request.header.Content-Type':
-						"'application/x-www-form-urlencoded'",
-				},
-				requestTemplates: {
-					'application/json': [
-						// this replicates the key fields of APIGatewayProxyEvent
-						'#set($json = "{")',
-						iterateParam(`pathParameters`, `input.params().path`),
-						iterateParam(`headers`, `input.params().header`),
-						iterateParam(`queryStringParameters`, `input.params().querystring`),
-						insertSingleProp(`body`, `input.body`),
-						insertSingleProp('httpMethod', 'context.httpMethod'),
-						insertSingleProp('path', 'context.path'),
-						`#set($json = $json + """mappingSource"": ""SrCDK""}")`, // docs and to get the commas right
-						`Action=SendMessage&MessageBody=$util.urlEncode($json)`,
-					].join('\n'),
-				},
-				integrationResponses: [
-					{
-						selectionPattern: '2\\d{2}',
-						statusCode: '200',
-						responseTemplates: {
-							'application/json': '{ "status": "accepted" }',
-						},
+		const sendMessage = (
+			requestTemplate: string,
+			passthroughBehavior?: PassthroughBehavior,
+		) =>
+			new AwsIntegration({
+				service: 'sqs',
+				path: `${scope.account}/${props.queue.queueName}`,
+				integrationHttpMethod: 'POST',
+				options: {
+					credentialsRole: apiRole,
+					passthroughBehavior,
+					requestParameters: {
+						'integration.request.header.Content-Type':
+							"'application/x-www-form-urlencoded'",
 					},
-					{
-						statusCode: '500',
-						responseTemplates: {
-							'application/json':
-								'{ "message": "Internal Server Error - could not queue message" }',
-						},
+					requestTemplates: {
+						'application/json': requestTemplate,
 					},
-				],
-			},
-		});
+					integrationResponses: [
+						{
+							selectionPattern: '2\\d{2}',
+							statusCode: '200',
+							responseTemplates: {
+								'application/json': '{ "status": "accepted" }',
+							},
+						},
+						{
+							statusCode: '500',
+							responseTemplates: {
+								'application/json':
+									'{ "message": "Internal Server Error - could not queue message" }',
+							},
+						},
+					],
+				},
+			});
 
 		const apiGateway = new RestApi(scope, 'RestApi', {
 			restApiName: `${scope.stack}-${scope.stage}-${scope.app}`,
+			...(apiKeyCallout ? { apiKeySourceType: ApiKeySourceType.HEADER } : {}),
 		});
 
 		if (scope.stage === 'PROD' && !props.monitoring.noMonitoring) {
@@ -108,18 +117,74 @@ export class ApiGatewayToSqs extends Construct {
 			});
 		}
 
-		apiGateway.root
-			.resourceForPath('/')
-			.addMethod('POST', sendMessageIntegration, {
-				methodResponses: [
-					{
-						statusCode: '200',
+		const methodResponses = [{ statusCode: '200' }, { statusCode: '500' }];
+		const requestTemplate = [
+			'#set($json = "{")',
+			iterateParam('pathParameters', 'input.params().path'),
+			iterateParam('headers', 'input.params().header'),
+			iterateParam('queryStringParameters', 'input.params().querystring'),
+			insertSingleProp('body', 'input.body'),
+			insertSingleProp('httpMethod', 'context.httpMethod'),
+			insertSingleProp('path', 'context.path'),
+			`#set($json = $json + """mappingSource"": ""SrCDK""}")`,
+			'Action=SendMessage&MessageBody=$util.urlEncode($json)',
+		].join('\n');
+		if (apiKeyCallout) {
+			const { redriveRole } = apiKeyCallout;
+			props.queue.addToResourcePolicy(
+				new PolicyStatement({
+					effect: Effect.DENY,
+					principals: [new AnyPrincipal()],
+					actions: ['sqs:SendMessage'],
+					resources: [props.queue.queueArn],
+					conditions: {
+						ArnNotEquals: {
+							'aws:PrincipalArn': [apiRole.roleArn, redriveRole.roleArn],
+						},
 					},
-					{
-						statusCode: '500',
+				}),
+			);
+			props.queue.addToResourcePolicy(
+				new PolicyStatement({
+					effect: Effect.DENY,
+					principals: [new AnyPrincipal()],
+					actions: ['sqs:SendMessage'],
+					resources: [props.queue.queueArn],
+					conditions: {
+						ArnEquals: { 'aws:PrincipalArn': redriveRole.roleArn },
+						StringNotEqualsIfExists: {
+							'aws:CalledViaLast': 'sqs.amazonaws.com',
+						},
 					},
-				],
+				}),
+			);
+			const usagePlan = apiGateway.addUsagePlan('UsagePlan', {
+				name: `${scope.app}-${scope.stage}`,
+				description: 'API key usage plan for the callout route',
+				apiStages: [{ api: apiGateway, stage: apiGateway.deploymentStage }],
 			});
+			usagePlan.addApiKey(
+				apiGateway.addApiKey('ApiKey', {
+					apiKeyName: `${scope.app}-key-${scope.stage}`,
+				}),
+			);
+			// Only the key-protected method can mark a message as checked by the gateway.
+			const calloutTemplate = [
+				'#set($json = "{")',
+				insertSingleProp('body', 'input.body'),
+				`#set($json = $json + """authenticatedByApiGateway"": true}")`,
+				'Action=SendMessage&MessageBody=$util.urlEncode($json)',
+			].join('\n');
+			apiGateway.root.addMethod(
+				'POST',
+				sendMessage(calloutTemplate, PassthroughBehavior.NEVER),
+				{ apiKeyRequired: true, methodResponses },
+			);
+		} else {
+			apiGateway.root.addMethod('POST', sendMessage(requestTemplate), {
+				methodResponses,
+			});
+		}
 
 		this.domain = new SrRestDomain(scope, apiGateway, props.srRestDomainProps);
 	}
