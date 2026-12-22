@@ -15,7 +15,7 @@
     "zod": "4.6.7",
     "dayjs": "1.11.23",
     "hono": "4.13.24",
-    "@hono/aws-lambda": "1.0.2",
+    "@hono/aws-lambda": "1.0.3",
     "@hono/zod-openapi": "1.6.4",
     "aws": "workspace:*",
     "logger": "workspace:*",
