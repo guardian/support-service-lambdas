@@ -975,10 +975,8 @@ exports[`The zuora-auto-cancel stack matches the snapshot 1`] = `
       "Type": "AWS::IAM::Role",
       "UpdateReplacePolicy": "Retain",
     },
-    "RestApiDeployment180EC5036f69512e7240393ce2935f082b8902b4": {
+    "RestApiDeployment180EC50381c61405d6d87d76396782b6c65a018c": {
       "DependsOn": [
-        "RestApicalloutPOST62A677F0",
-        "RestApicallout3F48499D",
         "RestApiPOSTEF2EB351",
       ],
       "Metadata": {
@@ -998,7 +996,7 @@ exports[`The zuora-auto-cancel stack matches the snapshot 1`] = `
       ],
       "Properties": {
         "DeploymentId": {
-          "Ref": "RestApiDeployment180EC5036f69512e7240393ce2935f082b8902b4",
+          "Ref": "RestApiDeployment180EC50381c61405d6d87d76396782b6c65a018c",
         },
         "RestApiId": {
           "Ref": "RestApi0C43BF4B",
@@ -1031,6 +1029,7 @@ exports[`The zuora-auto-cancel stack matches the snapshot 1`] = `
     },
     "RestApiPOSTEF2EB351": {
       "Properties": {
+        "ApiKeyRequired": true,
         "AuthorizationType": "NONE",
         "HttpMethod": "POST",
         "Integration": {
@@ -1063,9 +1062,7 @@ exports[`The zuora-auto-cancel stack matches the snapshot 1`] = `
           "RequestTemplates": {
             "application/json": "#set($json = "{")
 #set($json = $json + """body"":""$util.escapeJavaScript($input.body).replaceAll(""\\\\'"",""'"")"",")
-#set($apiToken = "")
-#set($apiToken = $input.params().querystring.get("apiToken"))
-#set($json = $json + """queryStringParameters"":{""apiToken"":""$util.escapeJavaScript($apiToken).replaceAll(""\\\\'"",""'"")""}}")
+#set($json = $json + """authenticatedByApiGateway"": true}")
 Action=SendMessage&MessageBody=$util.urlEncode($json)",
           },
           "Type": "AWS",
@@ -1167,104 +1164,6 @@ Action=SendMessage&MessageBody=$util.urlEncode($json)",
         },
       },
       "Type": "AWS::ApiGateway::UsagePlanKey",
-    },
-    "RestApicallout3F48499D": {
-      "Properties": {
-        "ParentId": {
-          "Fn::GetAtt": [
-            "RestApi0C43BF4B",
-            "RootResourceId",
-          ],
-        },
-        "PathPart": "callout",
-        "RestApiId": {
-          "Ref": "RestApi0C43BF4B",
-        },
-      },
-      "Type": "AWS::ApiGateway::Resource",
-    },
-    "RestApicalloutPOST62A677F0": {
-      "Properties": {
-        "ApiKeyRequired": true,
-        "AuthorizationType": "NONE",
-        "HttpMethod": "POST",
-        "Integration": {
-          "Credentials": {
-            "Fn::GetAtt": [
-              "ApiGatewayToSqsRole04C1917A",
-              "Arn",
-            ],
-          },
-          "IntegrationHttpMethod": "POST",
-          "IntegrationResponses": [
-            {
-              "ResponseTemplates": {
-                "application/json": "{ "status": "accepted" }",
-              },
-              "SelectionPattern": "2\\d{2}",
-              "StatusCode": "200",
-            },
-            {
-              "ResponseTemplates": {
-                "application/json": "{ "message": "Internal Server Error - could not queue message" }",
-              },
-              "StatusCode": "500",
-            },
-          ],
-          "PassthroughBehavior": "NEVER",
-          "RequestParameters": {
-            "integration.request.header.Content-Type": "'application/x-www-form-urlencoded'",
-          },
-          "RequestTemplates": {
-            "application/json": "#set($json = "{")
-#set($json = $json + """body"":""$util.escapeJavaScript($input.body).replaceAll(""\\\\'"",""'"")"",")
-#set($json = $json + """authenticatedByApiGateway"": true}")
-Action=SendMessage&MessageBody=$util.urlEncode($json)",
-          },
-          "Type": "AWS",
-          "Uri": {
-            "Fn::Join": [
-              "",
-              [
-                "arn:",
-                {
-                  "Ref": "AWS::Partition",
-                },
-                ":apigateway:",
-                {
-                  "Ref": "AWS::Region",
-                },
-                ":sqs:path/",
-                {
-                  "Ref": "AWS::AccountId",
-                },
-                "/",
-                {
-                  "Fn::GetAtt": [
-                    "Queue4A7E3555",
-                    "QueueName",
-                  ],
-                },
-              ],
-            ],
-          },
-        },
-        "MethodResponses": [
-          {
-            "StatusCode": "200",
-          },
-          {
-            "StatusCode": "500",
-          },
-        ],
-        "ResourceId": {
-          "Ref": "RestApicallout3F48499D",
-        },
-        "RestApiId": {
-          "Ref": "RestApi0C43BF4B",
-        },
-      },
-      "Type": "AWS::ApiGateway::Method",
     },
     "SQSSendToEmailQueue83F1EE1E": {
       "Properties": {
@@ -2505,10 +2404,8 @@ DLQ: https://",
       "Type": "AWS::IAM::Role",
       "UpdateReplacePolicy": "Retain",
     },
-    "RestApiDeployment180EC5039b4ac0fa24121ec5b92a8a56fc5010e5": {
+    "RestApiDeployment180EC5030743446e5578e69ecdc21b50a7fbd0a2": {
       "DependsOn": [
-        "RestApicalloutPOST62A677F0",
-        "RestApicallout3F48499D",
         "RestApiPOSTEF2EB351",
       ],
       "Metadata": {
@@ -2528,7 +2425,7 @@ DLQ: https://",
       ],
       "Properties": {
         "DeploymentId": {
-          "Ref": "RestApiDeployment180EC5039b4ac0fa24121ec5b92a8a56fc5010e5",
+          "Ref": "RestApiDeployment180EC5030743446e5578e69ecdc21b50a7fbd0a2",
         },
         "RestApiId": {
           "Ref": "RestApi0C43BF4B",
@@ -2561,6 +2458,7 @@ DLQ: https://",
     },
     "RestApiPOSTEF2EB351": {
       "Properties": {
+        "ApiKeyRequired": true,
         "AuthorizationType": "NONE",
         "HttpMethod": "POST",
         "Integration": {
@@ -2593,9 +2491,7 @@ DLQ: https://",
           "RequestTemplates": {
             "application/json": "#set($json = "{")
 #set($json = $json + """body"":""$util.escapeJavaScript($input.body).replaceAll(""\\\\'"",""'"")"",")
-#set($apiToken = "")
-#set($apiToken = $input.params().querystring.get("apiToken"))
-#set($json = $json + """queryStringParameters"":{""apiToken"":""$util.escapeJavaScript($apiToken).replaceAll(""\\\\'"",""'"")""}}")
+#set($json = $json + """authenticatedByApiGateway"": true}")
 Action=SendMessage&MessageBody=$util.urlEncode($json)",
           },
           "Type": "AWS",
@@ -2697,104 +2593,6 @@ Action=SendMessage&MessageBody=$util.urlEncode($json)",
         },
       },
       "Type": "AWS::ApiGateway::UsagePlanKey",
-    },
-    "RestApicallout3F48499D": {
-      "Properties": {
-        "ParentId": {
-          "Fn::GetAtt": [
-            "RestApi0C43BF4B",
-            "RootResourceId",
-          ],
-        },
-        "PathPart": "callout",
-        "RestApiId": {
-          "Ref": "RestApi0C43BF4B",
-        },
-      },
-      "Type": "AWS::ApiGateway::Resource",
-    },
-    "RestApicalloutPOST62A677F0": {
-      "Properties": {
-        "ApiKeyRequired": true,
-        "AuthorizationType": "NONE",
-        "HttpMethod": "POST",
-        "Integration": {
-          "Credentials": {
-            "Fn::GetAtt": [
-              "ApiGatewayToSqsRole04C1917A",
-              "Arn",
-            ],
-          },
-          "IntegrationHttpMethod": "POST",
-          "IntegrationResponses": [
-            {
-              "ResponseTemplates": {
-                "application/json": "{ "status": "accepted" }",
-              },
-              "SelectionPattern": "2\\d{2}",
-              "StatusCode": "200",
-            },
-            {
-              "ResponseTemplates": {
-                "application/json": "{ "message": "Internal Server Error - could not queue message" }",
-              },
-              "StatusCode": "500",
-            },
-          ],
-          "PassthroughBehavior": "NEVER",
-          "RequestParameters": {
-            "integration.request.header.Content-Type": "'application/x-www-form-urlencoded'",
-          },
-          "RequestTemplates": {
-            "application/json": "#set($json = "{")
-#set($json = $json + """body"":""$util.escapeJavaScript($input.body).replaceAll(""\\\\'"",""'"")"",")
-#set($json = $json + """authenticatedByApiGateway"": true}")
-Action=SendMessage&MessageBody=$util.urlEncode($json)",
-          },
-          "Type": "AWS",
-          "Uri": {
-            "Fn::Join": [
-              "",
-              [
-                "arn:",
-                {
-                  "Ref": "AWS::Partition",
-                },
-                ":apigateway:",
-                {
-                  "Ref": "AWS::Region",
-                },
-                ":sqs:path/",
-                {
-                  "Ref": "AWS::AccountId",
-                },
-                "/",
-                {
-                  "Fn::GetAtt": [
-                    "Queue4A7E3555",
-                    "QueueName",
-                  ],
-                },
-              ],
-            ],
-          },
-        },
-        "MethodResponses": [
-          {
-            "StatusCode": "200",
-          },
-          {
-            "StatusCode": "500",
-          },
-        ],
-        "ResourceId": {
-          "Ref": "RestApicallout3F48499D",
-        },
-        "RestApiId": {
-          "Ref": "RestApi0C43BF4B",
-        },
-      },
-      "Type": "AWS::ApiGateway::Method",
     },
     "SQSSendToEmailQueue83F1EE1E": {
       "Properties": {

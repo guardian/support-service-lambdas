@@ -13,7 +13,7 @@ describe('The zuora-auto-cancel stack', () => {
 	});
 
 	it.each(['CODE', 'PROD'] as const)(
-		'requires a stage-specific API key for the %s callout route',
+		'requires the API key on the existing POST route in %s',
 		(stage) => {
 			const template = Template.fromStack(
 				new ZuoraAutoCancel(new App(), stage),
@@ -39,13 +39,11 @@ describe('The zuora-auto-cancel stack', () => {
 				UsagePlanId: { Ref: usagePlan },
 			});
 
-			const callout = template.getResourceId('AWS::ApiGateway::Resource', {
-				Properties: { PathPart: 'callout', RestApiId: { Ref: api } },
-			});
 			const calloutMapping = new Capture();
 			const credentials = new Capture();
 			template.hasResourceProperties('AWS::ApiGateway::Method', {
-				ResourceId: { Ref: callout },
+				RestApiId: { Ref: api },
+				ResourceId: { 'Fn::GetAtt': [api, 'RootResourceId'] },
 				HttpMethod: 'POST',
 				ApiKeyRequired: true,
 				Integration: {
@@ -58,21 +56,7 @@ describe('The zuora-auto-cancel stack', () => {
 			expect(calloutMapping.asString()).toContain('authenticatedByApiGateway');
 			expect(calloutMapping.asString()).not.toContain('$input.params');
 
-			const legacyMapping = new Capture();
-			template.hasResourceProperties('AWS::ApiGateway::Method', {
-				ResourceId: { 'Fn::GetAtt': [api, 'RootResourceId'] },
-				HttpMethod: 'POST',
-				ApiKeyRequired: Match.absent(),
-				Integration: {
-					PassthroughBehavior: 'NEVER',
-					RequestTemplates: { 'application/json': legacyMapping },
-				},
-			});
-			expect(legacyMapping.asString()).toContain('querystring.get("apiToken")');
-			expect(legacyMapping.asString()).not.toContain(
-				'authenticatedByApiGateway',
-			);
-			expect(legacyMapping.asString()).not.toContain('$input.params().header');
+			template.resourceCountIs('AWS::ApiGateway::Method', 1);
 
 			const queue = template.getResourceId('AWS::SQS::Queue', {
 				Properties: { QueueName: `zuora-auto-cancel-queue-${stage}` },

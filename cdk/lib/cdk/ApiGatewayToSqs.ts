@@ -31,11 +31,7 @@ type ApiGatewayToSqsProps = {
 	 * of it here or add a public facing fastly enabled domain.
 	 */
 	srRestDomainProps?: SrRestDomainProps;
-	apiKeyCallout?: {
-		path: string;
-		legacyRootQueryToken?: string;
-		redriveRole: IRole;
-	};
+	apiKeyCallout?: { redriveRole: IRole };
 };
 
 function iterateParam(targetName: string, sourceName: string) {
@@ -134,7 +130,7 @@ export class ApiGatewayToSqs extends Construct {
 			'Action=SendMessage&MessageBody=$util.urlEncode($json)',
 		].join('\n');
 		if (apiKeyCallout) {
-			const { path, legacyRootQueryToken, redriveRole } = apiKeyCallout;
+			const { redriveRole } = apiKeyCallout;
 			props.queue.addToResourcePolicy(
 				new PolicyStatement({
 					effect: Effect.DENY,
@@ -162,26 +158,6 @@ export class ApiGatewayToSqs extends Construct {
 					},
 				}),
 			);
-			if (!path.startsWith('/') || path === '/') {
-				throw new Error(
-					'The API key callout path must start with / and cannot be the root path',
-				);
-			}
-			if (legacyRootQueryToken) {
-				const legacyCalloutTemplate = [
-					'#set($json = "{")',
-					insertSingleProp('body', 'input.body'),
-					'#set($apiToken = "")',
-					`#set($apiToken = $input.params().querystring.get("${legacyRootQueryToken}"))`,
-					`#set($json = $json + """queryStringParameters"":{""${legacyRootQueryToken}"":""$util.escapeJavaScript($apiToken).replaceAll(""\\\\'"",""'"")""}}")`,
-					'Action=SendMessage&MessageBody=$util.urlEncode($json)',
-				].join('\n');
-				apiGateway.root.addMethod(
-					'POST',
-					sendMessage(legacyCalloutTemplate, PassthroughBehavior.NEVER),
-					{ methodResponses },
-				);
-			}
 			const usagePlan = apiGateway.addUsagePlan('UsagePlan', {
 				name: `${scope.app}-${scope.stage}`,
 				description: 'API key usage plan for the callout route',
@@ -199,16 +175,11 @@ export class ApiGatewayToSqs extends Construct {
 				`#set($json = $json + """authenticatedByApiGateway"": true}")`,
 				'Action=SendMessage&MessageBody=$util.urlEncode($json)',
 			].join('\n');
-			apiGateway.root
-				.resourceForPath(path)
-				.addMethod(
-					'POST',
-					sendMessage(calloutTemplate, PassthroughBehavior.NEVER),
-					{
-						apiKeyRequired: true,
-						methodResponses,
-					},
-				);
+			apiGateway.root.addMethod(
+				'POST',
+				sendMessage(calloutTemplate, PassthroughBehavior.NEVER),
+				{ apiKeyRequired: true, methodResponses },
+			);
 		} else {
 			apiGateway.root.addMethod('POST', sendMessage(requestTemplate), {
 				methodResponses,
