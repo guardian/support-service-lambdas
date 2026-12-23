@@ -14,7 +14,7 @@
   "dependencies": {
     "zod": "4.6.7",
     "dayjs": "1.11.23",
-    "hono": "4.13.24",
+    "hono": "4.13.26",
     "@hono/aws-lambda": "1.0.2",
     "@hono/zod-openapi": "1.6.4",
     "aws": "workspace:*",
