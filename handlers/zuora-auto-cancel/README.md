@@ -12,62 +12,48 @@ SQS queue, which triggers AutoCancelSqsHandler.
 
 Run `sbt "project zuora-auto-cancel" test`.
 
-### Testing against CODE
+## API key rollout
 
-This sends a callout to the deployed CODE API Gateway, exactly as Zuora does.
+The existing `POST /` callout requires `Content-Type: application/json` and the
+stage-specific `X-API-Key` header. API Gateway checks the key before sending the
+callout to SQS. The protected route queues the callout body and a fixed gateway
+marker. It does not forward the key or other request headers. The SQS queue
+policy restricts direct sends to the API Gateway integration role. Operators
+with permission to assume `zuora-auto-cancel-redrive-STAGE` can use that role to
+redrive from this handler's dead-letter queue to its input queue via SQS.
 
-1. Get suitable janus credentials for membership
-1. run the below comand (feel free to replace the placeholders with suitable values)
-```sh
-aws s3 cp --profile membership \
-  s3://gu-reader-revenue-private/membership/support-service-lambdas/CODE/trustedApi-CODE.v1.json - \
-  | jq -r .apiToken \
-  | xargs -I{} curl -i -X POST "https://zuora-auto-cancel-code.membership.guardianapis.com/?apiToken={}&apiClientId=unused" \
-    -H "Content-Type: application/json" \
-    -d '{
-      "accountId": "YOUR_CODE_ACCOUNT_ID",
-      "autoPay": "true",
-      "email": "test.user@thegulocal.com",
-      "firstName": "Test",
-      "lastName": "User",
-      "paymentMethodType": "CreditCardReferenceTransaction",
-      "creditCardType": "Visa",
-      "creditCardExpirationMonth": "01",
-      "creditCardExpirationYear": "2030",
-      "invoiceId": "YOUR_OVERDUE_INVOICE_ID",
-      "currency": "GBP",
-      "sfContactId": "YOUR_SF_CONTACT_ID"
-    }'
-```
-Expect `200 OK` with `{ "status": "accepted" }` to show that the message was queued.
-Check the result in the logs of [/aws/lambda/zuora-auto-cancel-CODE](https://eu-west-1.console.aws.amazon.com/cloudwatch/home?region=eu-west-1#logsV2:log-groups/log-group/$252Faws$252Flambda$252Fzuora-auto-cancel-CODE).
+1. Coordinate the deployment and template update with the Zuora operator
+   outside the daily notification window. Save the previous template settings
+   for rollback. Deploy the stack and worker to CODE, verify the key is enabled
+   and associated with the usage plan, and share it through the approved
+   secret-sharing channel.
+2. Validate in CODE with an approved test callout. Requests with no key or an
+   invalid key should return 403 without reaching SQS. Use a test callout with
+   `autoPay` set to `"false"` to verify that a valid key returns 200 with
+   `{ "status": "accepted" }` and that the worker handles the message without
+   making a cancellation. Confirm that a request using only the legacy query
+   token is rejected. Check the SQS metrics and Lambda logs for each case.
+   Verify that failed test messages reach the dead-letter queue. Redrive only
+   when that queue contains approved test messages, since SQS moves all messages
+   in the queue. Use the CODE redrive role and verify that the messages reach
+   the input queue and the worker picks them up.
+3. Use the root URL in the Zuora sandbox template, remove the old query
+   parameters and set the `X-API-Key` header. Verify delivery with the
+   content type Zuora sends. Repeat the coordinated cutover after CODE sign-off.
+4. Confirm the first scheduled callout arrives. If it does not, check the Zuora
+   delivery status and API Gateway 4xx metrics. Rejected keys (403) and
+   unsupported content types (415) do not trigger the 5xx alarm.
 
-### Testing against CODE
+The worker still checks the legacy token on messages queued with the old
+mapping. Once those messages have been resolved in both queues, the token
+check and the permission to read its S3 configuration can be removed.
 
-This sends a callout to the deployed CODE API Gateway, exactly as Zuora does.
+## Rollback
 
-1. Get suitable janus credentials for membership
-1. run the below comand (feel free to replace the placeholders with suitable values)
-```sh
-aws s3 cp --profile membership \
-  s3://gu-reader-revenue-private/membership/support-service-lambdas/CODE/trustedApi-CODE.v1.json - \
-  | jq -r .apiToken \
-  | xargs -I{} curl -i -X POST "https://zuora-auto-cancel-code.membership.guardianapis.com/?apiToken={}&apiClientId=unused" \
-    -H "Content-Type: application/json" \
-    -d '{
-      "accountId": "YOUR_CODE_ACCOUNT_ID",
-      "autoPay": "true",
-      "email": "test.user@thegulocal.com",
-      "firstName": "Test",
-      "lastName": "User",
-      "paymentMethodType": "CreditCardReferenceTransaction",
-      "creditCardType": "Visa",
-      "creditCardExpirationMonth": "01",
-      "creditCardExpirationYear": "2030",
-      "invoiceId": "YOUR_OVERDUE_INVOICE_ID",
-      "currency": "GBP",
-      "sfContactId": "YOUR_SF_CONTACT_ID"
-    }'
-```
-Expect `200 OK` with `{ "status": "accepted" }` to show that the message was queued.
-Check the result in the logs of [/aws/lambda/zuora-auto-cancel-CODE](https://eu-west-1.console.aws.amazon.com/cloudwatch/home?region=eu-west-1#logsV2:log-groups/log-group/$252Faws$252Flambda$252Fzuora-auto-cancel-CODE).
+Coordinate rollback with the Zuora operator outside the daily notification
+window. Restore the previous template settings and let messages with the gateway
+marker drain from the input queue. Resolve any remaining messages with the marker
+in the dead-letter queue while the current worker can still process them. Then
+roll back the build in Riff-Raff, which updates the stack and worker in order. If
+rollback deletes the API key resource, the next deployment creates a different
+key value.

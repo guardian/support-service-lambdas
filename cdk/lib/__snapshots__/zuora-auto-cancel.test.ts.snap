@@ -132,6 +132,31 @@ exports[`The zuora-auto-cancel stack matches the snapshot 1`] = `
       "Properties": {
         "MessageRetentionPeriod": 1209600,
         "QueueName": "zuora-auto-cancel-dlq-CODE",
+        "RedriveAllowPolicy": {
+          "redrivePermission": "byQueue",
+          "sourceQueueArns": [
+            {
+              "Fn::Join": [
+                "",
+                [
+                  "arn:",
+                  {
+                    "Ref": "AWS::Partition",
+                  },
+                  ":sqs:",
+                  {
+                    "Ref": "AWS::Region",
+                  },
+                  ":",
+                  {
+                    "Ref": "AWS::AccountId",
+                  },
+                  ":zuora-auto-cancel-queue-CODE",
+                ],
+              ],
+            },
+          ],
+        },
         "Tags": [
           {
             "Key": "App",
@@ -157,6 +182,65 @@ exports[`The zuora-auto-cancel stack matches the snapshot 1`] = `
       },
       "Type": "AWS::SQS::Queue",
       "UpdateReplacePolicy": "Delete",
+    },
+    "DLQPolicyC8FA9269": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sqs:SendMessage",
+              "Condition": {
+                "StringNotEqualsIfExists": {
+                  "aws:PrincipalServiceName": "sqs.amazonaws.com",
+                },
+              },
+              "Effect": "Deny",
+              "Principal": {
+                "AWS": "*",
+              },
+              "Resource": {
+                "Fn::GetAtt": [
+                  "DLQ581697C4",
+                  "Arn",
+                ],
+              },
+            },
+            {
+              "Action": [
+                "sqs:StartMessageMoveTask",
+                "sqs:CancelMessageMoveTask",
+              ],
+              "Condition": {
+                "ArnNotEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::GetAtt": [
+                      "RedriveRole700C7D95",
+                      "Arn",
+                    ],
+                  },
+                },
+              },
+              "Effect": "Deny",
+              "Principal": {
+                "AWS": "*",
+              },
+              "Resource": {
+                "Fn::GetAtt": [
+                  "DLQ581697C4",
+                  "Arn",
+                ],
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "Queues": [
+          {
+            "Ref": "DLQ581697C4",
+          },
+        ],
+      },
+      "Type": "AWS::SQS::QueuePolicy",
     },
     "DNSRecord": {
       "Properties": {
@@ -557,6 +641,78 @@ exports[`The zuora-auto-cancel stack matches the snapshot 1`] = `
       "Type": "AWS::SQS::Queue",
       "UpdateReplacePolicy": "Delete",
     },
+    "QueuePolicy25439813": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sqs:SendMessage",
+              "Condition": {
+                "ArnNotEquals": {
+                  "aws:PrincipalArn": [
+                    {
+                      "Fn::GetAtt": [
+                        "ApiGatewayToSqsRole04C1917A",
+                        "Arn",
+                      ],
+                    },
+                    {
+                      "Fn::GetAtt": [
+                        "RedriveRole700C7D95",
+                        "Arn",
+                      ],
+                    },
+                  ],
+                },
+              },
+              "Effect": "Deny",
+              "Principal": {
+                "AWS": "*",
+              },
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Queue4A7E3555",
+                  "Arn",
+                ],
+              },
+            },
+            {
+              "Action": "sqs:SendMessage",
+              "Condition": {
+                "ArnEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::GetAtt": [
+                      "RedriveRole700C7D95",
+                      "Arn",
+                    ],
+                  },
+                },
+                "StringNotEqualsIfExists": {
+                  "aws:CalledViaLast": "sqs.amazonaws.com",
+                },
+              },
+              "Effect": "Deny",
+              "Principal": {
+                "AWS": "*",
+              },
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Queue4A7E3555",
+                  "Arn",
+                ],
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "Queues": [
+          {
+            "Ref": "Queue4A7E3555",
+          },
+        ],
+      },
+      "Type": "AWS::SQS::QueuePolicy",
+    },
     "ReadPrivateCredentialsB593C891": {
       "Properties": {
         "PolicyDocument": {
@@ -582,8 +738,107 @@ exports[`The zuora-auto-cancel stack matches the snapshot 1`] = `
       },
       "Type": "AWS::IAM::Policy",
     },
+    "RedriveRole700C7D95": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:",
+                      {
+                        "Ref": "AWS::Partition",
+                      },
+                      ":iam::",
+                      {
+                        "Ref": "AWS::AccountId",
+                      },
+                      ":root",
+                    ],
+                  ],
+                },
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "RoleName": "zuora-auto-cancel-redrive-CODE",
+        "Tags": [
+          {
+            "Key": "App",
+            "Value": "zuora-auto-cancel",
+          },
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "membership",
+          },
+          {
+            "Key": "Stage",
+            "Value": "CODE",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Role",
+    },
+    "RedriveRoleDefaultPolicy1B312422": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "sqs:StartMessageMoveTask",
+                "sqs:ListMessageMoveTasks",
+                "sqs:CancelMessageMoveTask",
+                "sqs:ReceiveMessage",
+                "sqs:DeleteMessage",
+                "sqs:GetQueueAttributes",
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "DLQ581697C4",
+                  "Arn",
+                ],
+              },
+            },
+            {
+              "Action": "sqs:SendMessage",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Queue4A7E3555",
+                  "Arn",
+                ],
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "PolicyName": "RedriveRoleDefaultPolicy1B312422",
+        "Roles": [
+          {
+            "Ref": "RedriveRole700C7D95",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Policy",
+    },
     "RestApi0C43BF4B": {
       "Properties": {
+        "ApiKeySourceType": "HEADER",
         "Name": "membership-CODE-zuora-auto-cancel",
         "Tags": [
           {
@@ -625,6 +880,45 @@ exports[`The zuora-auto-cancel stack matches the snapshot 1`] = `
       },
       "Type": "AWS::ApiGateway::Account",
       "UpdateReplacePolicy": "Retain",
+    },
+    "RestApiApiKey5B1534BA": {
+      "Properties": {
+        "Enabled": true,
+        "Name": "zuora-auto-cancel-key-CODE",
+        "StageKeys": [
+          {
+            "RestApiId": {
+              "Ref": "RestApi0C43BF4B",
+            },
+            "StageName": {
+              "Ref": "RestApiDeploymentStageprod3855DE66",
+            },
+          },
+        ],
+        "Tags": [
+          {
+            "Key": "App",
+            "Value": "zuora-auto-cancel",
+          },
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "membership",
+          },
+          {
+            "Key": "Stage",
+            "Value": "CODE",
+          },
+        ],
+      },
+      "Type": "AWS::ApiGateway::ApiKey",
     },
     "RestApiCloudWatchRoleE3ED6605": {
       "DeletionPolicy": "Retain",
@@ -681,7 +975,7 @@ exports[`The zuora-auto-cancel stack matches the snapshot 1`] = `
       "Type": "AWS::IAM::Role",
       "UpdateReplacePolicy": "Retain",
     },
-    "RestApiDeployment180EC5037238e3894818f06849e2c780a403817f": {
+    "RestApiDeployment180EC50381c61405d6d87d76396782b6c65a018c": {
       "DependsOn": [
         "RestApiPOSTEF2EB351",
       ],
@@ -702,7 +996,7 @@ exports[`The zuora-auto-cancel stack matches the snapshot 1`] = `
       ],
       "Properties": {
         "DeploymentId": {
-          "Ref": "RestApiDeployment180EC5037238e3894818f06849e2c780a403817f",
+          "Ref": "RestApiDeployment180EC50381c61405d6d87d76396782b6c65a018c",
         },
         "RestApiId": {
           "Ref": "RestApi0C43BF4B",
@@ -735,6 +1029,7 @@ exports[`The zuora-auto-cancel stack matches the snapshot 1`] = `
     },
     "RestApiPOSTEF2EB351": {
       "Properties": {
+        "ApiKeyRequired": true,
         "AuthorizationType": "NONE",
         "HttpMethod": "POST",
         "Integration": {
@@ -760,42 +1055,14 @@ exports[`The zuora-auto-cancel stack matches the snapshot 1`] = `
               "StatusCode": "500",
             },
           ],
+          "PassthroughBehavior": "NEVER",
           "RequestParameters": {
             "integration.request.header.Content-Type": "'application/x-www-form-urlencoded'",
           },
           "RequestTemplates": {
             "application/json": "#set($json = "{")
-#set($json = $json + """pathParameters"":{")
-#set($allHeaders = $input.params().path)
-#foreach($header in $allHeaders.keySet())
-#set($json = $json + """$header"":""$util.escapeJavaScript($allHeaders.get($header)).replaceAll(""\\\\'"",""'"")""")
-#if($foreach.hasNext)
-#set($json = $json + ",")
-#end
-#end
-#set($json = $json + "},")
-#set($json = $json + """headers"":{")
-#set($allHeaders = $input.params().header)
-#foreach($header in $allHeaders.keySet())
-#set($json = $json + """$header"":""$util.escapeJavaScript($allHeaders.get($header)).replaceAll(""\\\\'"",""'"")""")
-#if($foreach.hasNext)
-#set($json = $json + ",")
-#end
-#end
-#set($json = $json + "},")
-#set($json = $json + """queryStringParameters"":{")
-#set($allHeaders = $input.params().querystring)
-#foreach($header in $allHeaders.keySet())
-#set($json = $json + """$header"":""$util.escapeJavaScript($allHeaders.get($header)).replaceAll(""\\\\'"",""'"")""")
-#if($foreach.hasNext)
-#set($json = $json + ",")
-#end
-#end
-#set($json = $json + "},")
 #set($json = $json + """body"":""$util.escapeJavaScript($input.body).replaceAll(""\\\\'"",""'"")"",")
-#set($json = $json + """httpMethod"":""$util.escapeJavaScript($context.httpMethod).replaceAll(""\\\\'"",""'"")"",")
-#set($json = $json + """path"":""$util.escapeJavaScript($context.path).replaceAll(""\\\\'"",""'"")"",")
-#set($json = $json + """mappingSource"": ""SrCDK""}")
+#set($json = $json + """authenticatedByApiGateway"": true}")
 Action=SendMessage&MessageBody=$util.urlEncode($json)",
           },
           "Type": "AWS",
@@ -845,6 +1112,58 @@ Action=SendMessage&MessageBody=$util.urlEncode($json)",
         },
       },
       "Type": "AWS::ApiGateway::Method",
+    },
+    "RestApiUsagePlan6E1C537A": {
+      "Properties": {
+        "ApiStages": [
+          {
+            "ApiId": {
+              "Ref": "RestApi0C43BF4B",
+            },
+            "Stage": {
+              "Ref": "RestApiDeploymentStageprod3855DE66",
+            },
+            "Throttle": {},
+          },
+        ],
+        "Description": "API key usage plan for the callout route",
+        "Tags": [
+          {
+            "Key": "App",
+            "Value": "zuora-auto-cancel",
+          },
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "membership",
+          },
+          {
+            "Key": "Stage",
+            "Value": "CODE",
+          },
+        ],
+        "UsagePlanName": "zuora-auto-cancel-CODE",
+      },
+      "Type": "AWS::ApiGateway::UsagePlan",
+    },
+    "RestApiUsagePlanUsagePlanKeyResourcezuoraautocancelCODERestApiApiKeyA00C801FB8B73547": {
+      "Properties": {
+        "KeyId": {
+          "Ref": "RestApiApiKey5B1534BA",
+        },
+        "KeyType": "API_KEY",
+        "UsagePlanId": {
+          "Ref": "RestApiUsagePlan6E1C537A",
+        },
+      },
+      "Type": "AWS::ApiGateway::UsagePlanKey",
     },
     "SQSSendToEmailQueue83F1EE1E": {
       "Properties": {
@@ -1242,6 +1561,31 @@ DLQ: https://",
       "Properties": {
         "MessageRetentionPeriod": 1209600,
         "QueueName": "zuora-auto-cancel-dlq-PROD",
+        "RedriveAllowPolicy": {
+          "redrivePermission": "byQueue",
+          "sourceQueueArns": [
+            {
+              "Fn::Join": [
+                "",
+                [
+                  "arn:",
+                  {
+                    "Ref": "AWS::Partition",
+                  },
+                  ":sqs:",
+                  {
+                    "Ref": "AWS::Region",
+                  },
+                  ":",
+                  {
+                    "Ref": "AWS::AccountId",
+                  },
+                  ":zuora-auto-cancel-queue-PROD",
+                ],
+              ],
+            },
+          ],
+        },
         "Tags": [
           {
             "Key": "App",
@@ -1267,6 +1611,65 @@ DLQ: https://",
       },
       "Type": "AWS::SQS::Queue",
       "UpdateReplacePolicy": "Delete",
+    },
+    "DLQPolicyC8FA9269": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sqs:SendMessage",
+              "Condition": {
+                "StringNotEqualsIfExists": {
+                  "aws:PrincipalServiceName": "sqs.amazonaws.com",
+                },
+              },
+              "Effect": "Deny",
+              "Principal": {
+                "AWS": "*",
+              },
+              "Resource": {
+                "Fn::GetAtt": [
+                  "DLQ581697C4",
+                  "Arn",
+                ],
+              },
+            },
+            {
+              "Action": [
+                "sqs:StartMessageMoveTask",
+                "sqs:CancelMessageMoveTask",
+              ],
+              "Condition": {
+                "ArnNotEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::GetAtt": [
+                      "RedriveRole700C7D95",
+                      "Arn",
+                    ],
+                  },
+                },
+              },
+              "Effect": "Deny",
+              "Principal": {
+                "AWS": "*",
+              },
+              "Resource": {
+                "Fn::GetAtt": [
+                  "DLQ581697C4",
+                  "Arn",
+                ],
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "Queues": [
+          {
+            "Ref": "DLQ581697C4",
+          },
+        ],
+      },
+      "Type": "AWS::SQS::QueuePolicy",
     },
     "DNSRecord": {
       "Properties": {
@@ -1667,6 +2070,78 @@ DLQ: https://",
       "Type": "AWS::SQS::Queue",
       "UpdateReplacePolicy": "Delete",
     },
+    "QueuePolicy25439813": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sqs:SendMessage",
+              "Condition": {
+                "ArnNotEquals": {
+                  "aws:PrincipalArn": [
+                    {
+                      "Fn::GetAtt": [
+                        "ApiGatewayToSqsRole04C1917A",
+                        "Arn",
+                      ],
+                    },
+                    {
+                      "Fn::GetAtt": [
+                        "RedriveRole700C7D95",
+                        "Arn",
+                      ],
+                    },
+                  ],
+                },
+              },
+              "Effect": "Deny",
+              "Principal": {
+                "AWS": "*",
+              },
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Queue4A7E3555",
+                  "Arn",
+                ],
+              },
+            },
+            {
+              "Action": "sqs:SendMessage",
+              "Condition": {
+                "ArnEquals": {
+                  "aws:PrincipalArn": {
+                    "Fn::GetAtt": [
+                      "RedriveRole700C7D95",
+                      "Arn",
+                    ],
+                  },
+                },
+                "StringNotEqualsIfExists": {
+                  "aws:CalledViaLast": "sqs.amazonaws.com",
+                },
+              },
+              "Effect": "Deny",
+              "Principal": {
+                "AWS": "*",
+              },
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Queue4A7E3555",
+                  "Arn",
+                ],
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "Queues": [
+          {
+            "Ref": "Queue4A7E3555",
+          },
+        ],
+      },
+      "Type": "AWS::SQS::QueuePolicy",
+    },
     "ReadPrivateCredentialsB593C891": {
       "Properties": {
         "PolicyDocument": {
@@ -1692,8 +2167,107 @@ DLQ: https://",
       },
       "Type": "AWS::IAM::Policy",
     },
+    "RedriveRole700C7D95": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "AWS": {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:",
+                      {
+                        "Ref": "AWS::Partition",
+                      },
+                      ":iam::",
+                      {
+                        "Ref": "AWS::AccountId",
+                      },
+                      ":root",
+                    ],
+                  ],
+                },
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "RoleName": "zuora-auto-cancel-redrive-PROD",
+        "Tags": [
+          {
+            "Key": "App",
+            "Value": "zuora-auto-cancel",
+          },
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "membership",
+          },
+          {
+            "Key": "Stage",
+            "Value": "PROD",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Role",
+    },
+    "RedriveRoleDefaultPolicy1B312422": {
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": [
+                "sqs:StartMessageMoveTask",
+                "sqs:ListMessageMoveTasks",
+                "sqs:CancelMessageMoveTask",
+                "sqs:ReceiveMessage",
+                "sqs:DeleteMessage",
+                "sqs:GetQueueAttributes",
+              ],
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "DLQ581697C4",
+                  "Arn",
+                ],
+              },
+            },
+            {
+              "Action": "sqs:SendMessage",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Queue4A7E3555",
+                  "Arn",
+                ],
+              },
+            },
+          ],
+          "Version": "2012-10-17",
+        },
+        "PolicyName": "RedriveRoleDefaultPolicy1B312422",
+        "Roles": [
+          {
+            "Ref": "RedriveRole700C7D95",
+          },
+        ],
+      },
+      "Type": "AWS::IAM::Policy",
+    },
     "RestApi0C43BF4B": {
       "Properties": {
+        "ApiKeySourceType": "HEADER",
         "Name": "membership-PROD-zuora-auto-cancel",
         "Tags": [
           {
@@ -1735,6 +2309,45 @@ DLQ: https://",
       },
       "Type": "AWS::ApiGateway::Account",
       "UpdateReplacePolicy": "Retain",
+    },
+    "RestApiApiKey5B1534BA": {
+      "Properties": {
+        "Enabled": true,
+        "Name": "zuora-auto-cancel-key-PROD",
+        "StageKeys": [
+          {
+            "RestApiId": {
+              "Ref": "RestApi0C43BF4B",
+            },
+            "StageName": {
+              "Ref": "RestApiDeploymentStageprod3855DE66",
+            },
+          },
+        ],
+        "Tags": [
+          {
+            "Key": "App",
+            "Value": "zuora-auto-cancel",
+          },
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "membership",
+          },
+          {
+            "Key": "Stage",
+            "Value": "PROD",
+          },
+        ],
+      },
+      "Type": "AWS::ApiGateway::ApiKey",
     },
     "RestApiCloudWatchRoleE3ED6605": {
       "DeletionPolicy": "Retain",
@@ -1791,7 +2404,7 @@ DLQ: https://",
       "Type": "AWS::IAM::Role",
       "UpdateReplacePolicy": "Retain",
     },
-    "RestApiDeployment180EC503f3c62d9b9d1a9e177364de44f4818c3f": {
+    "RestApiDeployment180EC5030743446e5578e69ecdc21b50a7fbd0a2": {
       "DependsOn": [
         "RestApiPOSTEF2EB351",
       ],
@@ -1812,7 +2425,7 @@ DLQ: https://",
       ],
       "Properties": {
         "DeploymentId": {
-          "Ref": "RestApiDeployment180EC503f3c62d9b9d1a9e177364de44f4818c3f",
+          "Ref": "RestApiDeployment180EC5030743446e5578e69ecdc21b50a7fbd0a2",
         },
         "RestApiId": {
           "Ref": "RestApi0C43BF4B",
@@ -1845,6 +2458,7 @@ DLQ: https://",
     },
     "RestApiPOSTEF2EB351": {
       "Properties": {
+        "ApiKeyRequired": true,
         "AuthorizationType": "NONE",
         "HttpMethod": "POST",
         "Integration": {
@@ -1870,42 +2484,14 @@ DLQ: https://",
               "StatusCode": "500",
             },
           ],
+          "PassthroughBehavior": "NEVER",
           "RequestParameters": {
             "integration.request.header.Content-Type": "'application/x-www-form-urlencoded'",
           },
           "RequestTemplates": {
             "application/json": "#set($json = "{")
-#set($json = $json + """pathParameters"":{")
-#set($allHeaders = $input.params().path)
-#foreach($header in $allHeaders.keySet())
-#set($json = $json + """$header"":""$util.escapeJavaScript($allHeaders.get($header)).replaceAll(""\\\\'"",""'"")""")
-#if($foreach.hasNext)
-#set($json = $json + ",")
-#end
-#end
-#set($json = $json + "},")
-#set($json = $json + """headers"":{")
-#set($allHeaders = $input.params().header)
-#foreach($header in $allHeaders.keySet())
-#set($json = $json + """$header"":""$util.escapeJavaScript($allHeaders.get($header)).replaceAll(""\\\\'"",""'"")""")
-#if($foreach.hasNext)
-#set($json = $json + ",")
-#end
-#end
-#set($json = $json + "},")
-#set($json = $json + """queryStringParameters"":{")
-#set($allHeaders = $input.params().querystring)
-#foreach($header in $allHeaders.keySet())
-#set($json = $json + """$header"":""$util.escapeJavaScript($allHeaders.get($header)).replaceAll(""\\\\'"",""'"")""")
-#if($foreach.hasNext)
-#set($json = $json + ",")
-#end
-#end
-#set($json = $json + "},")
 #set($json = $json + """body"":""$util.escapeJavaScript($input.body).replaceAll(""\\\\'"",""'"")"",")
-#set($json = $json + """httpMethod"":""$util.escapeJavaScript($context.httpMethod).replaceAll(""\\\\'"",""'"")"",")
-#set($json = $json + """path"":""$util.escapeJavaScript($context.path).replaceAll(""\\\\'"",""'"")"",")
-#set($json = $json + """mappingSource"": ""SrCDK""}")
+#set($json = $json + """authenticatedByApiGateway"": true}")
 Action=SendMessage&MessageBody=$util.urlEncode($json)",
           },
           "Type": "AWS",
@@ -1955,6 +2541,58 @@ Action=SendMessage&MessageBody=$util.urlEncode($json)",
         },
       },
       "Type": "AWS::ApiGateway::Method",
+    },
+    "RestApiUsagePlan6E1C537A": {
+      "Properties": {
+        "ApiStages": [
+          {
+            "ApiId": {
+              "Ref": "RestApi0C43BF4B",
+            },
+            "Stage": {
+              "Ref": "RestApiDeploymentStageprod3855DE66",
+            },
+            "Throttle": {},
+          },
+        ],
+        "Description": "API key usage plan for the callout route",
+        "Tags": [
+          {
+            "Key": "App",
+            "Value": "zuora-auto-cancel",
+          },
+          {
+            "Key": "gu:cdk:version",
+            "Value": "TEST",
+          },
+          {
+            "Key": "gu:repo",
+            "Value": "guardian/support-service-lambdas",
+          },
+          {
+            "Key": "Stack",
+            "Value": "membership",
+          },
+          {
+            "Key": "Stage",
+            "Value": "PROD",
+          },
+        ],
+        "UsagePlanName": "zuora-auto-cancel-PROD",
+      },
+      "Type": "AWS::ApiGateway::UsagePlan",
+    },
+    "RestApiUsagePlanUsagePlanKeyResourcezuoraautocancelPRODRestApiApiKey53F64C1CE31C2572": {
+      "Properties": {
+        "KeyId": {
+          "Ref": "RestApiApiKey5B1534BA",
+        },
+        "KeyType": "API_KEY",
+        "UsagePlanId": {
+          "Ref": "RestApiUsagePlan6E1C537A",
+        },
+      },
+      "Type": "AWS::ApiGateway::UsagePlanKey",
     },
     "SQSSendToEmailQueue83F1EE1E": {
       "Properties": {
