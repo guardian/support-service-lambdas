@@ -6,7 +6,7 @@ import sbtassembly.PathList
 
 object Dependencies {
 
-  val awsSdkVersion = "2.57.13"
+  val awsSdkVersion = "2.61.6"
 
   val circeVersion = "0.14.16"
   val sttpVersion = "3.11.0"
