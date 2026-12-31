@@ -168,7 +168,6 @@ private object SalesforceHttp extends Logging {
     .readTimeout(5, TimeUnit.SECONDS)
     .writeTimeout(0, TimeUnit.SECONDS)
     .followRedirects(false)
-    .retryOnConnectionFailure(false)
     .build()
 
   def execute[A: Decoder](request: => Request, successMessage: String): Either[HandlerError, A] = {

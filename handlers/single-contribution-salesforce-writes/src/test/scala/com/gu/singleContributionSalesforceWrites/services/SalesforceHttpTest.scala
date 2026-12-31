@@ -10,7 +10,7 @@ import org.scalatest.matchers.should.Matchers
 
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets.UTF_8
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
 
 class SalesforceHttpTest extends AnyFlatSpec with Matchers {
   private val contribution = CreateSingleContributionRecordRequestData(
@@ -49,6 +49,18 @@ class SalesforceHttpTest extends AnyFlatSpec with Matchers {
     }
   }
 
+  it should "retry a repeatable PATCH after a request timeout response" in {
+    val attempts = new AtomicInteger(0)
+    val response = """{"id":"record-id","success":true,"created":false,"errors":[]}"""
+
+    withServer(if (attempts.incrementAndGet() == 1) 408 else 200, response) { endpoint =>
+      Salesforce.makeHttpRequest(endpoint, "test-token", contribution) shouldBe
+        Right(CreateSingleContributionRecordResponseData("record-id", true, false, Nil))
+    }
+
+    attempts.get() shouldBe 2
+  }
+
   "SalesforceCredentials" should "POST the encoded client credentials form" in {
     val response =
       """{"access_token":"test-token","instance_url":"https://example.com","id":"id","token_type":"Bearer","issued_at":"0","signature":"signature"}"""
@@ -76,7 +88,7 @@ class SalesforceHttpTest extends AnyFlatSpec with Matchers {
     request.body shouldBe expectedForm.map { case (name, value) => s"$name=$value" }.mkString("&")
   }
 
-  private def withServer(status: Int, response: String)(call: String => Assertion): RecordedRequest = {
+  private def withServer(status: => Int, response: String)(call: String => Assertion): RecordedRequest = {
     val request = new AtomicReference[RecordedRequest]()
     val server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)
     server.createContext(
