@@ -18,6 +18,7 @@ If you want to know more about the background, refer to this [document](https://
 
 - [Installation](#installation)
 - [Usage](#usage)
+- [Java 21 rollout](#java-21-rollout)
 - [Tests](#tests)
 - [Architectural diagrams in Visual Studio Code](#architectural-diagrams-in-visual-studio-code)
 
@@ -39,9 +40,9 @@ cd cdk && yarn
 
 ## Java 21 rollout
 
-Deploy the OkHttp change with the Java 11 compiler target and runtime first. Then deploy the Java 21 runtime and compiler target. Riff-Raff updates CloudFormation before the function code, so the JAR already deployed must support PATCH on Java 21.
+Deploy the OkHttp change on Java 11 first. Then deploy the Java 21 runtime while keeping the Java 11 compiler target. Riff-Raff updates CloudFormation before the function code, so the JAR already deployed must support PATCH on Java 21.
 
-To roll back, update only the function code with the Java 11-compatible OkHttp JAR while the runtime is still Java 21. Once the code update succeeds, restore the Java 11 runtime.
+While the compiler target is Java 11, redeploy the Java 11 OkHttp build to roll back. After the compiler target moves to Java 21, update only the function code with the Java 11-compatible OkHttp JAR first. Then restore the Java 11 runtime.
 
 ## Tests
 

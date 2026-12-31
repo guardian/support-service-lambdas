@@ -3,7 +3,7 @@ import Dependencies.*
 // CVE-2026-33871: force patched Netty across all subprojects
 ThisBuild / dependencyOverrides ++= nettyOverrides
 
-// ensure we don't use Java features beyond 11 (which is still used by single-contribution-salesforce-writes)
+// Keep Java 11 bytecode until the single contribution Salesforce writes runtime has been rolled out.
 Global / scalacOptions := Seq("-release:11")
 
 val scala2Settings = Seq(
