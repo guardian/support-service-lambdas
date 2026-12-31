@@ -18,6 +18,7 @@ If you want to know more about the background, refer to this [document](https://
 
 - [Installation](#installation)
 - [Usage](#usage)
+- [Java 21 rollout](#java-21-rollout)
 - [Tests](#tests)
 - [Architectural diagrams in Visual Studio Code](#architectural-diagrams-in-visual-studio-code)
 
@@ -31,11 +32,17 @@ cd cdk && yarn
 
 ## Usage
 
-1. Make sure your local Java version is 8 or 11
+1. Make sure your local Java version is 21
 2. From the root, start up the sbt console with `sbt`
 3. Set current project with `project single-contribution-salesforce-writes`
 4. Run `compile` to compile the project
 5. Run `test` to run the tests
+
+## Java 21 rollout
+
+Deploy the OkHttp change on Java 11 first. Then deploy the Java 21 runtime while keeping the Java 11 compiler target. Riff-Raff updates CloudFormation before the function code, so the JAR already deployed must support PATCH on Java 21.
+
+While the compiler target is Java 11, redeploy the Java 11 OkHttp build to roll back. After the compiler target moves to Java 21, update only the function code with the Java 11-compatible OkHttp JAR first. Then restore the Java 11 runtime.
 
 ## Tests
 
