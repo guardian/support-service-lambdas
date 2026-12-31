@@ -452,7 +452,7 @@ lazy val `new-product-api` = lambdaProject(
 lazy val `single-contribution-salesforce-writes` = lambdaProject(
   "single-contribution-salesforce-writes",
   "Create a single contribution record in Salesforce",
-  Seq(circe, circeParser, awsEvents, scalajHttp, awsSecretsManager),
+  Seq(circe, circeParser, awsEvents, okhttp3, awsSecretsManager),
   Seq(handler, testDep),
 )
 
