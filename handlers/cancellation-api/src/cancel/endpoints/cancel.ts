@@ -132,7 +132,11 @@ export async function cancelHandler(
 			services.sendEmail(
 				buildEmailMessage(
 					account.billToContact.workEmail,
-					DataExtensionNames.subscriptionCancelledEmail,
+					subscription.ratePlans.some(
+						({ ratePlanName }) => ratePlanName === 'Sunday',
+					)
+						? DataExtensionNames.subscriptionCancelledEmailObserver
+						: DataExtensionNames.subscriptionCancelledEmail,
 					{
 						first_name: account.billToContact.firstName,
 						last_name: account.billToContact.lastName,

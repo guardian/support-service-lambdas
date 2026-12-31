@@ -2359,6 +2359,11 @@ describe('Cancellation API execute', () => {
 			).toMatchObject({
 				product_type: emailProductType,
 			});
+			expect(sendEmail.mock.calls[0]?.[0].DataExtensionName).toBe(
+				plan.id === productCatalog.HomeDelivery.ratePlans.Sunday.id
+					? 'subscription-cancelled-email-observer'
+					: 'subscription-cancelled-email',
+			);
 			expect(publishCancellationEvent).toHaveBeenCalledTimes(1);
 		},
 	);
