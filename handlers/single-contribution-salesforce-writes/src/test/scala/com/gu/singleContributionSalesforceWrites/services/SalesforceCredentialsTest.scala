@@ -18,8 +18,8 @@ class SalesforceCredentialsTest extends AnyFlatSpec with Matchers {
 
   "getPostForm" should "use the client credentials grant without user credentials" in {
     val connectedApp = SalesforceConnectedApp(
-      client_id = "client-id",
-      client_secret = "client-secret",
+      clientId = "client-id",
+      clientSecret = "client-secret",
     )
 
     SalesforceCredentials.getPostForm(connectedApp) shouldBe Seq(

@@ -1,15 +1,16 @@
 package com.gu.singleContributionSalesforceWrites.services
 
+import com.gu.singleContributionSalesforceWrites.handlers.PaymentApiMessageDetail
 import com.gu.singleContributionSalesforceWrites.models._
 import com.gu.util.Logging
 import io.circe.Decoder
+import io.circe.generic.auto.exportEncoder
 import io.circe.generic.semiauto.deriveDecoder
 import io.circe.syntax.EncoderOps
-import scalaj.http.Http
-import com.gu.singleContributionSalesforceWrites.handlers.PaymentApiMessageDetail
-import io.circe.generic.auto.exportEncoder
+import okhttp3.{FormBody, MediaType, OkHttpClient, Request, RequestBody}
 
-import scala.util.{Failure, Success, Try}
+import java.util.concurrent.TimeUnit
+import scala.util.{Failure, Success, Using}
 
 case class CreateSingleContributionRecordRequestData(
     Amount__c: Double,
@@ -32,7 +33,9 @@ case class CreateSingleContributionRecordResponseData(
     errors: List[String],
 )
 
-object Salesforce extends Logging {
+object Salesforce {
+  private val jsonMediaType = MediaType.parse("application/json")
+
   def getServiceUrl(stage: String): String = {
     stage match {
       case "PROD" => "https://gnmtouchpoint.my.salesforce.com"
@@ -82,57 +85,50 @@ object Salesforce extends Logging {
     )
   }
 
-  private def makeHttpRequest(
+  private[services] def makeHttpRequest(
       endpoint: String,
       accessToken: String,
       contribution: CreateSingleContributionRecordRequestData,
-  ): Either[HandlerError, CreateSingleContributionRecordResponseData] = {
-    val postData = contribution.asJson.noSpaces
-
-    Try {
-      Http(endpoint)
-        .header("Content-Type", "application/json")
-        .header("Authorization", s"Bearer ${accessToken}")
-        .postData(postData)
-        .method("PATCH")
-        .asString
-    } match {
-      case Success(httpResponse) if httpResponse.is2xx => {
-        logger.info(s"Record successfully created / updated in Salesforce: ${httpResponse.body}")
-        JsonDecoder.decodeJson[CreateSingleContributionRecordResponseData](httpResponse.body)
-      }
-      case Success(httpResponse) => Left(HttpRequestError(httpResponse.body))
-      case Failure(exception) => Left(HttpRequestError(exception.getMessage))
-    }
-  }
+  ): Either[HandlerError, CreateSingleContributionRecordResponseData] =
+    SalesforceHttp.execute[CreateSingleContributionRecordResponseData](
+      new Request.Builder()
+        .url(endpoint)
+        .header("Authorization", s"Bearer $accessToken")
+        .patch(RequestBody.create(contribution.asJson.noSpaces, jsonMediaType))
+        .build(),
+      "Record successfully created / updated in Salesforce",
+    )
 }
 
-object SalesforceCredentials extends Logging {
+object SalesforceCredentials {
 
   case class GetAccessTokenResponseData(
-      access_token: String,
-      instance_url: String,
+      accessToken: String,
+      instanceUrl: String,
       id: String,
-      token_type: String,
-      issued_at: String,
+      tokenType: String,
+      issuedAt: String,
       signature: String,
   )
 
   case class SalesforceConnectedApp(
-      client_id: String,
-      client_secret: String,
+      clientId: String,
+      clientSecret: String,
   )
 
-  implicit val salesforceConnectedAppDecoder: Decoder[SalesforceConnectedApp] = deriveDecoder[SalesforceConnectedApp]
+  implicit val salesforceConnectedAppDecoder: Decoder[SalesforceConnectedApp] =
+    Decoder.forProduct2("client_id", "client_secret")(SalesforceConnectedApp.apply)
   implicit val getAccessTokenResponseDataDecoder: Decoder[GetAccessTokenResponseData] =
-    deriveDecoder[GetAccessTokenResponseData]
+    Decoder.forProduct6("access_token", "instance_url", "id", "token_type", "issued_at", "signature")(
+      GetAccessTokenResponseData.apply,
+    )
 
   def getAccessToken(stage: String): Either[HandlerError, String] = {
     for {
       authCredentials <- getAuthCredentials(stage)
       endpoint = getEndpoint(stage)
       response <- makeHttpRequest(endpoint, authCredentials)
-    } yield response.access_token
+    } yield response.accessToken
   }
 
   private def getAuthCredentials(stage: String): Either[HandlerError, SalesforceConnectedApp] = {
@@ -147,24 +143,46 @@ object SalesforceCredentials extends Logging {
   private[services] def getPostForm(authCredentials: SalesforceConnectedApp): Seq[(String, String)] =
     Seq(
       "grant_type" -> "client_credentials",
-      "client_id" -> authCredentials.client_id,
-      "client_secret" -> authCredentials.client_secret,
+      "client_id" -> authCredentials.clientId,
+      "client_secret" -> authCredentials.clientSecret,
     )
 
-  private def makeHttpRequest(
+  private[services] def makeHttpRequest(
       endpoint: String,
       authCredentials: SalesforceConnectedApp,
   ): Either[HandlerError, GetAccessTokenResponseData] = {
-    Try {
-      Http(endpoint)
-        .postForm(getPostForm(authCredentials))
-        .asString
-    } match {
-      case Success(httpResponse) if httpResponse.is2xx => {
-        logger.info("Auth access token successfully retrieved from Salesforce")
-        JsonDecoder.decodeJson[GetAccessTokenResponseData](httpResponse.body)
+    val form = getPostForm(authCredentials)
+      .foldLeft(new FormBody.Builder()) { case (builder, (name, value)) => builder.add(name, value) }
+      .build()
+
+    SalesforceHttp.execute[GetAccessTokenResponseData](
+      new Request.Builder().url(endpoint).post(form).build(),
+      "Auth access token successfully retrieved from Salesforce",
+    )
+  }
+}
+
+private object SalesforceHttp extends Logging {
+  private val client = new OkHttpClient.Builder()
+    .connectTimeout(1, TimeUnit.SECONDS)
+    .readTimeout(5, TimeUnit.SECONDS)
+    .writeTimeout(0, TimeUnit.SECONDS)
+    .followRedirects(false)
+    .build()
+
+  def execute[A: Decoder](request: => Request, successMessage: String): Either[HandlerError, A] = {
+    Using(client.newCall(request).execute()) { response =>
+      val body = Option(response.body).fold("")(_.string())
+      if (response.isSuccessful) {
+        JsonDecoder.decodeJson[A](body).map { decoded =>
+          logger.info(successMessage)
+          decoded
+        }
+      } else {
+        Left(HttpRequestError(body))
       }
-      case Success(httpResponse) => Left(HttpRequestError(httpResponse.body))
+    } match {
+      case Success(result) => result
       case Failure(exception) => Left(HttpRequestError(exception.getMessage))
     }
   }
